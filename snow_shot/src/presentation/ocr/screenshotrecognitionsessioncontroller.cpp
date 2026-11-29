@@ -1600,7 +1600,8 @@ bool ScreenshotRecognitionSessionController::prepareClipboardCopy(
         }
         return true;
     }
-    if (!m_active || !canPublishUi())
+    if (!m_active || !canPublishUi() ||
+        (intent == ScreenshotRecognitionCopy::TableSelection && !tableModeActive()))
         return false;
 #if SNOW_SHOT_ENABLE_DOCUMENT_RECOGNITION
     if (m_mode == Mode::Document) {
@@ -1619,6 +1620,13 @@ bool ScreenshotRecognitionSessionController::prepareClipboardCopy(
         content()->commitActiveTableEdit();
     if (!current())
         return false;
+    if (intent == ScreenshotRecognitionCopy::TableSelection) {
+        auto mime = content() ? content()->tableSelectionClipboardMimeData() : nullptr;
+        if (!mime)
+            return false;
+        deliver(std::move(mime));
+        return true;
+    }
     if (prepareSmartClipboard(displayed, false, [self, current, deliver](auto mime) {
             if (!current())
                 return;
@@ -3682,7 +3690,7 @@ std::unique_ptr<QMimeData> ScreenshotRecognitionSessionController::recognitionCl
     if (m_mode == Mode::Document)
         return documentCopyRequest().mimeData();
 #endif
-    // Result widgets own their text and table selections. Resolve those before falling
+    // Result widgets own their text selections. Resolve those before falling
     // back to complete cached results; conversion Copy above intentionally exports source.
     if (!copyFullTextResult && m_active && !originalImageTranslationActive() && content()) {
         if (auto selected = content()->textSelectionClipboardMimeData())
