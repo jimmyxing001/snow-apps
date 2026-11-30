@@ -568,6 +568,10 @@ so every moment on screen can be expressed clearly and shared easily</translatio
             <translation>%1 is already assigned to another shortcut, try another key</translation>
         </message>
         <message>
+            <source>%1 is assigned to %2</source>
+            <translation>%1 is assigned to %2</translation>
+        </message>
+        <message>
             <source>Add key configuration</source>
             <translation>Add key configuration</translation>
         </message>
@@ -604,6 +608,14 @@ so every moment on screen can be expressed clearly and shared easily</translatio
             <translation>Please press a key</translation>
         </message>
         <message>
+            <source>Tap Control to focus Unregister</source>
+            <translation>Tap Control to focus Unregister</translation>
+        </message>
+        <message>
+            <source>The conflicting binding could not be cleared</source>
+            <translation>The conflicting binding could not be cleared</translation>
+        </message>
+        <message>
             <source>This key cannot be registered as a global shortcut, try another key</source>
             <translation>This key cannot be registered as a global shortcut, try another key</translation>
         </message>
@@ -638,6 +650,10 @@ so every moment on screen can be expressed clearly and shared easily</translatio
         <message>
             <source>This key is already assigned to another shortcut, try another key</source>
             <translation>This key is already assigned to another shortcut, try another key</translation>
+        </message>
+        <message>
+            <source>Unregister</source>
+            <translation>Unregister</translation>
         </message>
         <message>
             <source>Unsupported key</source>
@@ -987,6 +1003,17 @@ so every moment on screen can be expressed clearly and shared easily</translatio
         <message>
             <source>Your settings could not be saved. Please retry before updating</source>
             <translation>Your settings could not be saved. Please retry before updating</translation>
+        </message>
+    </context>
+    <context>
+        <name>snow_shot::presentation::RadialMenuPopup</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Wheel menu</source>
+            <translation>Wheel menu</translation>
         </message>
     </context>
     <context>

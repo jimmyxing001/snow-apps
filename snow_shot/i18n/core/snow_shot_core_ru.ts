@@ -568,6 +568,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
             <translation>Клавиша %1 уже занята другим сочетанием, попробуйте другую</translation>
         </message>
         <message>
+            <source>%1 is assigned to %2</source>
+            <translation>%1 уже используется действием «%2»</translation>
+        </message>
+        <message>
             <source>Add key configuration</source>
             <translation>Добавить конфигурацию клавиш</translation>
         </message>
@@ -604,6 +608,14 @@ so every moment on screen can be expressed clearly and shared easily</source>
             <translation>Нажмите клавишу</translation>
         </message>
         <message>
+            <source>Tap Control to focus Unregister</source>
+            <translation>Нажмите и отпустите Control, чтобы перейти к действию «Отменить назначение»</translation>
+        </message>
+        <message>
+            <source>The conflicting binding could not be cleared</source>
+            <translation>Не удалось отменить конфликтующее назначение</translation>
+        </message>
+        <message>
             <source>This key cannot be registered as a global shortcut, try another key</source>
             <translation>Эту клавишу нельзя зарегистрировать как глобальную горячую клавишу, попробуйте другую</translation>
         </message>
@@ -638,6 +650,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
         <message>
             <source>This key is already assigned to another shortcut, try another key</source>
             <translation>Эта клавиша уже занята другим сочетанием, попробуйте другую</translation>
+        </message>
+        <message>
+            <source>Unregister</source>
+            <translation>Отменить назначение</translation>
         </message>
         <message>
             <source>Unsupported key</source>
@@ -987,6 +1003,17 @@ so every moment on screen can be expressed clearly and shared easily</source>
         <message>
             <source>Your settings could not be saved. Please retry before updating</source>
             <translation>Не удалось сохранить настройки. Повторите попытку перед обновлением</translation>
+        </message>
+    </context>
+    <context>
+        <name>snow_shot::presentation::RadialMenuPopup</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Wheel menu</source>
+            <translation>Круговое меню</translation>
         </message>
     </context>
     <context>
