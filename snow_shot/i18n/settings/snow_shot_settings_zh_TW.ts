@@ -1608,6 +1608,10 @@
             <translation>隱藏的工具</translation>
         </message>
         <message>
+            <source>Image editing</source>
+            <translation>影像編輯</translation>
+        </message>
+        <message>
             <source>LaTeX formula recognition</source>
             <translation>LaTeX 公式辨識</translation>
         </message>
@@ -1824,6 +1828,10 @@
         <message>
             <source>Add a mask to highlight text recognition results</source>
             <translation>加入遮罩以醒目顯示文字辨識結果</translation>
+        </message>
+        <message>
+            <source>Add screenshot region</source>
+            <translation>新增截圖區域</translation>
         </message>
         <message>
             <source>Adjust MP4 quality and file size</source>
@@ -2164,6 +2172,10 @@
         <message>
             <source>Border color</source>
             <translation>邊框顏色</translation>
+        </message>
+        <message>
+            <source>Border width</source>
+            <translation>邊框寬度</translation>
         </message>
         <message>
             <source>Bottom center</source>
@@ -3310,6 +3322,10 @@
             <translation>翻譯前整理辨識出的文字</translation>
         </message>
         <message>
+            <source>Group two or more checked actions in a submenu in the classic File Explorer context menu</source>
+            <translation>在檔案總管的傳統右鍵選單中，將兩個以上勾選的動作合併到同一個子選單</translation>
+        </message>
+        <message>
             <source>H.264</source>
             <translation>H.264</translation>
         </message>
@@ -3748,6 +3764,10 @@
         <message>
             <source>Menu options</source>
             <translation>選單選項</translation>
+        </message>
+        <message>
+            <source>Merge Windows context menu items</source>
+            <translation>合併 Windows 右鍵選單項目</translation>
         </message>
         <message>
             <source>Microphone</source>
@@ -4870,6 +4890,10 @@
             <translation>設定截圖選取範圍的邊框顏色</translation>
         </message>
         <message>
+            <source>Set the border width of pinned windows in logical pixels</source>
+            <translation>設定固定到螢幕視窗的邊框寬度，單位為邏輯像素</translation>
+        </message>
+        <message>
             <source>Set the color and opacity outside the screenshot selection</source>
             <translation>設定截圖選取範圍外區域的顏色與不透明度</translation>
         </message>
@@ -5296,6 +5320,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>描邊顏色預設</translation>
+        </message>
+        <message>
+            <source>Subtract screenshot region</source>
+            <translation>減去截圖區域</translation>
         </message>
         <message>
             <source>Switch window group</source>

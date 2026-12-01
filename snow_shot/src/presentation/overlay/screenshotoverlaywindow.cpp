@@ -454,6 +454,8 @@ void ScreenshotOverlayWindow::beginScrollingThumbnail(const QRect& localSelectio
         m_scrollingThumbnail->hide();
         connect(m_scrollingThumbnail, &ScreenshotScrollingThumbnailWidget::hoverSourceRectChanged,
                 this, &ScreenshotOverlayWindow::scrollingThumbnailHoverChanged);
+        connect(m_scrollingThumbnail, &ScreenshotScrollingThumbnailWidget::trimBoundaryMoved, this,
+                &ScreenshotOverlayWindow::scrollingThumbnailTrimBoundaryMoved);
     }
 
     m_scrollingThumbnailAnchor = localSelection.normalized();
@@ -465,17 +467,15 @@ void ScreenshotOverlayWindow::beginScrollingThumbnail(const QRect& localSelectio
     layoutScrollingThumbnail();
 }
 
-void ScreenshotOverlayWindow::updateScrollingThumbnail(const QImage& previewImage,
-                                                       const QSize& sourceSize,
-                                                       ScreenshotScrollingStitchChange change,
-                                                       int addedRows, bool replacePreview,
-                                                       int replacedPreviewRows) {
+void ScreenshotOverlayWindow::updateScrollingThumbnail(
+    const QImage& previewImage, const QSize& sourceSize, ScreenshotScrollingStitchChange change,
+    ScreenshotScrollingTrimRange trim, bool replacePreview, int replacedPreviewRows) {
     if (m_scrollingThumbnail == nullptr) {
         return;
     }
 
-    m_scrollingThumbnail->setStitchedImage(previewImage, sourceSize, change, addedRows,
-                                           replacePreview, replacedPreviewRows);
+    m_scrollingThumbnail->setStitchedImage(previewImage, sourceSize, change, trim, replacePreview,
+                                           replacedPreviewRows);
     layoutScrollingThumbnail();
     if (isVisible() && !m_scrollingThumbnail->isVisible()) {
 #ifdef Q_OS_MACOS
@@ -503,14 +503,14 @@ void ScreenshotOverlayWindow::clearScrollingThumbnail() {
     m_scrollingThumbnailMode = ScreenshotScrollingRecognitionMode::Vertical;
 }
 
-void ScreenshotOverlayWindow::setScrollingResultPreview(const QImage& image,
-                                                        const QRectF& canvasRect, bool showStatus,
-                                                        std::optional<Qt::Orientation> cropGuide) {
+void ScreenshotOverlayWindow::setScrollingResultPreview(
+    const QImage& image, const QRectF& canvasRect, bool showStatus,
+    const ScreenshotScrollingCropGuides& cropGuides) {
     if (!m_scrollingCaptureMode || m_screenshotRenderer == nullptr) {
         clearScrollingResultPreview();
         return;
     }
-    m_screenshotRenderer->setScrollingResultPreview(image, canvasRect, cropGuide);
+    m_screenshotRenderer->setScrollingResultPreview(image, canvasRect, cropGuides);
     if (!m_screenshotRenderer->hasScrollingResultPreview()) {
         clearScrollingResultPreview();
         return;
@@ -1326,8 +1326,12 @@ bool ScreenshotOverlayWindow::handleCompletionPointer(QMouseEvent* event, bool d
     const auto action = *gesture.click;
     m_completionPress.reset();
     if (action == Action::Back) {
-        if (m_eventSink.handleOverlayRightClick(this, event->position()) ==
-            ScreenshotOverlayRightClickResult::CancelCapture) {
+        const auto result = m_eventSink.handleOverlayRightClick(this, event->position());
+        if (result == ScreenshotOverlayRightClickResult::ReselectingHistory) {
+            // The next right press acts on the empty selection, even within the double-click
+            // interval.
+            m_clickSequence.reset();
+        } else if (result == ScreenshotOverlayRightClickResult::CancelCapture) {
             QMetaObject::invokeMethod(
                 this,
                 [this, generation = presentationGeneration()] {
@@ -1476,8 +1480,7 @@ void ScreenshotOverlayWindow::setSelectionDraft(const QPainterPath& path,
     m_screenshotRenderer->setSelectionDraft(path, vertices);
 }
 
-void ScreenshotOverlayWindow::setScrollingTrimModel(
-    std::shared_ptr<ScreenshotScrollingTrimRange> trim) {
+void ScreenshotOverlayWindow::setScrollingTrimRange(ScreenshotScrollingTrimRange trim) {
     if (m_scrollingThumbnail)
-        m_scrollingThumbnail->setTrimModel(std::move(trim));
+        m_scrollingThumbnail->setTrimRange(trim);
 }

@@ -2,6 +2,10 @@
 #include "snow_shot/diagnostics/diagnostics.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 
+#ifdef Q_OS_WIN
+#include "snow_shot/diagnostics/capturediagnostics.h"
+#endif
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -158,6 +162,71 @@ void displayMetadata() {
     }
     require(found, "display event persisted");
 }
+
+#ifdef Q_OS_WIN
+void captureBackendAttempts() {
+    const auto text = [](QByteArrayView view) -> SnowCaptureDiagnosticText {
+        return {reinterpret_cast<const uint8_t*>(view.data()), static_cast<size_t>(view.size())};
+    };
+    QTemporaryDir directory(QDir(QDir::tempPath()).canonicalPath() +
+                            QStringLiteral("/snow-diag-XXXXXX"));
+    DiagnosticsService service;
+    require(service.initialize(optionsFor(directory.path())), "capture diagnostics initialize");
+    SnowCaptureBackendAttempt attempt{17,
+                                      48125,
+                                      text("dxgi"),
+                                      text("frame"),
+                                      text("failed"),
+                                      text("first_frame"),
+                                      text("first_frame_timeout"),
+                                      text("AcquireNextFrame timed out"),
+                                      static_cast<int32_t>(0x887A0027u),
+                                      1};
+    recordCaptureBackendAttempt(service, attempt);
+    attempt = {17, 3400, text("wgc"), text("frame"), text("succeeded"), {}, {}, {}, 0, 0};
+    recordCaptureBackendAttempt(service, attempt);
+    const SnowCaptureFirstFrameTimeout timeout{text("gdi"), text("window:123"), 1050250, 1000000,
+                                               1};
+    recordCaptureFirstFrameTimeout(service, timeout);
+    require(service.flush(), "capture attempts flush");
+
+    QList<QJsonObject> records;
+    QJsonObject timeoutRecord;
+    for (const auto& line : read(service.status().currentFile).split('\n')) {
+        const auto record = QJsonDocument::fromJson(line).object();
+        if (record.value(QStringLiteral("event")) == QStringLiteral("capture.backend_attempt"))
+            records.push_back(record);
+        if (record.value(QStringLiteral("event")) == QStringLiteral("capture.first_frame_timeout"))
+            timeoutRecord = record.value(QStringLiteral("fields")).toObject();
+    }
+    require(records.size() == 2, "fallback success preserves the failure event");
+    const auto failure = records[0].value(QStringLiteral("fields")).toObject();
+    const auto success = records[1].value(QStringLiteral("fields")).toObject();
+    require(failure.value(QStringLiteral("attempt_group_id")) == QStringLiteral("17") &&
+                success.value(QStringLiteral("attempt_group_id")) == QStringLiteral("17"),
+            "attempts share a group identifier");
+    require(failure.value(QStringLiteral("backend")) == QStringLiteral("dxgi") &&
+                failure.value(QStringLiteral("operation")) == QStringLiteral("frame") &&
+                failure.value(QStringLiteral("outcome")) == QStringLiteral("failed") &&
+                failure.value(QStringLiteral("stage")) == QStringLiteral("first_frame") &&
+                failure.value(QStringLiteral("reason")) == QStringLiteral("first_frame_timeout") &&
+                failure.value(QStringLiteral("duration_ms")).toDouble() == 48.125 &&
+                failure.value(QStringLiteral("hresult")) == QStringLiteral("0x887A0027") &&
+                records[0].value(QStringLiteral("message")) ==
+                    QStringLiteral("AcquireNextFrame timed out"),
+            "failure diagnostics reach the log with native detail");
+    require(success.value(QStringLiteral("backend")) == QStringLiteral("wgc") &&
+                success.value(QStringLiteral("outcome")) == QStringLiteral("succeeded") &&
+                !success.contains(QStringLiteral("hresult")),
+            "fallback success omits unavailable HRESULT");
+    require(timeoutRecord.value(QStringLiteral("backend")) == QStringLiteral("gdi") &&
+                timeoutRecord.value(QStringLiteral("target")) == QStringLiteral("window:123") &&
+                timeoutRecord.value(QStringLiteral("elapsed_ms")).toDouble() == 1050.25 &&
+                timeoutRecord.value(QStringLiteral("budget_ms")).toDouble() == 1000.0 &&
+                timeoutRecord.value(QStringLiteral("blocking_call")).toBool(),
+            "first-frame timeout logs the backend, target, elapsed time, and budget");
+}
+#endif
 
 void concurrentRecordsAndSnapshots() {
     QTemporaryDir directory(QDir(QDir::tempPath()).canonicalPath() +
@@ -579,6 +648,9 @@ int main(int argc, char** argv) {
         diagnosticTasksDistinguishBackgroundAndRequestedWork();
         scrollingMetadataAndReportCadence();
         displayMetadata();
+#ifdef Q_OS_WIN
+        captureBackendAttempts();
+#endif
         concurrentRecordsAndSnapshots();
         restartPublishesPreparedSession();
         restartRetainsInFlightReader();

@@ -458,6 +458,11 @@ QList<QPointer<ScreenshotPinnedWindow>>& livePinnedWindows() {
     return windows;
 }
 
+int& configuredPinnedBorderWidth() {
+    static int width = 1;
+    return width;
+}
+
 QColor& configuredPinnedBorderColor() {
     static QColor color = kDefaultPinnedBorderColor;
     return color;
@@ -610,6 +615,21 @@ class PinnedDecorationFrame final : public QFrame {
         requestDamage(previousDamage.united(m_damage));
     }
 
+    void updateBorderWidth() {
+        if (!m_stateValid || !m_state.showBorder)
+            return;
+        const int width = m_state.configuredBorderWidth();
+        if (width == m_state.borderWidth)
+            return;
+        const int damageWidth = std::max(width, m_state.borderWidth);
+        m_state.borderWidth = width;
+        m_damage = decorationDamage(m_state);
+        requestDamage(
+            logicalDamage(ScreenshotPinnedDecorationRenderer::damageRegion(
+                              m_state.outline, m_state.radii, damageWidth, 0, m_state.outer),
+                          m_state.dpr));
+    }
+
     void updateColors(const QColor& border, const QColor& shadow) {
         const bool borderChanged = property(kPinnedBorderColorProperty).value<QColor>() != border;
         const bool shadowChanged = property(kPinnedShadowColorProperty).value<QColor>() != shadow;
@@ -681,6 +701,11 @@ class PinnedDecorationFrame final : public QFrame {
         qreal dpr = 1.0;
         bool operator==(const DecorationState&) const = default;
 
+        int configuredBorderWidth() const {
+            return ScreenshotPinnedGeometryMapping::physicalBorderWidth(
+                configuredPinnedBorderWidth(), dpr, shadowWidth);
+        }
+
         QRegion resizeMargin() const {
             if (!resizeFill.isValid())
                 return {};
@@ -696,11 +721,11 @@ class PinnedDecorationFrame final : public QFrame {
         state.showBorder = showBorder;
         state.showShadow = showShadow;
         state.resizeFill = resizeFill;
-        state.borderWidth = std::max(1, qCeil(window()->devicePixelRatioF()));
         state.shadowWidth = pinned_platform::kPinnedGeometryUnits ==
                                     pinned_platform::PinnedGeometryUnits::LogicalPixels
                                 ? qRound(snow_shot::presentation::pinnedShadowMargin() * state.dpr)
                                 : snow_shot::presentation::pinnedShadowMargin();
+        state.borderWidth = state.configuredBorderWidth();
         // Qt's integer dp backing store can overshoot the native client at fractional DPI.
         // Paint and damage use the same independently rounded device edges and native clip.
         const QRectF mappedExtent = transform.mapRect(QRectF(rect()));
@@ -742,13 +767,17 @@ class PinnedDecorationFrame final : public QFrame {
             state.outline, state.radii, state.showBorder ? state.borderWidth : 0,
             state.showShadow ? state.shadowWidth : 0, state.outer);
         deviceDamage += state.resizeMargin();
-        QRegion logicalDamage;
+        return logicalDamage(deviceDamage, state.dpr);
+    }
+
+    QRegion logicalDamage(const QRegion& deviceDamage, qreal dpr) const {
+        QRegion damage;
         for (const QRect& band : deviceDamage) {
-            logicalDamage += QRectF(band.x() / state.dpr, band.y() / state.dpr,
-                                    band.width() / state.dpr, band.height() / state.dpr)
-                                 .toAlignedRect();
+            damage +=
+                QRectF(band.x() / dpr, band.y() / dpr, band.width() / dpr, band.height() / dpr)
+                    .toAlignedRect();
         }
-        return logicalDamage.intersected(rect());
+        return damage.intersected(rect());
     }
 
     void requestDamage(const QRegion& damage) {
@@ -1347,7 +1376,7 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
                (m_recognitionSession == nullptr || !m_recognitionSession->editing());
     };
     lock.activate = [this](const auto&) {
-        setLockedMode(!m_lockedMode);
+        toggleLockMode();
         return true;
     };
     m_pinnedShortcutBindings.insert(QStringLiteral("toggle_lock"),
@@ -1430,11 +1459,18 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
         if (command == MenuCommand::CloseOtherWindows || command == MenuCommand::CloseAllWindows)
             binding.activationTrigger = ShortcutManager::Binding::ActivationTrigger::Release;
         binding.canActivate = [this, command, localCommandsAllowed](const auto& context) {
+            const bool useToolbar = command == MenuCommand::ImageEditing && m_editController &&
+                                    m_editController->editMode();
             return localCommandsAllowed(context) &&
                    (context.event == nullptr || !context.event->isAutoRepeat()) &&
-                   menuCommandAvailable(command);
+                   (useToolbar ? imageEditingOutputAvailable() : menuCommandAvailable(command));
         };
-        binding.activate = [this, command](const auto&) { return executeMenuCommand(command); };
+        binding.activate = [this, command](const auto&) {
+            if (command == MenuCommand::ImageEditing && m_editController &&
+                m_editController->editMode())
+                return openImageOutputInEditor();
+            return executeMenuCommand(command);
+        };
         m_pinnedShortcutBindings.insert(actionId,
                                         m_shortcutManager->addBinding(this, std::move(binding)));
     }
@@ -1567,6 +1603,7 @@ void ScreenshotPinnedWindow::reloadPinnedWindowShortcuts() {
     const struct {
         const char* id;
         const char* actionObjectName;
+        const char* selectionActionObjectName = nullptr;
     } actions[] = {
         {"copy_to_clipboard", "screenshotPinnedCopyAction"},
         {"copy_original_content", "screenshotPinnedCopyOriginalAction"},
@@ -1576,7 +1613,8 @@ void ScreenshotPinnedWindow::reloadPinnedWindowShortcuts() {
         {"image_compression", "screenshotPinnedImageCompressionAction"},
         {"show_all_windows", "screenshotPinnedShowAllWindowsAction"},
         {"hide_other_windows", "screenshotPinnedHideOtherWindowsAction"},
-        {"close_other_windows", "screenshotPinnedCloseOtherWindowsAction"},
+        {"close_other_windows", "screenshotPinnedCloseOtherWindowsAction",
+         "screenshotPinnedSelectionCloseOthers"},
         {"close_all_windows", "screenshotPinnedCloseAllWindowsAction"},
         {"batch_select_all", "screenshotPinnedBatchSelectAllAction"},
         {"batch_image_stitching", "screenshotPinnedBatchImageStitchingAction"},
@@ -1595,12 +1633,12 @@ void ScreenshotPinnedWindow::reloadPinnedWindowShortcuts() {
         {"thumbnail_mode", "screenshotPinnedThumbnailAction"},
         {"hide_to_top", "screenshotPinnedHideToTopAction"},
         {"toggle_click_through", "screenshotPinnedClickThroughAction"},
-        {"toggle_lock", "screenshotPinnedLockAction"},
+        {"toggle_lock", "screenshotPinnedLockAction", "screenshotPinnedSelectionLock"},
         {"always_on_top", "screenshotPinnedAlwaysOnTopAction"},
         {"show_border", "screenshotPinnedShowBorderAction"},
         {"show_shadow", "screenshotPinnedShowShadowAction"},
-        {"close_window", "screenshotPinnedCloseAction"},
-        {"destroy_window", "screenshotPinnedDestroyAction"},
+        {"close_window", "screenshotPinnedCloseAction", "screenshotPinnedSelectionClose"},
+        {"destroy_window", "screenshotPinnedDestroyAction", "screenshotPinnedSelectionDestroy"},
         {"increase_opacity", "screenshotPinnedIncreaseOpacityAction"},
         {"decrease_opacity", "screenshotPinnedDecreaseOpacityAction"},
         {"increase_scale", "screenshotPinnedIncreaseScaleAction"},
@@ -1629,9 +1667,12 @@ void ScreenshotPinnedWindow::reloadPinnedWindowShortcuts() {
             static_cast<void>(m_shortcutManager->setShortcuts(binding.value(), shortcuts));
         }
         if (action.actionObjectName != nullptr) {
-            m_pinnedShortcutDisplays.insert(
-                QString::fromLatin1(action.actionObjectName),
-                snow_shot::presentation::formatShortcutListDisplayText(shortcuts));
+            const QString legend =
+                snow_shot::presentation::formatShortcutListDisplayText(shortcuts);
+            m_pinnedShortcutDisplays.insert(QString::fromLatin1(action.actionObjectName), legend);
+            if (action.selectionActionObjectName)
+                m_pinnedShortcutDisplays.insert(
+                    QString::fromLatin1(action.selectionActionObjectName), legend);
         }
     }
     const QString recognitionId = QStringLiteral("text_recognition");
@@ -1643,6 +1684,7 @@ void ScreenshotPinnedWindow::reloadPinnedWindowShortcuts() {
         snow_shot::presentation::formatShortcutListDisplayText(recognition));
     m_platform->setMoveKeyCombinations(movementCombinations);
     refreshMenuShortcutDisplays();
+    emit menuShortcutDisplaysChanged();
 }
 
 void ScreenshotPinnedWindow::refreshMenuShortcutDisplays() {
@@ -1652,6 +1694,16 @@ void ScreenshotPinnedWindow::refreshMenuShortcutDisplays() {
         const auto legend = m_pinnedShortcutDisplays.constFind(action->objectName());
         if (legend != m_pinnedShortcutDisplays.cend())
             setActionShortcutDisplay(action, legend.value());
+    }
+}
+
+void ScreenshotPinnedWindow::refreshSelectionMenuShortcutDisplays(
+    adqt::widgets::AdContextMenu* menu) const {
+    // Cocoa interprets a tab suffix as one native key equivalent. A badge can show every binding.
+    for (auto* action : menu->actions()) {
+        const auto legend = m_pinnedShortcutDisplays.constFind(action->objectName());
+        if (legend != m_pinnedShortcutDisplays.cend())
+            menu->setActionBadge(action, legend.value());
     }
 }
 
@@ -2541,6 +2593,8 @@ bool ScreenshotPinnedWindow::present(const Config& requestedConfig,
     m_persistenceHider = config.persistenceHider;
     m_showAllWindowsRequested = config.showAllWindowsRequested;
     m_hideOtherWindowsRequested = config.hideOtherWindowsRequested;
+    m_unpresentedGroupPins = config.unpresentedGroupPins;
+    m_closeUnpresentedPins = config.closeUnpresentedPins;
     m_shakeToggleOtherWindowsRequested = config.shakeToggleOtherWindowsRequested;
     m_creationSource = config.creationSource;
     m_sourceIdentity = config.sourceIdentity;
@@ -3499,10 +3553,10 @@ bool ScreenshotPinnedWindow::executeMenuCommand(MenuCommand command) {
         hideOtherPinnedWindows();
         return true;
     case MenuCommand::CloseOtherWindows:
-        closeOtherPinnedWindows();
+        requestCloseCommand(CloseCommand::CloseOthers);
         return true;
     case MenuCommand::CloseAllWindows:
-        closeAllPinnedWindows();
+        requestCloseCommand(CloseCommand::CloseAll);
         return true;
     }
     return false;
@@ -4104,7 +4158,7 @@ void ScreenshotPinnedWindow::createContextMenu() {
     setActionTranslationSource(m_lockAction, "Lock mode");
     m_lockAction->setObjectName(QStringLiteral("screenshotPinnedLockAction"));
     m_lockAction->setCheckable(true);
-    connect(m_lockAction, &QAction::toggled, this, &ScreenshotPinnedWindow::setLockedMode);
+    connect(m_lockAction, &QAction::triggered, this, &ScreenshotPinnedWindow::toggleLockMode);
 
     auto* managementAction = m_contextMenu->addLazySubMenu(
         tr("Window management"),
@@ -4531,6 +4585,17 @@ void ScreenshotPinnedWindow::rebuildGroupMenu() {
         },
         custom_outlined_icons::Delete());
     deleteSpecified->setObjectName(QStringLiteral("screenshotPinnedDeleteSpecifiedGroupAction"));
+}
+
+void ScreenshotPinnedWindow::setRuntimeBorderWidth(int logicalWidth) {
+    const int width = std::clamp(logicalWidth, 1, 6);
+    if (configuredPinnedBorderWidth() == width)
+        return;
+    configuredPinnedBorderWidth() = width;
+    for (const auto& window : livePinnedWindows()) {
+        if (window && window->m_borderFrame)
+            static_cast<PinnedDecorationFrame*>(window->m_borderFrame)->updateBorderWidth();
+    }
 }
 
 void ScreenshotPinnedWindow::setRuntimeBorderColor(const QColor& color) {
@@ -5315,6 +5380,8 @@ void ScreenshotPinnedWindow::configureEditToolbar(
             &ScreenshotPinnedWindow::uploadToCloud);
     connect(toolbar, &ScreenshotToolPalette::saveRequested, this,
             &ScreenshotPinnedWindow::saveAsFile);
+    connect(toolbar, &ScreenshotToolPalette::imageEditingRequested, this,
+            &ScreenshotPinnedWindow::openImageOutputInEditor);
     connect(toolbar, &ScreenshotToolPalette::copyRequested, this,
             [this] { copyEditToolbarContent(); });
 
@@ -6651,7 +6718,7 @@ bool ScreenshotPinnedWindow::scheduleCloseAfterPublication(
     QTimer::singleShot(0, this, [this, id, generation] {
         if (!m_closing && m_presentationGeneration == generation && m_copyPublicationId == id &&
             ScreenshotClipboardService::publicationCurrent(id))
-            requestUserClose();
+            requestCloseCommand(CloseCommand::Close, false);
     });
     return true;
 }
@@ -7405,6 +7472,32 @@ void ScreenshotPinnedWindow::requestImageOutputArtifact(
                       ? std::make_shared<ScreenshotExportArtifact>(std::move(snapshot.source))
                       : nullptr);
         });
+}
+
+bool ScreenshotPinnedWindow::imageEditingOutputAvailable() const {
+    return m_editController && m_editController->editMode() && !m_printPending &&
+           !m_recognitionSavePending && !property("saveDialogOpen").toBool() &&
+           menuCommandAvailable(MenuCommand::ImageEditing);
+}
+
+bool ScreenshotPinnedWindow::openImageOutputInEditor() {
+    if (!imageEditingOutputAvailable())
+        return false;
+    requestImageOutputArtifact([receiver = QPointer(this), presentation = m_presentationGeneration,
+                                replacement = m_contentReplacementGeneration](auto artifact) {
+        if (!receiver || receiver->m_closing ||
+            receiver->m_presentationGeneration != presentation ||
+            receiver->m_contentReplacementGeneration != replacement)
+            return;
+        const auto source = ScreenshotExportSource::fromArtifact(std::move(artifact));
+        if (source.isValid()) {
+            emit receiver->imageEditingOutputRequested(source);
+        } else {
+            showPinnedRecognitionMessage(
+                receiver, translatePinnedText("The pinned image could not be prepared"), true);
+        }
+    });
+    return true;
 }
 
 void ScreenshotPinnedWindow::quickSave() {
@@ -9079,6 +9172,29 @@ void ScreenshotPinnedWindow::showLockedReadout() {
     updateChildStackingOrder();
 }
 
+QList<QPointer<ScreenshotPinnedWindow>> ScreenshotPinnedWindow::commandWindows() {
+    if (m_selectionController && m_selectionController->isSelected(this) &&
+        m_selectionController->selectedCount() >= 2)
+        return m_selectionController->selectedWindows();
+    return {this};
+}
+
+bool ScreenshotPinnedWindow::allWindowsLocked(
+    const QList<QPointer<ScreenshotPinnedWindow>>& targets) {
+    return std::all_of(targets.cbegin(), targets.cend(),
+                       [](const auto& window) { return window && window->m_lockedMode; });
+}
+
+void ScreenshotPinnedWindow::toggleLockMode() {
+    if (m_closing)
+        return;
+    const auto targets = commandWindows();
+    const bool enabled = !allWindowsLocked(targets);
+    for (const auto& target : targets)
+        if (target && target->m_lockedMode != enabled)
+            target->setLockedMode(enabled);
+}
+
 void ScreenshotPinnedWindow::setLockedMode(bool enabled) {
     if (enabled)
         cancelCropInteraction();
@@ -9121,6 +9237,7 @@ void ScreenshotPinnedWindow::setLockedMode(bool enabled) {
     applyRuntimeBorderColor();
     refreshContextMenu();
     schedulePersistence();
+    emit lockModeChanged();
 }
 
 bool ScreenshotPinnedWindow::rejectLockedGeometryChange(const QRect& target) {
@@ -10101,7 +10218,7 @@ bool ScreenshotPinnedWindow::runDisplayedAction(DisplayedAction action) {
         apply([action](auto& pin) { pin.setLockedMode(action == DisplayedAction::Lock); });
         break;
     case DisplayedAction::Close:
-        apply([](auto& pin) { pin.requestUserClose(); });
+        runCloseBatch(CloseCommand::CloseDisplayed, {targets});
         break;
     case DisplayedAction::Destroy:
         m_selectionController->destroyDisplayedWindows(this, targets);
@@ -10290,39 +10407,22 @@ void ScreenshotPinnedWindow::showShakeMessage(bool restart) {
     m_shakeMessage = adqt::widgets::AdMessageService::success(std::move(message), this);
 }
 
-void ScreenshotPinnedWindow::closeOtherPinnedWindows() {
-    if (m_stackingCoordinator)
-        m_stackingCoordinator->beginMutation();
-    const auto mutation = qScopeGuard([stacking = m_stackingCoordinator] {
-        if (stacking)
-            stacking->endMutation();
-    });
-    const auto windows = livePinnedWindows();
-    for (const QPointer<ScreenshotPinnedWindow>& window : windows) {
-        if (window != nullptr && window != this && window->m_presented && !window->m_closing &&
-            (window->m_groupManager == nullptr ||
-             window->groupId() == window->m_groupManager->activeGroupId())) {
-            window->requestUserClose();
-        }
+ScreenshotPinnedWindow::CloseTargets ScreenshotPinnedWindow::groupCloseTargets(
+    const QList<QPointer<ScreenshotPinnedWindow>>& keep) const {
+    CloseTargets targets;
+    targets.groupId = m_groupManager ? m_groupManager->activeGroupId() : groupId();
+    QSet<QString> liveIds;
+    for (const auto& window : livePinnedWindows()) {
+        if (!window || !window->m_presented || window->m_closing ||
+            window->m_groupManager != m_groupManager)
+            continue;
+        liveIds.insert(window->persistenceId());
+        if (window->groupId() == targets.groupId && !keep.contains(window))
+            targets.windows.append(window);
     }
-}
-
-void ScreenshotPinnedWindow::closeAllPinnedWindows() {
-    if (m_stackingCoordinator)
-        m_stackingCoordinator->beginMutation();
-    const auto mutation = qScopeGuard([stacking = m_stackingCoordinator] {
-        if (stacking)
-            stacking->endMutation();
-    });
-    const auto windows = livePinnedWindows();
-    for (const QPointer<ScreenshotPinnedWindow>& window : windows) {
-        if (window != nullptr && window->m_presented && !window->m_closing &&
-            (window->m_groupManager == nullptr ||
-             window->groupId() == window->m_groupManager->activeGroupId())) {
-            window->requestUserClose();
-        }
-    }
-    schedulePersistence();
+    if (m_unpresentedGroupPins)
+        targets.unpresented = m_unpresentedGroupPins(targets.groupId, liveIds);
+    return targets;
 }
 
 void ScreenshotPinnedWindow::hideForClosing() {
@@ -10351,21 +10451,7 @@ void ScreenshotPinnedWindow::hideForClosing() {
 }
 
 void ScreenshotPinnedWindow::requestUserClose() {
-    if (m_closing) {
-        return;
-    }
-    const snow_shot::storage::PinToScreenSettings settings;
-    if (settings.exitAnnotationModeBeforeClosing() && editModeRequested()) {
-        setEditMode(false);
-        return;
-    }
-    if (m_pendingEdit == PendingEdit::Expansion || m_pendingEdit == PendingEdit::FirstFrame)
-        cancelPendingEdit();
-    if (!settings.confirmBeforeClosingWindow()) {
-        closeAfterConfirmation();
-        return;
-    }
-    showCloseConfirmation(snow_shot::storage::PinnedWindowCloseIntent::Close);
+    requestCloseCommand(CloseCommand::Close);
 }
 
 bool ScreenshotPinnedWindow::requestHide() {
@@ -10399,6 +10485,8 @@ void ScreenshotPinnedWindow::closeAfterConfirmation() {
     if (m_closing) {
         return;
     }
+    if (m_pendingEdit == PendingEdit::Expansion || m_pendingEdit == PendingEdit::FirstFrame)
+        cancelPendingEdit();
     if (m_editController != nullptr && m_editController->editMode()) {
         setEditMode(false);
     }
@@ -10552,62 +10640,258 @@ void ScreenshotPinnedWindow::requestDestroy() {
 }
 
 void ScreenshotPinnedWindow::confirmDestroy() {
-    if (m_closing) {
-        return;
-    }
-    if (!snow_shot::storage::PinToScreenSettings().confirmBeforeDestroyingWindow()) {
-        requestDestroy();
-        return;
-    }
-    showCloseConfirmation(snow_shot::storage::PinnedWindowCloseIntent::Destroy);
+    requestCloseCommand(CloseCommand::Destroy);
 }
 
-void ScreenshotPinnedWindow::retranslateCloseConfirmations() {
-    if (m_closeConfirmation != nullptr) {
-        m_closeConfirmation->setWindowTitle(tr("Close pinned window"));
-        m_closeConfirmation->setText(tr("Close this pinned window?"));
-        m_closeConfirmation->setAcceptText(tr("Close"));
-        m_closeConfirmation->setRejectText(tr("Cancel"));
+struct ScreenshotPinnedWindow::CloseBatch {
+    struct Target {
+        QPointer<ScreenshotPinnedWindow> window;
+        QString id;
+        quint64 generation;
+        bool exitAnnotation;
+
+        bool operator==(const Target&) const = default;
+        bool current() const {
+            return window && !window->m_closing && window->persistenceId() == id &&
+                   window->m_presentationGeneration == generation;
+        }
+    };
+    CloseCommand command;
+    QList<Target> targets;
+    QString groupId;
+    snow_shot::storage::UnpresentedPins unpresented;
+    int count = 0;
+    std::optional<quint64> selectionRevision;
+    quint64 ownerGeneration;
+    QPointer<adqt::widgets::AdModal> modal;
+    QMetaObject::Connection selectionChanged;
+
+    bool destroy() const {
+        return command == CloseCommand::Destroy || command == CloseCommand::DestroyDisplayed;
     }
-    if (m_destroyConfirmation != nullptr) {
-        m_destroyConfirmation->setWindowTitle(tr("Destroy pinned window"));
-        m_destroyConfirmation->setText(
-            tr("Destroy this pinned window? This action cannot be undone"));
-        m_destroyConfirmation->setAcceptText(tr("Destroy"));
-        m_destroyConfirmation->setRejectText(tr("Cancel"));
+    bool shared() const {
+        return selectionRevision || command == CloseCommand::DestroyDisplayed ||
+               command == CloseCommand::CloseDisplayed || command == CloseCommand::CloseAll;
     }
+};
+
+bool ScreenshotPinnedWindow::reuseOrDismissCloseConfirmation(const CloseBatch& next, bool confirm) {
+    const auto pending = m_pendingCloseBatch;
+    if (!pending || !pending->modal || !pending->modal->isOpen())
+        return false;
+    if (confirm && !m_closing && m_presentationGeneration == pending->ownerGeneration &&
+        pending->command == next.command && pending->selectionRevision == next.selectionRevision &&
+        pending->targets == next.targets && pending->groupId == next.groupId &&
+        pending->unpresented == next.unpresented) {
+        pending->modal->present();
+        return true;
+    }
+    pending->modal->reject();
+    return false;
 }
 
-void ScreenshotPinnedWindow::showCloseConfirmation(
-    snow_shot::storage::PinnedWindowCloseIntent intent) {
+void ScreenshotPinnedWindow::requestCloseCommand(CloseCommand command, bool useSelection) {
+    if (m_closing)
+        return;
+    if (command == CloseCommand::CloseAll) {
+        runCloseBatch(command, groupCloseTargets({}));
+        return;
+    }
+    const auto members =
+        useSelection ? commandWindows() : QList<QPointer<ScreenshotPinnedWindow>>{this};
+    const bool selected = members.size() > 1;
+    if (command == CloseCommand::CloseOthers)
+        runCloseBatch(command, groupCloseTargets(members), selected);
+    else
+        runCloseBatch(command, {members}, selected);
+}
+
+void ScreenshotPinnedWindow::runCloseBatch(CloseCommand command, const CloseTargets& targets,
+                                           bool selectionDependent) {
     using adqt::widgets::AdModal;
-    const bool destroy = intent == snow_shot::storage::PinnedWindowCloseIntent::Destroy;
-    auto& active = destroy ? m_destroyConfirmation : m_closeConfirmation;
-    if (active) {
-        active->present();
+    if (m_closing || targets.isEmpty())
+        return;
+    const snow_shot::storage::PinToScreenSettings settings;
+    auto batch = std::make_shared<CloseBatch>();
+    batch->command = command;
+    batch->groupId = targets.groupId;
+    batch->unpresented = targets.unpresented;
+    batch->count = static_cast<int>(batch->unpresented.size());
+    batch->ownerGeneration = m_presentationGeneration;
+    if (selectionDependent)
+        batch->selectionRevision = m_selectionController->selectionRevision();
+    const bool exitFirst = !batch->destroy() && settings.exitAnnotationModeBeforeClosing();
+    QSet<ScreenshotPinnedWindow*> seen;
+    for (const auto& window : targets.windows) {
+        if (!window || window->m_closing || seen.contains(window))
+            continue;
+        seen.insert(window);
+        const bool exitAnnotation = exitFirst && window->editModeRequested();
+        batch->targets.append(
+            {window, window->persistenceId(), window->m_presentationGeneration, exitAnnotation});
+        if (!exitAnnotation)
+            ++batch->count;
+    }
+    if (batch->targets.isEmpty() && batch->unpresented.isEmpty())
+        return;
+    const bool confirm =
+        batch->count > 0 && (batch->destroy() ? settings.confirmBeforeDestroyingWindow()
+                                              : settings.confirmBeforeClosingWindow());
+    const QPointer<ScreenshotPinnedWindow> guard(this);
+    if (batch->shared() && m_selectionController) {
+        auto* owner = m_selectionController->batchConfirmationOwner();
+        if (owner && owner != this && owner->reuseOrDismissCloseConfirmation(*batch, confirm))
+            return;
+    }
+    if (!guard || reuseOrDismissCloseConfirmation(*batch, confirm))
+        return;
+    if (!guard || m_closing ||
+        (batch->selectionRevision &&
+         (!m_selectionController ||
+          *batch->selectionRevision != m_selectionController->selectionRevision())))
+        return;
+    if (!confirm) {
+        applyCloseBatch(*batch);
         return;
     }
 
-    auto* modal =
-        snow_shot::presentation::modal_window::createConfirmation(this, this, {}, [destroy] {
+    auto* modal = snow_shot::presentation::modal_window::createConfirmation(
+        this, this, {}, [destroy = batch->destroy()] {
             const snow_shot::storage::PinToScreenSettings settings;
             return destroy ? settings.setConfirmBeforeDestroyingWindow(false)
                            : settings.setConfirmBeforeClosingWindow(false);
         });
-    active = modal;
-    modal->setObjectName(destroy ? QStringLiteral("screenshotPinnedDestroyConfirmation")
+    batch->modal = modal;
+    m_pendingCloseBatch = batch;
+    if (batch->shared() && m_selectionController)
+        m_selectionController->trackBatchConfirmation(modal);
+    if (batch->destroy() && batch->shared()) {
+        modal->setObjectName(QStringLiteral("screenshotPinnedSelectionDestroyConfirmation"));
+    } else {
+        modal->setObjectName(batch->destroy()
+                                 ? QStringLiteral("screenshotPinnedDestroyConfirmation")
                                  : QStringLiteral("screenshotPinnedCloseConfirmation"));
-    if (destroy)
+    }
+    modal->setProperty("pinnedSelectionCount", batch->count);
+    modal->setProperty("pinnedDisplayedBatch", command == CloseCommand::DestroyDisplayed ||
+                                                   command == CloseCommand::CloseDisplayed);
+    if (batch->destroy())
         modal->setAcceptAccentRole(adqt::widgets::AdButton::AccentRole::Danger);
     retranslateCloseConfirmations();
-    connect(modal, &AdModal::accepted, this,
-            destroy ? &ScreenshotPinnedWindow::requestDestroy
-                    : &ScreenshotPinnedWindow::closeAfterConfirmation);
-    connect(modal, &AdModal::finished, this, [&active, modal] {
-        if (active == modal)
-            active.clear();
+    if (selectionDependent) {
+        batch->selectionChanged =
+            connect(m_selectionController,
+                    &snow_shot::presentation::PinnedWindowSelectionController::selectionChanged,
+                    modal, &AdModal::reject);
+    }
+    if (m_selectionController)
+        connect(m_selectionController, &QObject::destroyed, modal, &AdModal::reject);
+    connect(modal, &AdModal::accepted, this, [this, batch] {
+        if (m_pendingCloseBatch != batch)
+            return;
+        disconnect(batch->selectionChanged);
+        m_pendingCloseBatch.reset();
+        applyCloseBatch(*batch);
+    });
+    connect(modal, &AdModal::finished, this, [this, batch] {
+        if (m_pendingCloseBatch == batch)
+            m_pendingCloseBatch.reset();
     });
     modal->open();
+}
+
+void ScreenshotPinnedWindow::applyCloseBatch(const CloseBatch& batch) {
+    const bool exitFirst =
+        !batch.destroy() &&
+        snow_shot::storage::PinToScreenSettings().exitAnnotationModeBeforeClosing();
+    auto targets = batch.targets;
+    auto unpresented = batch.unpresented;
+    if (!unpresented.isEmpty()) {
+        // A restore can publish its window while the confirmation is open.
+        for (const auto& window : livePinnedWindows()) {
+            if (!window || !window->m_presented || window->m_closing ||
+                window->m_groupManager != m_groupManager)
+                continue;
+            auto it = unpresented.find(window->persistenceId());
+            if (it == unpresented.end())
+                continue;
+            if (window->groupId() != batch.groupId ||
+                it.value() == snow_shot::storage::UnpresentedPinState::Hidden)
+                return;
+            targets.append({window, it.key(), window->m_presentationGeneration, false});
+            unpresented.erase(it);
+        }
+    }
+    if (m_closing || m_presentationGeneration != batch.ownerGeneration ||
+        (batch.selectionRevision &&
+         (!m_selectionController ||
+          *batch.selectionRevision != m_selectionController->selectionRevision())) ||
+        !std::all_of(targets.cbegin(), targets.cend(), [exitFirst](const auto& target) {
+            return target.current() &&
+                   target.exitAnnotation == (exitFirst && target.window->editModeRequested());
+        }))
+        return;
+
+    auto stacking = m_stackingCoordinator;
+    if (stacking)
+        stacking->beginMutation();
+    const auto mutation = qScopeGuard([stacking] {
+        if (stacking)
+            stacking->endMutation();
+    });
+    if (!unpresented.isEmpty() &&
+        (!m_closeUnpresentedPins || !m_closeUnpresentedPins(batch.groupId, unpresented)))
+        return;
+    if (batch.destroy() && m_selectionController) {
+        QVector<QString> ids;
+        for (const auto& target : targets)
+            ids.append(target.id);
+        if (!m_selectionController->destroyWindowRecords(this, ids))
+            return;
+    }
+    for (const auto& target : targets) {
+        if (!target.current())
+            continue;
+        if (batch.destroy())
+            target.window->requestDestroy();
+        else if (target.exitAnnotation)
+            target.window->setEditMode(false);
+        else
+            target.window->closeAfterConfirmation();
+    }
+}
+
+void ScreenshotPinnedWindow::retranslateCloseConfirmations() {
+    if (!m_pendingCloseBatch || !m_pendingCloseBatch->modal)
+        return;
+    const auto& batch = *m_pendingCloseBatch;
+    auto* modal = batch.modal.data();
+    const bool singleWindow =
+        (batch.command == CloseCommand::Close || batch.command == CloseCommand::Destroy) &&
+        !batch.selectionRevision;
+    if (batch.destroy()) {
+        if (batch.command == CloseCommand::DestroyDisplayed)
+            modal->setWindowTitle(tr("Destroy displayed windows"));
+        else if (batch.selectionRevision)
+            modal->setWindowTitle(tr("Destroy selected windows"));
+        else
+            modal->setWindowTitle(tr("Destroy pinned window"));
+        modal->setText(singleWindow
+                           ? tr("Destroy this pinned window? This action cannot be undone")
+                           : tr("Destroy %n pinned window(s)? This action cannot be undone",
+                                nullptr, batch.count));
+        modal->setAcceptText(tr("Destroy"));
+    } else {
+        if (batch.command == CloseCommand::CloseOthers)
+            modal->setWindowTitle(tr("Close other windows"));
+        else
+            modal->setWindowTitle(batch.count == 1 ? tr("Close pinned window")
+                                                   : tr("Close pinned windows"));
+        modal->setText(singleWindow ? tr("Close this pinned window?")
+                                    : tr("Close %n pinned window(s)?", nullptr, batch.count));
+        modal->setAcceptText(tr("Close"));
+    }
+    modal->setRejectText(tr("Cancel"));
 }
 
 std::optional<QPoint> ScreenshotPinnedWindow::physicalCursorPosition() const {
@@ -11312,7 +11596,7 @@ bool ScreenshotPinnedWindow::automationAction(const QString& action) {
     else if (action == QStringLiteral("hide"))
         return requestHide();
     else if (action == QStringLiteral("close"))
-        requestUserClose();
+        requestCloseCommand(CloseCommand::Close, false);
     else if (action == QStringLiteral("destroy"))
         requestDestroy();
     else if (action == QStringLiteral("show_all"))
@@ -11320,7 +11604,7 @@ bool ScreenshotPinnedWindow::automationAction(const QString& action) {
     else if (action == QStringLiteral("hide_others"))
         return executeMenuCommand(MenuCommand::HideOtherWindows);
     else if (action == QStringLiteral("close_others"))
-        return executeMenuCommand(MenuCommand::CloseOtherWindows);
+        requestCloseCommand(CloseCommand::CloseOthers, false);
     else if (action == QStringLiteral("close_all"))
         return executeMenuCommand(MenuCommand::CloseAllWindows);
     else

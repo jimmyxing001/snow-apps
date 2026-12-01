@@ -35,6 +35,9 @@ class ScreenshotToolbarCommandSink {
     virtual void setScreenshotRegionType(int) {}
     virtual void setLayoutCompaction(bool, int) {}
     virtual void setSelectionBackgroundOpacityPercent(int) {}
+    virtual void previewSelectionBackgroundOpacity(std::optional<int>) {}
+    virtual void setSelectionBackgroundBlurPercent(int) {}
+    virtual void previewSelectionBackgroundBlur(std::optional<int>) {}
     virtual void adjustSelectionBackgroundOpacityFromWheel(int) {}
     virtual void setSelectionBackgroundPreviewVisible(bool) {}
     virtual void addScreenshotRegion() {}
@@ -109,6 +112,7 @@ class ScreenshotToolbarCommandSink {
     virtual void printSelection() {}
     virtual void airDropSelection() {}
     virtual void saveSelectionToFile() {}
+    virtual void openSelectionInImageEditor() {}
     virtual void quickSaveSelection() {}
     virtual void uploadSelectionToCloud() {}
     virtual void cancelCapture() = 0;

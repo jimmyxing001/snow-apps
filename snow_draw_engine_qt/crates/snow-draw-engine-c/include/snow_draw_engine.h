@@ -1597,6 +1597,13 @@ void snow_runtime_destroy(SnowRuntime runtime);
  * Balance every successful begin, even after a failed mutation. This does not
  * group document history or roll back mutations. Destroy the returned list. */
 SnowError snow_runtime_begin_presentation_update(SnowRuntime runtime);
+// Preview frames are synchronous and require a presentation scope. Finish that scope
+// before ending the preview frame and delivering its changed viewports to clients.
+SnowError snow_viewport_begin_style_preview_frame(SnowRuntime runtime, SnowViewport viewport);
+SnowError snow_runtime_end_style_preview_frame(SnowRuntime runtime);
+SnowError snow_viewport_clear_style_preview_ex(SnowRuntime runtime, SnowViewport viewport,
+                                               uint8_t* out_target_current,
+                                               SnowChangedViewportList* out_changed_viewports);
 SnowError snow_runtime_end_presentation_update_ex(SnowRuntime runtime,
                                                   SnowChangedViewportList* out_changed_viewports);
 
@@ -1672,6 +1679,23 @@ SnowError snow_runtime_get_history_state(SnowRuntime runtime, SnowHistoryState* 
 SnowError snow_runtime_host_history_state(SnowRuntime runtime, int32_t direction,
                                           uint64_t* out_state);
 SnowError snow_runtime_commit_host_history_state(SnowRuntime runtime, uint64_t state,
+                                                 SnowChangedViewportList* out_changed_viewports);
+typedef enum SnowImageStripAxis {
+    SNOW_IMAGE_STRIP_ROWS = 0,
+    SNOW_IMAGE_STRIP_COLUMNS = 1
+} SnowImageStripAxis;
+typedef struct SnowImageStripEdit {
+    uint32_t axis; /* SnowImageStripAxis */
+    double dividing_line, offset;
+    double left, top, right, bottom; /* Image bounds after the edit, in canvas coordinates. */
+} SnowImageStripEdit;
+/* Commit canvas geometry and the host's raster token in one history entry. */
+SnowError snow_runtime_commit_host_strip_edit(SnowRuntime runtime, uint64_t state,
+                                              const SnowImageStripEdit* edit,
+                                              SnowChangedViewportList* out_changed_viewports);
+/* direction is -1 (undo) or +1 (redo); destination is the prepared raster's token. */
+SnowError snow_runtime_travel_host_strip_history(SnowRuntime runtime, int32_t direction,
+                                                 uint64_t destination,
                                                  SnowChangedViewportList* out_changed_viewports);
 /* Reports current capture ownership after input, cancellation, and document mutations. */
 SnowError snow_runtime_has_pointer_capture(SnowRuntime runtime, uint8_t* out_active);

@@ -54,13 +54,14 @@ namespace snow_shot::presentation::settings {
 namespace {
 const QString kContextMenuModeKey = QStringLiteral("system/context_menu_mode");
 const QString kContextMenuOptionsKey = QStringLiteral("system/context_menu_options");
+const QString kContextMenuMergeKey = QStringLiteral("system/context_menu_merge");
 const QString kMenuShortcutPrefix = QStringLiteral("context_menu_shortcuts/");
 
 #ifdef Q_OS_WIN
 const QString kPowerQoSKey = QStringLiteral("system/power_qos");
 
 QStringList menuSettingKeys() {
-    QStringList keys{kContextMenuModeKey, kContextMenuOptionsKey};
+    QStringList keys{kContextMenuModeKey, kContextMenuOptionsKey, kContextMenuMergeKey};
     for (const auto id : platform::windows::shellActionIds)
         keys.append(kMenuShortcutPrefix + QString::fromLatin1(id));
     return keys;
@@ -1124,6 +1125,11 @@ bool BuiltInSettingsBackend::switchValue(SettingsSwitchBinding binding) const {
         return storage::RecordingSettings().deleteFilesOnRecordingClose();
     case SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen:
         return storage::GlobalShortcutSettings().disableOnFocusedFullscreenWindow();
+    case SettingsSwitchBinding::ContextMenuMerge:
+        return storage::ApplicationStorage::instance()
+            .configuration()
+            .value(kContextMenuMergeKey)
+            .toBool();
     case SettingsSwitchBinding::McpEnabled:
         return storage::ApplicationStorage::instance()
             .configuration()
@@ -1514,6 +1520,8 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
     if (binding == SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen) {
         return storage::GlobalShortcutSettings().setDisableOnFocusedFullscreenWindow(value);
     }
+    if (binding == SettingsSwitchBinding::ContextMenuMerge)
+        return applyContextMenuSettings({{kContextMenuMergeKey, value}});
     if (binding == SettingsSwitchBinding::McpEnabled) {
         const bool accepted = storage::ApplicationStorage::instance().configuration().setValue(
             QStringLiteral("mcp/enabled"), value);
@@ -1599,6 +1607,7 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
     case SettingsSwitchBinding::ScreenRecordingNotifyAfterExportCompletes:
     case SettingsSwitchBinding::ScreenRecordingDeleteFilesOnRecordingClose:
     case SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen:
+    case SettingsSwitchBinding::ContextMenuMerge:
     case SettingsSwitchBinding::McpEnabled:
     case SettingsSwitchBinding::AutoStartAtBoot:
     case SettingsSwitchBinding::LaunchAsAdministrator:
@@ -1798,6 +1807,8 @@ int BuiltInSettingsBackend::sliderValue(SettingsSliderBinding binding) const {
         return storage::ScreenshotSettings().imageQuality();
     case SettingsSliderBinding::ScreenRecordingVideoQuality:
         return storage::RecordingSettings().videoQuality();
+    case SettingsSliderBinding::PinBorderWidth:
+        return storage::PinToScreenSettings().borderWidth();
     case SettingsSliderBinding::PinMouseWheelOpacityStep:
         return storage::PinToScreenSettings().mouseWheelOpacityStep();
     case SettingsSliderBinding::PinMouseWheelZoomStep:
@@ -1824,6 +1835,8 @@ bool BuiltInSettingsBackend::applySliderValue(SettingsSliderBinding binding, int
         return storage::ScreenshotSettings().setImageQuality(value);
     case SettingsSliderBinding::ScreenRecordingVideoQuality:
         return storage::RecordingSettings().setVideoQuality(value);
+    case SettingsSliderBinding::PinBorderWidth:
+        return storage::PinToScreenSettings().setBorderWidth(value);
     case SettingsSliderBinding::PinMouseWheelOpacityStep:
         return storage::PinToScreenSettings().setMouseWheelOpacityStep(value);
     case SettingsSliderBinding::PinMouseWheelZoomStep:
@@ -3036,6 +3049,9 @@ SettingsResetResult BuiltInSettingsBackend::resetSectionWithResults(SettingsSect
         return resetValues(sectionDefaults(reset));
     case SettingsSectionReset::PinToScreen:
         return resetValues({
+            {QStringLiteral("pin_to_screen/border_width"),
+             storage::ConfigurationSchema::defaultValue(
+                 QStringLiteral("pin_to_screen/border_width"))},
             {QStringLiteral("pin_to_screen/show_border_by_default"),
              storage::ConfigurationSchema::defaultValue(
                  QStringLiteral("pin_to_screen/show_border_by_default"))},
@@ -3263,8 +3279,10 @@ SettingsResetResult BuiltInSettingsBackend::resetSectionWithResults(SettingsSect
 #ifdef Q_OS_WIN
         const bool menuReset = applyContextMenuSettings(
             {{kContextMenuModeKey, configuration.defaultValue(kContextMenuModeKey)},
-             {kContextMenuOptionsKey, configuration.defaultValue(kContextMenuOptionsKey)}},
+             {kContextMenuOptionsKey, configuration.defaultValue(kContextMenuOptionsKey)},
+             {kContextMenuMergeKey, configuration.defaultValue(kContextMenuMergeKey)}},
             storage::ConfigurationWriteOrigin::Reset);
+        resetResult.fields.insert(QStringLiteral("system.context-menu-merge"), {menuReset, {}});
         resetResult.fields.insert(QStringLiteral("system.context-menu-options"), {menuReset, {}});
         resetResult.fields.insert(QStringLiteral("system.context-menu-mode"), {menuReset, {}});
 #endif

@@ -108,6 +108,7 @@
 
 namespace snow_shot::app {
 namespace {
+const QString kPinBorderWidthKey = QStringLiteral("pin_to_screen/border_width");
 const QString kPinBorderColorKey = QStringLiteral("pin_to_screen/border_color");
 const QString kPinBorderActiveColorKey = QStringLiteral("pin_to_screen/border_active_color");
 const QString kPinLockedBorderColorKey = QStringLiteral("pin_to_screen/locked_border_color");
@@ -624,6 +625,7 @@ class ApplicationController::Impl {
             handoffInput->active = false;
             QApplication::quit();
         });
+        applyRuntimeConfiguration(configuration.value(kPinBorderWidthKey), kPinBorderWidthKey);
         applyRuntimeConfiguration(configuration.value(kPinBorderColorKey), kPinBorderColorKey);
         applyRuntimeConfiguration(configuration.value(kPinBorderActiveColorKey),
                                   kPinBorderActiveColorKey);
@@ -1086,12 +1088,19 @@ class ApplicationController::Impl {
                 ready();
         };
         for (qsizetype i = 0; i + 1 < arguments.size(); i += 2) {
+            const auto flag = arguments.at(i);
             const auto operand = arguments.at(i + 1);
-            if (arguments.at(i) == u"--edit-with-snow-shot") {
+            if (flag == u"--edit-with-snow-shot") {
                 plainPins.append(operand);
                 continue;
             }
             dispatch(ShellAction::Pin, std::exchange(plainPins, {}));
+            if (const auto action = shellFileAction(flag)) {
+                dispatch(*action, {operand});
+                continue;
+            }
+            if (flag != u"--explorer-selection")
+                continue;
             const auto directory = platform::windows::shellBatchDirectory(
                 edition::isMini, distribution::isStoreManaged());
             if (directory.empty())
@@ -1539,6 +1548,20 @@ class ApplicationController::Impl {
             screenshotController->setPrepareCaptureAcquisition([this] {
                 return floatingToolbar.beginCaptureActivity(QStringLiteral("selection"));
             });
+            screenshotController->setImageEditingPresenter(
+                [this](QImage image, std::function<void(bool)> completion) {
+                    bool presented = false;
+                    static_cast<void>(actionGate.dispatch([&] {
+                        presentation::ImageEditingSource source;
+                        source.pixelSize = image.size();
+                        source.canvasRect = QRectF(QPointF(), QSizeF(source.pixelSize));
+                        source.image = std::move(image);
+                        source.flattened = true;
+                        presented = ensureImageEditingWindowCoordinator().presentDocument(
+                            std::move(source), std::move(completion));
+                    }));
+                    return presented;
+                });
             QObject::connect(screenshotController.get(),
                              &ScreenshotController::captureActivityChanged, &floatingToolbar,
                              [this](const QString& source, bool active) {
@@ -1593,7 +1616,7 @@ class ApplicationController::Impl {
                                  }));
                              });
             QObject::connect(screenshotController.get(),
-                             &ScreenshotController::scrollingImageEditingRequested, &q,
+                             &ScreenshotController::imageEditingSourceRequested, &q,
                              [this](const ScreenshotExportSource& source) {
                                  static_cast<void>(actionGate.dispatch([this, source] {
                                      ensureImageEditingWindowCoordinator().presentSource(source);
@@ -1643,6 +1666,8 @@ class ApplicationController::Impl {
             updates->setProxyConfiguration(
                 configuration.value(QStringLiteral("network/proxy")).toString(),
                 configuration.value(QStringLiteral("network/http_proxy")).toString());
+        } else if (key == kPinBorderWidthKey) {
+            ScreenshotPinnedWindow::setRuntimeBorderWidth(value.toInt(1));
         } else if (key == kPinBorderColorKey) {
             QColor color = storage::colorFromRgbaString(value.toString());
             if (!color.isValid()) {

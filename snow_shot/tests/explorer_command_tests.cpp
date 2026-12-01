@@ -387,10 +387,15 @@ void packagedDll(const wchar_t* path) {
         exportedFunction<decltype(&DllGetClassObject)>(module, "DllGetClassObject");
     const auto canUnloadNow =
         exportedFunction<decltype(&DllCanUnloadNow)>(module, "DllCanUnloadNow");
-    const auto runServer = exportedFunction<decltype(&SnowShotRunExplorerCommandServer)>(
-        module, "SnowShotRunExplorerCommandServer");
-    require(runServer(6, FALSE) == E_INVALIDARG,
-            "the packaged DLL supplies the local-server entry point used by the application");
+    require(!GetProcAddress(module, "SnowShotRunExplorerCommandServer"),
+            "the packaged DLL exposes only its manifest activation path");
+    auto retiredClass = kEditCommandClsid;
+    retiredClass.Data4[7] = 0xb0;
+    IClassFactory* retiredFactory = nullptr;
+    require(getClassObject(retiredClass, IID_PPV_ARGS(&retiredFactory)) ==
+                    CLASS_E_CLASSNOTAVAILABLE &&
+                !retiredFactory,
+            "the packaged DLL accepts only manifest classes");
     require(canUnloadNow() == S_OK, "newly loaded DLL is initially idle");
     {
         ComPtr<IClassFactory> factory;
@@ -479,7 +484,81 @@ void expiredSelectionBatches() {
     fs::remove_all(directory);
 }
 
-void delegatedSelection() {
+void groupedSelection() {
+    using namespace snow_shot::platform::windows;
+    menuPreference = {};
+    menuPreference.merge = true;
+    menuPreference.actions = {'.', '-', '-', '-', '-', 'C'};
+    const auto text = Microsoft::WRL::Make<ShellItems>(std::vector<Entry>{{L"C:\\notes.txt"}});
+    const auto mixed = Microsoft::WRL::Make<ShellItems>(
+        std::vector<Entry>{{L"C:\\notes.txt"}, {L"C:\\image.png"}});
+    ComPtr<IExplorerCommand> parent, direct;
+    require(createEditCommand(GetModuleHandleW(nullptr), captureLaunch, &parent, readMenuPreference,
+                              std::nullopt) == S_OK &&
+                createEditCommand(GetModuleHandleW(nullptr), captureLaunch, &direct,
+                                  readMenuPreference, ShellAction::Compress) == S_OK,
+            "construct grouped commands");
+    EXPCMDSTATE modernState{};
+    require(
+        parent->GetState(mixed.Get(), TRUE, &modernState) == S_OK && modernState == ECS_HIDDEN &&
+            direct->GetState(mixed.Get(), TRUE, &modernState) == S_OK && modernState == ECS_ENABLED,
+        "the modern menu receives leaf commands for its own app flyout");
+    Microsoft::WRL::ComPtr<IObjectWithSelection> parentSelection, directSelection;
+    require(parent.As(&parentSelection) == S_OK && direct.As(&directSelection) == S_OK &&
+                parentSelection->SetSelection(mixed.Get()) == S_OK &&
+                directSelection->SetSelection(mixed.Get()) == S_OK,
+            "classic Explorer supplies its selection");
+    EXPCMDSTATE state{};
+    EXPCMDFLAGS flags{};
+    require(parent->GetFlags(&flags) == S_OK && flags == ECF_HASSUBCOMMANDS &&
+                parent->GetState(text.Get(), TRUE, &state) == S_OK && state == ECS_ENABLED &&
+                parent->GetState(mixed.Get(), TRUE, &state) == S_OK && state == ECS_ENABLED &&
+                direct->GetState(text.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN,
+            "merging publishes only the parent on document and mixed selections");
+    const auto outOfScope = Microsoft::WRL::Make<ShellItems>(
+        std::vector<Entry>{{L"C:\\image.png"}, {L"C:\\other.bin"}});
+    require(parent->GetState(outOfScope.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN,
+            "the Store cascade is hidden when any item is outside the configured scope");
+    ComPtr<IEnumExplorerCommand> children, clone;
+    ComPtr<IExplorerCommand> compress;
+    require(parent->EnumSubCommands(&children) == S_OK && children->Skip(1) == S_OK &&
+                children->Clone(&clone) == S_OK && clone->Next(1, &compress, nullptr) == S_OK &&
+                clone->Skip(1) == S_FALSE && children->Reset() == S_OK,
+            "the submenu enumerates exactly the two checked actions in settings order");
+    PWSTR title = nullptr;
+    require(compress->GetTitle(nullptr, &title) == S_OK && title &&
+                std::wstring_view(title).ends_with(L" (&C)"),
+            "submenu action preserves its access key");
+    CoTaskMemFree(title);
+    const auto before = launchCount;
+    require(compress->GetState(text.Get(), TRUE, &state) == S_OK && state == ECS_ENABLED &&
+                SUCCEEDED(compress->Invoke(text.Get(), nullptr)) && launchCount == before,
+            "compressing a text-only selection does not launch the application");
+    launchResult = S_OK;
+    require(compress->Invoke(nullptr, nullptr) == S_OK && launchCount == before + 1,
+            "the submenu action uses the selection supplied to its parent by classic Explorer");
+    const auto args = parseCommandLine(launchedCommandLine);
+    const auto batch = shellBatchDirectory(false, true) / args.at(2);
+    std::ifstream input(batch, std::ios::binary);
+    const std::string bytes{std::istreambuf_iterator<char>(input), {}};
+    const std::wstring expected = L"5\nC:\\image.png\n";
+    require(bytes.size() == expected.size() * sizeof(wchar_t) &&
+                std::memcmp(bytes.data(), expected.data(), bytes.size()) == 0,
+            "the compression batch contains only the PNG");
+    input.close();
+    std::filesystem::remove(batch);
+    menuPreference.actions[0] = '-';
+    require(parent->GetState(mixed.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN &&
+                direct->GetState(text.Get(), TRUE, &state) == S_OK && state == ECS_ENABLED,
+            "a single checked action is direct with merging enabled");
+    menuPreference.actions.fill('-');
+    require(direct->GetState(text.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN &&
+                parent->GetState(mixed.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN,
+            "an empty selection of actions hides both layouts");
+    menuPreference = {};
+}
+
+void packagedEditSelection() {
     using namespace snow_shot::platform::windows;
     ComPtr<IExplorerCommand> command;
     menuPreference.mode = ShellContextMenuMode::ImageAndDocumentFiles;
@@ -487,18 +566,11 @@ void delegatedSelection() {
     launchResult = S_OK;
     require(createEditCommand(GetModuleHandleW(nullptr), captureLaunch, &command,
                               readMenuPreference, ShellAction::Edit) == S_OK,
-            "create delegate");
-    ComPtr<IObjectWithSelection> object;
-    ComPtr<IExecuteCommand> execute;
-    require(SUCCEEDED(command.As(&object)) && SUCCEEDED(command.As(&execute)),
-            "the local server exposes the standard selection and execution interfaces");
+            "create the packaged Edit images command");
     const auto selection = Microsoft::WRL::Make<ShellItems>(
         std::vector<Entry>{{L"C:\\one.png"}, {L"C:\\ignored.md"}, {L"C:\\第二张.jpg"}});
-    ComPtr<IShellItemArray> roundTrip;
-    require(object->SetSelection(selection.Get()) == S_OK &&
-                object->GetSelection(IID_PPV_ARGS(&roundTrip)) == S_OK &&
-                roundTrip.Get() == selection.Get() && execute->Execute() == S_OK,
-            "DelegateExecute retains and dispatches the complete shell selection");
+    require(command->Invoke(selection.Get(), nullptr) == S_OK,
+            "the packaged command dispatches supported files from the selection");
     const auto arguments = parseCommandLine(launchedCommandLine);
     const auto batch = shellBatchDirectory(false, true) / arguments.at(2);
     std::ifstream input(batch, std::ios::binary);
@@ -506,83 +578,21 @@ void delegatedSelection() {
     const std::wstring expected = L"4\nC:\\one.png\nC:\\第二张.jpg\n";
     require(bytes.size() == expected.size() * sizeof(wchar_t) &&
                 std::memcmp(bytes.data(), expected.data(), bytes.size()) == 0,
-            "the delegated action writes one batch with the ordered, supported files");
+            "the packaged Edit images action writes one batch with the ordered, supported files");
     input.close();
     std::filesystem::remove(batch);
-}
-
-void delegatedProcess() {
-    GUID clsid{};
-    wchar_t id[39]{};
-    require(SUCCEEDED(CoCreateGuid(&clsid)) && StringFromGUID2(clsid, id, 39),
-            "a private COM class keeps the process test independent of installed editions");
-    std::wstring executable(32768, L'\0');
-    executable.resize(
-        GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size())));
-    auto arguments = L"\"" + executable + L"\" --serve-private-command " + id;
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    require(CreateProcessW(executable.c_str(), arguments.data(), nullptr, nullptr, FALSE,
-                           CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process),
-            "start a private out-of-process command server");
-    CloseHandle(process.hThread);
-    require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)), "initialize the COM client");
-    {
-        ComPtr<IExecuteCommand> execute;
-        const auto deadline = GetTickCount64() + 10000;
-        while (GetTickCount64() < deadline && !execute) {
-            const auto activation =
-                CoCreateInstance(clsid, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&execute));
-            if (SUCCEEDED(activation))
-                break;
-            require(activation == REGDB_E_CLASSNOTREG &&
-                        WaitForSingleObject(process.hProcess, 20) == WAIT_TIMEOUT,
-                    "the private class can activate through the standard COM proxy");
-        }
-        require(execute && SUCCEEDED(execute->SetShowWindow(SW_SHOWNORMAL)),
-                "IExecuteCommand calls reach the helper process");
-        ComPtr<IObjectWithSelection> delegate;
-        ComPtr<IShellItem> item;
-        ComPtr<IShellItemArray> selection;
-        ComPtr<IShellItemArray> returned;
-        DWORD count = 0;
-        require(SUCCEEDED(execute.As(&delegate)) &&
-                    SUCCEEDED(SHCreateItemFromParsingName(executable.c_str(), nullptr,
-                                                          IID_PPV_ARGS(&item))) &&
-                    SUCCEEDED(SHCreateShellItemArrayFromShellItem(item.Get(),
-                                                                  IID_PPV_ARGS(&selection))) &&
-                    SUCCEEDED(delegate->SetSelection(selection.Get())) &&
-                    SUCCEEDED(delegate->GetSelection(IID_PPV_ARGS(&returned))) &&
-                    SUCCEEDED(returned->GetCount(&count)) && count == 1,
-                "the standard proxy marshals shell items into and out of the helper process");
-    }
-    CoUninitialize();
-    DWORD exitCode = 0;
-    require(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0 &&
-                GetExitCodeProcess(process.hProcess, &exitCode) && exitCode == 0,
-            "releasing the command exits the single-use server");
-    CloseHandle(process.hProcess);
 }
 
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc == 3 && std::wstring_view(argv[1]) == L"--serve-private-command") {
-        GUID clsid{};
-        using snow_shot::platform::windows::ShellAction;
-        return SUCCEEDED(IIDFromString(argv[2], &clsid)) &&
-                       SUCCEEDED(serveExplorerCommand(clsid, ShellAction::Edit, false))
-                   ? EXIT_SUCCESS
-                   : EXIT_FAILURE;
-    }
     require(argc == 2, "pass the built Explorer command DLL for activation smoke tests");
     legacyStoreProjection();
     expiredSelectionBatches();
     pathAndCommandLinePolicy();
     commandBehavior();
-    delegatedSelection();
-    delegatedProcess();
+    groupedSelection();
+    packagedEditSelection();
     using namespace snow_shot::platform::windows;
     const auto docs =
         Microsoft::WRL::Make<ShellItems>(std::vector<Entry>{{L"C:\\selection\\notes.md"}});
@@ -601,10 +611,8 @@ int wmain(int argc, wchar_t** argv) {
                 "unchecked actions never activate");
         menuPreference.actions[i] = 'K';
         menuPreference.mode = ShellContextMenuMode::ImageAndDocumentFiles;
-        require(cmd->GetState(docs.Get(), TRUE, &state) == S_OK &&
-                    state == static_cast<EXPCMDSTATE>(acceptsDocuments(action) ? ECS_ENABLED
-                                                                               : ECS_HIDDEN),
-                "document-only selection exposes only pin actions");
+        require(cmd->GetState(docs.Get(), TRUE, &state) == S_OK && state == ECS_ENABLED,
+                "every checked action is visible on an in-scope document");
         menuPreference.mode = ShellContextMenuMode::ImageFiles;
         require(cmd->GetState(docs.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN &&
                     cmd->GetState(mixed.Get(), TRUE, &state) == S_OK && state == ECS_HIDDEN,

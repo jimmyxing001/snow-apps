@@ -51,6 +51,7 @@ ScreenshotToolPalette::Options screenshotToolbarOptions() {
     options.showScreenRecordButton = true;
     options.showScrollingScreenshotTool = true;
     options.showSaveButton = true;
+    options.showImageEditingAction = true;
     options.showAirDropButton = true;
     options.separatorBeforeShape = true;
     options.actions = ScreenshotToolPalette::PinAction | ScreenshotToolPalette::CancelAction |
@@ -174,6 +175,15 @@ void ScreenshotToolbarWindow::initializePalette() {
         [this](bool enabled, int spacing) { m_commands.setLayoutCompaction(enabled, spacing); });
     connect(toolPalette, &ScreenshotToolPalette::selectionBackgroundOpacityChanged, this,
             [this](int percent) { m_commands.setSelectionBackgroundOpacityPercent(percent); });
+    connect(toolPalette, &ScreenshotToolPalette::selectionBackgroundOpacityPreviewChanged, this,
+            [this](std::optional<int> percent) {
+                m_commands.previewSelectionBackgroundOpacity(percent);
+            });
+    connect(toolPalette, &ScreenshotToolPalette::selectionBackgroundBlurChanged, this,
+            [this](int percent) { m_commands.setSelectionBackgroundBlurPercent(percent); });
+    connect(
+        toolPalette, &ScreenshotToolPalette::selectionBackgroundBlurPreviewChanged, this,
+        [this](std::optional<int> percent) { m_commands.previewSelectionBackgroundBlur(percent); });
     connect(toolPalette, &ScreenshotToolPalette::selectionBackgroundOpacityWheelAdjusted, this,
             [this](int delta) { m_commands.adjustSelectionBackgroundOpacityFromWheel(delta); });
     connect(toolPalette, &ScreenshotToolPalette::selectionBackgroundPreviewVisibleChanged, this,
@@ -336,6 +346,9 @@ void ScreenshotToolbarWindow::connectActionCommands(ScreenshotToolPalette& toolP
             [this] { m_commands.invoke(&ScreenshotToolbarCommandSink::uploadSelectionToCloud); });
     connect(&toolPalette, &ScreenshotToolPalette::saveRequested, this,
             [this]() { m_commands.invoke(&ScreenshotToolbarCommandSink::saveSelectionToFile); });
+    connect(&toolPalette, &ScreenshotToolPalette::imageEditingRequested, this, [this] {
+        m_commands.invoke(&ScreenshotToolbarCommandSink::openSelectionInImageEditor);
+    });
     connect(&toolPalette, &ScreenshotToolPalette::cancelRequested, this,
             [this]() { m_commands.invoke(&ScreenshotToolbarCommandSink::cancelCapture); });
     connect(&toolPalette, &ScreenshotToolPalette::copyRequested, this, [this]() {
@@ -531,6 +544,11 @@ void ScreenshotToolbarWindow::setScreenshotRegionType(ScreenshotRegionType type)
 void ScreenshotToolbarWindow::setSelectionBackgroundOpacityState(int percent, bool available) {
     if (auto* toolPalette = palette())
         toolPalette->setSelectionBackgroundOpacityState(percent, available);
+}
+
+void ScreenshotToolbarWindow::setSelectionBackgroundBlurPercent(int percent) {
+    if (auto* toolPalette = palette())
+        toolPalette->setSelectionBackgroundBlurPercent(percent);
 }
 
 void ScreenshotToolbarWindow::setLayoutCompactionState(ScreenshotLayoutCompaction options,

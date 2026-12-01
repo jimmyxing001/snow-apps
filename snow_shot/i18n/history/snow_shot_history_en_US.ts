@@ -165,6 +165,10 @@
             <translation>Allow Snow Shot to access Finder in System Settings &gt; Privacy &amp; Security &gt; Automation, then try again</translation>
         </message>
         <message>
+            <source>Choose a strip that does not cross a pen or rotated filter</source>
+            <translation>Choose a strip that does not cross a pen or rotated filter</translation>
+        </message>
+        <message>
             <source>Could not read the selected image files. Please try again</source>
             <translation>Could not read the selected image files. Please try again</translation>
         </message>
@@ -187,6 +191,10 @@
         <message>
             <source>The image is too large or there is not enough memory to load it</source>
             <translation>The image is too large or there is not enough memory to load it</translation>
+        </message>
+        <message>
+            <source>The strip edit could not be applied</source>
+            <translation>The strip edit could not be applied</translation>
         </message>
     </context>
     <context>
@@ -1872,6 +1880,10 @@ Files:
             <translation>Focused window</translation>
         </message>
         <message>
+            <source>Image editing</source>
+            <translation>Image editing</translation>
+        </message>
+        <message>
             <source>No matching screenshots</source>
             <translation>No matching screenshots</translation>
         </message>
@@ -1988,6 +2000,13 @@ Files:
             <source>Close</source>
             <translation>Close</translation>
         </message>
+        <message numerus="yes">
+            <source>Close %n pinned window(s)?</source>
+            <translation>
+            <numerusform>Close %n pinned window?</numerusform>
+            <numerusform>Close %n pinned windows?</numerusform>
+        </translation>
+        </message>
         <message>
             <source>Close all windows</source>
             <translation>Close all windows</translation>
@@ -1999,6 +2018,10 @@ Files:
         <message>
             <source>Close pinned window</source>
             <translation>Close pinned window</translation>
+        </message>
+        <message>
+            <source>Close pinned windows</source>
+            <translation>Close pinned windows</translation>
         </message>
         <message>
             <source>Close this pinned window?</source>
@@ -2071,9 +2094,24 @@ Files:
             <source>Destroy</source>
             <translation>Destroy</translation>
         </message>
+        <message numerus="yes">
+            <source>Destroy %n pinned window(s)? This action cannot be undone</source>
+            <translation>
+            <numerusform>Destroy %n pinned window? This action cannot be undone</numerusform>
+            <numerusform>Destroy %n pinned windows? This action cannot be undone</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>Destroy displayed windows</source>
+            <translation>Destroy displayed windows</translation>
+        </message>
         <message>
             <source>Destroy pinned window</source>
             <translation>Destroy pinned window</translation>
+        </message>
+        <message>
+            <source>Destroy selected windows</source>
+            <translation>Destroy selected windows</translation>
         </message>
         <message>
             <source>Destroy this pinned window? This action cannot be undone</source>
@@ -2363,6 +2401,10 @@ Files:
             <translation>The pinned window could not be saved to history</translation>
         </message>
         <message>
+            <source>The pinned windows could not be destroyed</source>
+            <translation>The pinned windows could not be destroyed</translation>
+        </message>
+        <message>
             <source>The window changed while preparing the image. Please try again</source>
             <translation>The window changed while preparing the image. Please try again</translation>
         </message>
@@ -2630,10 +2672,6 @@ Files:
             <translation>Align top</translation>
         </message>
         <message>
-            <source>Cancel</source>
-            <translation>Cancel</translation>
-        </message>
-        <message>
             <source>Center horizontally</source>
             <translation>Center horizontally</translation>
         </message>
@@ -2669,28 +2707,6 @@ Files:
             <source>Destroy</source>
             <translation>Destroy</translation>
         </message>
-        <message numerus="yes">
-            <source>Destroy %n displayed window(s)? This action cannot be undone</source>
-            <translation>
-            <numerusform>Destroy %n displayed window? This action cannot be undone</numerusform>
-            <numerusform>Destroy %n displayed windows? This action cannot be undone</numerusform>
-        </translation>
-        </message>
-        <message numerus="yes">
-            <source>Destroy %n selected window(s)? This action cannot be undone</source>
-            <translation>
-            <numerusform>Destroy %n selected window? This action cannot be undone</numerusform>
-            <numerusform>Destroy %n selected windows? This action cannot be undone</numerusform>
-        </translation>
-        </message>
-        <message>
-            <source>Destroy displayed windows</source>
-            <translation>Destroy displayed windows</translation>
-        </message>
-        <message>
-            <source>Destroy selected windows</source>
-            <translation>Destroy selected windows</translation>
-        </message>
         <message>
             <source>Distribute horizontally</source>
             <translation>Distribute horizontally</translation>
@@ -2708,8 +2724,8 @@ Files:
             <translation>Image stitching</translation>
         </message>
         <message>
-            <source>Lock</source>
-            <translation>Lock</translation>
+            <source>Lock mode</source>
+            <translation>Lock mode</translation>
         </message>
         <message>
             <source>New group</source>
@@ -2718,14 +2734,6 @@ Files:
         <message>
             <source>Save as file</source>
             <translation>Save as file</translation>
-        </message>
-        <message>
-            <source>The displayed windows could not be destroyed</source>
-            <translation>The displayed windows could not be destroyed</translation>
-        </message>
-        <message>
-            <source>The selected windows could not be destroyed</source>
-            <translation>The selected windows could not be destroyed</translation>
         </message>
         <message>
             <source>The selected windows could not be moved to the group</source>

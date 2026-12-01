@@ -1608,6 +1608,10 @@
             <translation>Скрытые инструменты</translation>
         </message>
         <message>
+            <source>Image editing</source>
+            <translation>Редактирование изображения</translation>
+        </message>
+        <message>
             <source>LaTeX formula recognition</source>
             <translation>Распознавание формул LaTeX</translation>
         </message>
@@ -1824,6 +1828,10 @@
         <message>
             <source>Add a mask to highlight text recognition results</source>
             <translation>Добавлять маску для подсветки результатов распознавания текста</translation>
+        </message>
+        <message>
+            <source>Add screenshot region</source>
+            <translation>Добавить область скриншота</translation>
         </message>
         <message>
             <source>Adjust MP4 quality and file size</source>
@@ -2164,6 +2172,10 @@
         <message>
             <source>Border color</source>
             <translation>Цвет границы</translation>
+        </message>
+        <message>
+            <source>Border width</source>
+            <translation>Ширина границы</translation>
         </message>
         <message>
             <source>Bottom center</source>
@@ -3310,6 +3322,10 @@
             <translation>Группировать распознанный текст перед переводом</translation>
         </message>
         <message>
+            <source>Group two or more checked actions in a submenu in the classic File Explorer context menu</source>
+            <translation>Помещать два и более выбранных действия в подменю классического контекстного меню Проводника</translation>
+        </message>
+        <message>
             <source>H.264</source>
             <translation>H.264</translation>
         </message>
@@ -3748,6 +3764,10 @@
         <message>
             <source>Menu options</source>
             <translation>Параметры меню</translation>
+        </message>
+        <message>
+            <source>Merge Windows context menu items</source>
+            <translation>Объединять пункты контекстного меню Windows</translation>
         </message>
         <message>
             <source>Microphone</source>
@@ -4870,6 +4890,10 @@
             <translation>Задать цвет границы выделения скриншота</translation>
         </message>
         <message>
+            <source>Set the border width of pinned windows in logical pixels</source>
+            <translation>Задать ширину границы закреплённых окон в логических пикселях</translation>
+        </message>
+        <message>
             <source>Set the color and opacity outside the screenshot selection</source>
             <translation>Задать цвет и непрозрачность области вне выделения</translation>
         </message>
@@ -5296,6 +5320,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>Пресеты цвета обводки</translation>
+        </message>
+        <message>
+            <source>Subtract screenshot region</source>
+            <translation>Вычесть область скриншота</translation>
         </message>
         <message>
             <source>Switch window group</source>

@@ -4,7 +4,6 @@
 #include "snow_shot/presentation/components/windowconfirmation.h"
 #include "snow_shot/shortcuts/annotationoptionshortcut.h"
 #include "snow_shot/presentation/screenshottoolpalette.h"
-#include "snow_shot/presentation/components/pointerhoverevents.h"
 #include "snow_shot/ocrtextoptions.h"
 #include "snow_shot/translation/translationlanguagecatalog.h"
 #include "snow_shot/presentation/components/translationserviceoptions.h"
@@ -63,6 +62,7 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QSizePolicy>
 #include <QSignalBlocker>
 #include <QSpacerItem>
@@ -140,6 +140,25 @@ constexpr int kRecordingSettingsColorPickerWidth = 154;
 
 namespace outlined_icons = adqt::icons::antd::outlined;
 namespace custom_outlined_icons = snow_shot::presentation::icons::custom::outlined;
+
+using snow_shot::presentation::ImageEditingMode;
+struct ImageEditingStripButton {
+    ImageEditingMode mode;
+    const char* text;
+    QString objectName;
+    adqt::icons::IconRef (*icon)(const adqt::icons::IconColors&);
+};
+const ImageEditingStripButton kImageEditingStripButtons[]{
+    {ImageEditingMode::CropRows, QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Vertical crop"),
+     QStringLiteral("imageEditingCropRows"), &custom_outlined_icons::CropVertical},
+    {ImageEditingMode::CropColumns, QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Horizontal crop"),
+     QStringLiteral("imageEditingCropColumns"), &custom_outlined_icons::CropHorizontal},
+    {ImageEditingMode::ExpandRows, QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Vertical expansion"),
+     QStringLiteral("imageEditingExpandRows"), &custom_outlined_icons::ExpandVertical},
+    {ImageEditingMode::ExpandColumns,
+     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Horizontal expansion"),
+     QStringLiteral("imageEditingExpandColumns"), &custom_outlined_icons::ExpandHorizontal},
+};
 namespace toolbar_layout = snow_shot::presentation::toolbar_layout;
 
 constexpr int TOOLBAR_ITEM_SPACING = 8;
@@ -208,7 +227,6 @@ constexpr int TOOLBAR_ITEM_SPACING = 8;
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Show keystrokes in recording"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Follow mouse"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Record webcam"),
-    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Delay recording (scroll to adjust)"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Copy recording"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Trim video"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Save to file"),
@@ -485,6 +503,9 @@ QString actionToolShortcutId(const QString& itemId) {
     }
     if (itemId == QStringLiteral("save-as-file")) {
         return QStringLiteral("save_as_file");
+    }
+    if (itemId == QStringLiteral("image-editing")) {
+        return QStringLiteral("image_editing");
     }
     if (itemId == QStringLiteral("quick-save")) {
         return QStringLiteral("quick_save");
@@ -1098,6 +1119,18 @@ ScreenshotToolPalette::ScreenshotToolPalette(const Options& options, QWidget* pa
                             : SnowCanvasStyleEditTarget::Creation}));
                 },
                 options.dialogModality,
+                [this](const SnowCanvasStyleEdit& edit) {
+                    return !m_stylePreviewHandler || m_stylePreviewHandler(edit);
+                },
+                [this] { return !m_finishStylePreview || m_finishStylePreview(); },
+                [this] {
+                    if (m_cancelStylePreview)
+                        m_cancelStylePreview();
+                },
+                [this] { return m_mainPanel; },
+                [this](QWidget* trigger, QWheelEvent* event) {
+                    return routeNumericSliderWheel(trigger, event);
+                },
             },
             m_styleDefaults, options.watermarkTemplateClock);
     }
@@ -1198,6 +1231,7 @@ ScreenshotToolPalette::ScreenshotToolPalette(const Options& options, QWidget* pa
 }
 
 ScreenshotToolPalette::~ScreenshotToolPalette() {
+    cancelNumericSliderEdits();
     closeScrollingSettings();
     finishScrollingSelectionMove();
     m_destroying = true;
@@ -1411,6 +1445,92 @@ void ScreenshotToolPalette::setSharedCreationColor(const std::optional<QColor>& 
 void ScreenshotToolPalette::setStyleEditHandler(
     std::function<bool(const SnowCanvasStyleEdit&)> handler) {
     m_styleEditHandler = std::move(handler);
+}
+
+void ScreenshotToolPalette::setStylePreviewHandlers(
+    std::function<bool(const SnowCanvasStyleEdit&)> preview, std::function<bool()> finish,
+    std::function<void()> cancel) {
+    m_stylePreviewHandler = std::move(preview);
+    m_finishStylePreview = std::move(finish);
+    m_cancelStylePreview = std::move(cancel);
+}
+
+void ScreenshotToolPalette::cancelNumericSliderEdits() {
+    cancelScreenshotToolPaletteNumericSliders(this);
+}
+
+void ScreenshotToolPalette::releaseCapturePopups() {
+    if (m_releasingCapturePopups) {
+        return;
+    }
+    m_releasingCapturePopups = true;
+    const QPointer<ScreenshotToolPalette> lifetime(this);
+    const auto resetRelease = qScopeGuard([lifetime]() {
+        if (lifetime) {
+            lifetime->m_releasingCapturePopups = false;
+        }
+    });
+    evictSecondaryToolbarContents(SecondaryToolbarEviction::CaptureEnd);
+    if (!lifetime) {
+        return;
+    }
+    setSelectionBackgroundOpacityPreview(std::nullopt);
+    if (lifetime) {
+        emit selectionBackgroundBlurPreviewChanged(std::nullopt);
+    }
+    if (lifetime && m_cancelStylePreview) {
+        const auto cancel = m_cancelStylePreview;
+        cancel();
+    }
+    if (!lifetime) {
+        return;
+    }
+    // Group triggers live in the reusable main toolbar.
+    QList<QPointer<adqt::widgets::AdPopover>> groupPopovers;
+    if (m_tableQrPopover != nullptr) {
+        groupPopovers.append(m_tableQrPopover);
+    }
+    for (const auto& group : std::as_const(m_drawingToolGroups)) {
+        if (group.popover != nullptr) {
+            groupPopovers.append(group.popover);
+        }
+    }
+    for (const auto& group : std::as_const(m_actionToolGroups)) {
+        if (group.popover != nullptr && group.popover != m_tableQrPopover) {
+            groupPopovers.append(group.popover);
+        }
+    }
+    for (const auto& popover : std::as_const(groupPopovers)) {
+        if (!lifetime) {
+            return;
+        }
+        if (popover) {
+            popover->releasePopupResources();
+        }
+    }
+}
+
+ScreenshotToolPaletteNumericSliderConfig
+ScreenshotToolPalette::numericSliderConfig(const char* label, int minimum, int maximum,
+                                           std::function<void(int)> commit) {
+    ScreenshotToolPaletteNumericSliderConfig config;
+    config.label = label;
+    config.minimum = minimum;
+    config.maximum = maximum;
+    config.mainToolbar = m_mainPanel;
+    config.commit = [commit = std::move(commit)](double value) { commit(qRound(value)); };
+    config.wheel = [this](QWidget* trigger, QWheelEvent* event) {
+        return routeNumericSliderWheel(trigger, event);
+    };
+    return config;
+}
+
+bool ScreenshotToolPalette::routeNumericSliderWheel(QWidget* trigger, QWheelEvent* event) {
+    const QPointF position = trigger->rect().center();
+    QWheelEvent routed(position, trigger->mapToGlobal(position), event->pixelDelta(),
+                       event->angleDelta(), event->buttons(), event->modifiers(), event->phase(),
+                       event->inverted(), event->source(), event->pointingDevice());
+    return handleToolbarWheel(&routed, trigger);
 }
 
 bool ScreenshotToolPalette::submitStyleEdit(const SnowCanvasStyleEdit& edit) {
@@ -2952,13 +3072,29 @@ void ScreenshotToolPalette::setSelectionBackgroundOpacityState(int percent, bool
     m_backgroundOpacityAvailable = available;
     if (m_backgroundOpacityEditor) {
         m_backgroundOpacityEditor->setEnabled(available);
-        m_backgroundOpacityEditor->setValue(m_backgroundOpacityPercent);
+        m_backgroundOpacityEditor->setValue(
+            m_backgroundOpacityPreviewPercent.value_or(m_backgroundOpacityPercent));
         m_backgroundOpacityEditor->setValueSuffix(QStringLiteral("%"));
         m_backgroundOpacityEditor->setAccessibleName(tr("Selection background opacity"));
         m_backgroundOpacityEditor->setAccessibleDescription(m_backgroundOpacityEditor->valueText());
         if (!available)
             emit selectionBackgroundPreviewVisibleChanged(false);
     }
+}
+
+void ScreenshotToolPalette::setSelectionBackgroundOpacityPreview(std::optional<int> percent) {
+    if (m_backgroundOpacityPreviewPercent == percent)
+        return;
+    m_backgroundOpacityPreviewPercent = percent;
+    emit selectionBackgroundOpacityPreviewChanged(percent);
+}
+
+void ScreenshotToolPalette::setSelectionBackgroundBlurPercent(int percent) {
+    percent = std::clamp(percent, 0, 100);
+    if (m_backgroundBlurPercent == percent)
+        return;
+    m_backgroundBlurPercent = percent;
+    syncScreenshotToolPaletteNumericSliders(m_backgroundOpacityEditor);
 }
 
 void ScreenshotToolPalette::setLayoutCompactionState(ScreenshotLayoutCompaction options,
@@ -4554,6 +4690,11 @@ bool ScreenshotToolPalette::handleToolbarWheel(QWheelEvent* event, const QWidget
     const bool angleTarget =
         m_activeTool == Tool::Angle || source == SnowCanvasStyleToolbarSource::SelectedAngle;
     const auto modifiers = event->modifiers();
+    if (angleTarget && m_styleControls->handleAngleStrokeWidthWheel(position, direction)) {
+        m_angleWheelSteps.reset();
+        event->accept();
+        return true;
+    }
     if (angleTarget && (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier)) {
         const int steps = m_angleWheelSteps.consume(*event);
         if (steps != 0)
@@ -4669,8 +4810,7 @@ void ScreenshotToolPalette::finishScrollingSelectionMove() {
 }
 
 bool ScreenshotToolPalette::eventFilter(QObject* watched, QEvent* event) {
-    if (event && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress ||
-                  event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride)) {
+    if (event && (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride)) {
         const auto* widget = qobject_cast<QWidget*>(watched);
         adqt::widgets::AdPopover* visiblePopoverToDismiss = nullptr;
         for (auto* popover : {m_recordKeyboardPopover, m_recordFollowMousePopover}) {
@@ -4680,13 +4820,6 @@ bool ScreenshotToolPalette::eventFilter(QObject* watched, QEvent* event) {
             const auto* content = popover->contentWidget();
             const bool inOptions =
                 content && widget && (content == widget || content->isAncestorOf(widget));
-            if (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress) {
-                if (inOptions) {
-                    // Keep keyboard or pointer editing open until it is dismissed.
-                    popover->show();
-                }
-                continue;
-            }
             auto* source = popover->sourceWidget();
             auto* key = static_cast<QKeyEvent*>(event);
             const bool sourceDown =
@@ -4726,6 +4859,7 @@ bool ScreenshotToolPalette::eventFilter(QObject* watched, QEvent* event) {
                 key->accept();
                 return true;
             } else if (sourceDown && popover->isEnabled()) {
+                // Keyboard editing can continue with the pointer outside the popover.
                 popover->show();
                 auto* surface = popover->surfaceWidget();
                 if (const auto* options = popover->contentWidget();
@@ -4748,15 +4882,6 @@ bool ScreenshotToolPalette::eventFilter(QObject* watched, QEvent* event) {
             event->accept();
             return true;
         }
-    }
-    if (event && watched && watched == m_backgroundOpacityEditor) {
-        if (snow_shot::presentation::pointerHoverPositionWithin(m_backgroundOpacityEditor, event))
-            emit selectionBackgroundPreviewVisibleChanged(true);
-        else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave ||
-                 event->type() == QEvent::Hide ||
-                 (event->type() == QEvent::EnabledChange &&
-                  !m_backgroundOpacityEditor->isEnabled()))
-            emit selectionBackgroundPreviewVisibleChanged(false);
     }
     if (event && watched &&
         (watched == m_scrollingMoveHorizontalButton || watched == m_scrollingMoveVerticalButton)) {
@@ -5110,6 +5235,15 @@ void ScreenshotToolPalette::createMainToolbar(const Options& options) {
             addMainToolbarSeparator();
         }
         addMainActionButtons(options, panelLayout);
+    }
+
+    if (options.showImageEditingAction) {
+        m_imageEditingButton =
+            addActionButton(QT_TR_NOOP("Image editing"), custom_outlined_icons::ImageEditing());
+        m_imageEditingButton->setObjectName(QStringLiteral("screenshotImageEditingButton"));
+        applyActionToolShortcutTooltip(m_imageEditingButton, QStringLiteral("image-editing"));
+        connect(m_imageEditingButton, &adqt::widgets::AdButton::clicked, this,
+                [this] { activateActionTool(QStringLiteral("image-editing")); });
     }
 
     if (options.showTrailingDragHandle) {
@@ -5771,6 +5905,9 @@ ScreenshotToolPalette::actionToolSourceButton(const QString& itemId) const {
     if (itemId == QStringLiteral("save-as-file")) {
         return m_saveButton;
     }
+    if (itemId == QStringLiteral("image-editing")) {
+        return m_imageEditingButton;
+    }
     if (itemId == QStringLiteral("quick-save")) {
         return m_quickSaveButton;
     }
@@ -5837,7 +5974,9 @@ bool ScreenshotToolPalette::activateActionTool(const QString& itemId, bool toggl
     if (!canActivateActionTool(itemId)) {
         return false;
     }
-    selectActionToolGroupEntry(itemId);
+    if (itemId != QStringLiteral("image-editing")) {
+        selectActionToolGroupEntry(itemId);
+    }
     if (m_options.showRecordingControls) {
         for (const ActionToolGroup& group : std::as_const(m_actionToolGroups)) {
             if (group.itemIds.contains(itemId) && group.popover != nullptr) {
@@ -5897,6 +6036,8 @@ bool ScreenshotToolPalette::activateActionTool(const QString& itemId, bool toggl
         emit cloudUploadRequested();
     } else if (itemId == QStringLiteral("save-as-file")) {
         emit saveRequested();
+    } else if (itemId == QStringLiteral("image-editing")) {
+        emit imageEditingRequested();
     } else if (itemId == QStringLiteral("copy")) {
         emit copyRequested();
     } else if (itemId == QStringLiteral("confirm")) {
@@ -5995,6 +6136,11 @@ void ScreenshotToolPalette::applyActionToolShortcutTooltip(QWidget* widget, cons
             applyPinToScreenShortcutTooltip(widget, QString::fromUtf8(descriptor->label),
                                             QStringLiteral("drawing_mode"));
         }
+    } else if (itemId == QStringLiteral("image-editing") &&
+               m_options.actionToolsLayoutKind ==
+                   snow_shot::storage::ScreenshotToolbarLayoutKind::PinnedActionTools) {
+        applyPinToScreenShortcutTooltip(widget, QString::fromUtf8(descriptor->label),
+                                        actionToolShortcutId(itemId));
     } else {
         applyScreenshotShortcutTooltip(widget, QString::fromUtf8(descriptor->label),
                                        actionToolShortcutId(itemId));
@@ -6420,6 +6566,7 @@ void ScreenshotToolPalette::applyMainToolbarLayout(bool notify) {
         m_printButton,
         m_airDropButton,
         m_saveButton,
+        m_imageEditingButton,
         m_quickSaveButton,
         configurableResultActions ? m_copyButton : nullptr,
         configurableCancel ? m_cancelButton : nullptr,
@@ -6432,11 +6579,11 @@ void ScreenshotToolPalette::applyMainToolbarLayout(bool notify) {
         }
     }
 
-    bool cropToolsAdded = false;
-    const auto addCropTools = [&] {
-        addFixedWidget(m_cropRowsButton);
-        addFixedWidget(m_cropColumnsButton);
-        cropToolsAdded = true;
+    bool stripToolsAdded = false;
+    const auto addStripTools = [&] {
+        for (auto* button : m_imageEditingStripButtons)
+            addFixedWidget(button);
+        stripToolsAdded = true;
     };
     bool hasActionPositions = false;
     bool actionSeparatorPending = false;
@@ -6476,8 +6623,8 @@ void ScreenshotToolPalette::applyMainToolbarLayout(bool notify) {
         if (!hasActionPositions && hasContent) {
             addSeparator();
         }
-        if (!cropToolsAdded && availableItemIds.contains(QStringLiteral("table-recognition"))) {
-            addCropTools();
+        if (!stripToolsAdded && availableItemIds.contains(QStringLiteral("table-recognition"))) {
+            addStripTools();
         }
         if (hasContent && !separated) {
             addMainToolbarSpacing(TOOLBAR_ITEM_SPACING);
@@ -6492,9 +6639,9 @@ void ScreenshotToolPalette::applyMainToolbarLayout(bool notify) {
         hasActionPositions = true;
     }
 
-    // Keep editor crop tools available even when recognition is hidden or unavailable.
-    if (!cropToolsAdded) {
-        addCropTools();
+    // Keep the editor tools available even when recognition is hidden or unavailable.
+    if (!stripToolsAdded) {
+        addStripTools();
     }
 
     QVector<QWidget*> resultActions{
@@ -6730,14 +6877,13 @@ void ScreenshotToolPalette::setHistoryState(const SnowCanvasHistoryState& state)
     updateHistoryActionAvailability();
 }
 
-void ScreenshotToolPalette::setCropToolsState(bool rowsActive, bool columnsActive) {
-    if (m_cropRowsButton != nullptr) {
-        m_cropRowsButton->setChecked(rowsActive);
-        setScreenshotToolPaletteButtonActive(m_cropRowsButton, rowsActive);
-    }
-    if (m_cropColumnsButton != nullptr) {
-        m_cropColumnsButton->setChecked(columnsActive);
-        setScreenshotToolPaletteButtonActive(m_cropColumnsButton, columnsActive);
+void ScreenshotToolPalette::setImageEditingMode(ImageEditingMode mode) {
+    for (std::size_t i = 0; i < m_imageEditingStripButtons.size(); ++i) {
+        if (auto* button = m_imageEditingStripButtons[i]) {
+            const bool active = mode == kImageEditingStripButtons[i].mode;
+            button->setChecked(active);
+            setScreenshotToolPaletteButtonActive(button, active);
+        }
     }
 }
 
@@ -6808,33 +6954,25 @@ bool ScreenshotToolPalette::addMainSecondaryButtons(const Options& options, QBox
         hasButton = true;
     };
 
-    if (options.showCropTools) {
-        m_cropRowsButton =
-            addToolButton(QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Vertical crop"),
-                          custom_outlined_icons::CropVertical());
-        m_cropColumnsButton =
-            addToolButton(QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Horizontal crop"),
-                          custom_outlined_icons::CropHorizontal());
-        m_cropRowsButton->setObjectName(QStringLiteral("imageEditingCropRows"));
-        m_cropColumnsButton->setObjectName(QStringLiteral("imageEditingCropColumns"));
-        for (auto* button : {m_cropRowsButton, m_cropColumnsButton}) {
+    if (options.showImageEditingStripTools) {
+        static_assert(std::size(kImageEditingStripButtons) ==
+                      std::tuple_size_v<decltype(m_imageEditingStripButtons)>);
+        for (std::size_t i = 0; i < m_imageEditingStripButtons.size(); ++i) {
+            const auto& definition = kImageEditingStripButtons[i];
+            auto* button = addToolButton(definition.text, definition.icon({}));
+            button->setObjectName(definition.objectName);
             button->setCheckable(true);
             button->setCheckedUsesActiveStyle(false);
+            m_imageEditingStripButtons[i] = button;
+            addButton(button);
+            connect(button, &adqt::widgets::AdButton::clicked, this,
+                    [this, mode = definition.mode](bool checked) {
+                        if (checked)
+                            emit imageEditingStripToolRequested(mode);
+                        else
+                            activateDefaultToolbarTool();
+                    });
         }
-        addButton(m_cropRowsButton);
-        addButton(m_cropColumnsButton);
-        connect(m_cropRowsButton, &adqt::widgets::AdButton::clicked, this, [this](bool checked) {
-            if (checked)
-                emit cropRowsRequested();
-            else
-                activateDefaultToolbarTool();
-        });
-        connect(m_cropColumnsButton, &adqt::widgets::AdButton::clicked, this, [this](bool checked) {
-            if (checked)
-                emit cropColumnsRequested();
-            else
-                activateDefaultToolbarTool();
-        });
     }
 
     if ((options.showTableTool && snow_shot::app::edition::tableRecognition) &&
@@ -7856,10 +7994,15 @@ void ScreenshotToolPalette::createRecordingExportSettingsToolbar() {
         adqt::widgets::AdPopover::FactoryContentLifetime::RecreateOnOpen);
     addSeparator(QStringLiteral("screenRecordingExportSettingsSeparator"));
     m_recordDelayButton = createScreenshotToolPaletteRecordingDelayEditor(
-        m_recordExportSettingsPanel, "Delay recording (scroll to adjust)",
-        custom_outlined_icons::RecorderDelay(), m_recordingStartDelaySeconds,
-        styleButtonMetrics(m_physicalScale));
+        m_recordExportSettingsPanel, nullptr, custom_outlined_icons::RecorderDelay(),
+        m_recordingStartDelaySeconds, styleButtonMetrics(m_physicalScale));
     m_recordDelayButton->setObjectName(QStringLiteral("screenRecordingStartDelaySeconds"));
+    bindScreenshotToolPaletteNumericSlider(
+        m_recordDelayButton,
+        numericSliderConfig(QT_TR_NOOP("Recording start delay"), 0, 10, [this](int seconds) {
+            setRecordingStartDelaySeconds(seconds);
+            emit recordingStartDelaySecondsChanged(m_recordingStartDelaySeconds);
+        }));
     layout->addWidget(m_recordDelayButton);
     // Text-style buttons do not derive their height from the shared metrics;
     // pin it so the export row stays a single control height (see the Settings
@@ -8591,7 +8734,7 @@ void ScreenshotToolPalette::clearSecondaryResourceBindings() {
     m_styleFamilyStates.clear();
 }
 
-bool ScreenshotToolPalette::evictSecondaryToolbarContents() {
+bool ScreenshotToolPalette::evictSecondaryToolbarContents(SecondaryToolbarEviction reason) {
     SNOW_SHOT_TOOLBAR_PERF_SCOPE("palette.evict_secondary_contents");
     if (m_releasingSecondaryResources ||
         (m_selectActionPanel == nullptr && m_rectangleStylePanel == nullptr)) {
@@ -8606,12 +8749,7 @@ bool ScreenshotToolPalette::evictSecondaryToolbarContents() {
         return false;
     }
 
-    closeScrollingSettings();
     m_releasingSecondaryResources = true;
-    m_styleReconcilePending = false;
-    m_styleReconcileSource.reset();
-    m_actionToolbarTargetVisible = false;
-    m_styleToolbarTargetVisible = false;
 
     QVector<QWidget*> widgets;
     const auto takeLayoutWidgets = [&widgets](QBoxLayout* layout) {
@@ -8635,29 +8773,75 @@ bool ScreenshotToolPalette::evictSecondaryToolbarContents() {
         takeLayoutItems(takeLayoutItems, layout);
         layout->invalidate();
     };
-    takeLayoutWidgets(m_selectActionLayout);
-    takeLayoutWidgets(m_rectangleStyleLayout);
+    const bool endingCapture = reason == SecondaryToolbarEviction::CaptureEnd;
+    // The idle toolbar reuses Move. Keep its row when it is the only materialized family.
+    const bool keepMoveRow = endingCapture && m_activeTool == Tool::Move &&
+                             m_moveOptionsToolbarVisible && m_moveActionControls != nullptr &&
+                             m_actionFamilyStates.size() == 1 && m_styleFamilyStates.isEmpty();
+    if (keepMoveRow) {
+        widgets.push_back(m_moveActionControls);
+    } else {
+        m_styleReconcilePending = false;
+        m_styleReconcileSource.reset();
+        m_actionToolbarTargetVisible = false;
+        m_styleToolbarTargetVisible = false;
+        takeLayoutWidgets(m_selectActionLayout);
+        takeLayoutWidgets(m_rectangleStyleLayout);
+    }
 
     // Close popups while their editor components and callbacks are still valid. This also
     // balances text-edit popup interactions before any owner subtree is detached or destroyed.
+    if (endingCapture) {
+        // Close editors with deferred commits before dismissing dialogs that can move focus.
+        for (QWidget* widget : std::as_const(widgets)) {
+            for (auto* picker : widget->findChildren<adqt::widgets::AdColorPicker*>()) {
+                picker->closePopupWithoutCommit();
+            }
+        }
+        cancelScreenshotToolPaletteNumericSliders(m_selectActionPanel);
+        cancelScreenshotToolPaletteNumericSliders(m_rectangleStylePanel);
+        m_styleControls->cancelWatermarkEdits();
+        const auto templateDialogs = {m_createDrawTemplateModal, m_deleteDrawTemplateModal};
+        for (const auto& dialog : templateDialogs) {
+            if (dialog) {
+                dialog->reject();
+            }
+        }
+    }
+    closeScrollingSettings();
+    const auto closeSelect = [endingCapture](adqt::widgets::AdSelect* select) {
+        if (endingCapture) {
+            select->releasePopupResources();
+        } else {
+            select->hidePopup();
+        }
+    };
     for (QWidget* widget : std::as_const(widgets)) {
         if (auto* select = qobject_cast<adqt::widgets::AdSelect*>(widget)) {
-            select->setPopupVisible(false);
+            closeSelect(select);
         }
-        const auto colorPickers = widget->findChildren<adqt::widgets::AdColorPicker*>();
-        for (adqt::widgets::AdColorPicker* picker : colorPickers) {
-            picker->setPopupVisible(false);
+        if (!endingCapture) {
+            for (auto* picker : widget->findChildren<adqt::widgets::AdColorPicker*>()) {
+                picker->setPopupVisible(false);
+            }
         }
-        const auto selects = widget->findChildren<adqt::widgets::AdSelect*>();
-        for (adqt::widgets::AdSelect* select : selects) {
-            select->setPopupVisible(false);
+        for (auto* select : widget->findChildren<adqt::widgets::AdSelect*>()) {
+            closeSelect(select);
         }
-        const auto popovers = widget->findChildren<adqt::widgets::AdPopover*>();
-        for (adqt::widgets::AdPopover* popover : popovers) {
-            popover->hide();
+        for (auto* popover : widget->findChildren<adqt::widgets::AdPopover*>()) {
+            if (endingCapture) {
+                popover->releasePopupResources();
+            } else {
+                popover->hide();
+            }
         }
     }
     m_styleControls->clearTextStylePopupInteractions();
+
+    if (keepMoveRow) {
+        m_releasingSecondaryResources = false;
+        return false;
+    }
 
     // Publish null palette bindings before destroying the child widget subtrees. Destruction can
     // synchronously invoke focus, popup, or layout callbacks. The style-component bindings stay
@@ -9867,12 +10051,17 @@ void ScreenshotToolPalette::createMoveActionFamily() {
         m_moveActionControls, QT_TR_NOOP("Add screenshot region"),
         custom_outlined_icons::ScreenshotRegionAdd(), actionButtonMetrics(m_physicalScale));
     m_addRegionButton->setObjectName(QStringLiteral("screenshotAddRegionButton"));
+    applyScreenshotShortcutTooltip(m_addRegionButton, QStringLiteral("Add screenshot region"),
+                                   QStringLiteral("add_screenshot_region"));
     layout->addWidget(m_addRegionButton);
     addStyleToolbarSpacing(layout, STYLE_ITEM_SPACING);
     m_subtractRegionButton = createScreenshotToolPaletteStyleActionButton(
         m_moveActionControls, QT_TR_NOOP("Subtract screenshot region"),
         custom_outlined_icons::ScreenshotRegionReduce(), actionButtonMetrics(m_physicalScale));
     m_subtractRegionButton->setObjectName(QStringLiteral("screenshotSubtractRegionButton"));
+    applyScreenshotShortcutTooltip(m_subtractRegionButton,
+                                   QStringLiteral("Subtract screenshot region"),
+                                   QStringLiteral("subtract_screenshot_region"));
     layout->addWidget(m_subtractRegionButton);
     addStyleToolbarSpacing(layout, STYLE_GROUP_SPACING);
     ScreenshotToolPaletteRadioEditorConfig regionTypeConfig;
@@ -9902,24 +10091,69 @@ void ScreenshotToolPalette::createMoveActionFamily() {
     layout->addWidget(m_layoutCompactionButton);
     addStyleToolbarSpacing(layout, STYLE_ITEM_SPACING);
     m_layoutSpacingEditor = createScreenshotToolPaletteIconNumericValueButton(
-        m_moveActionControls, QT_TR_NOOP("Layout spacing (scroll to adjust; click to reset to 0)"),
-        custom_outlined_icons::LayoutSpacing(), m_layoutCompaction.spacing, QStringLiteral("100dp"),
-        actionButtonMetrics(m_physicalScale));
+        m_moveActionControls, nullptr, custom_outlined_icons::LayoutSpacing(),
+        m_layoutCompaction.spacing, QStringLiteral("100dp"), actionButtonMetrics(m_physicalScale));
     m_layoutSpacingEditor->setObjectName(QStringLiteral("screenshotLayoutSpacingEditor"));
+    bindScreenshotToolPaletteNumericSlider(
+        m_layoutSpacingEditor,
+        numericSliderConfig(QT_TR_NOOP("Layout spacing"), 0,
+                            ScreenshotLayoutCompaction::maximumSpacing, [this](int spacing) {
+                                auto options = m_layoutCompaction;
+                                options.spacing = spacing;
+                                setLayoutCompactionState(options, m_layoutCompactionAvailable,
+                                                         m_layoutCompactionCanvasUsesPoints);
+                                emit layoutCompactionChanged(options.enabled, options.spacing);
+                            }));
     configureScreenshotToolPaletteScrollingIntervalEditor(m_layoutSpacingEditor,
                                                           actionButtonMetrics(m_physicalScale));
     layout->addWidget(m_layoutSpacingEditor);
     addStyleToolbarSpacing(layout, STYLE_ITEM_SPACING);
     m_backgroundOpacityEditor = createScreenshotToolPaletteIconNumericValueButton(
-        m_moveActionControls,
-        QT_TR_NOOP("Selection background opacity (scroll to adjust; click to reset to 0%)"),
-        custom_outlined_icons::SelectionBackgroundOpacity(), m_backgroundOpacityPercent,
-        QStringLiteral("100%"), actionButtonMetrics(m_physicalScale));
+        m_moveActionControls, nullptr, custom_outlined_icons::SelectionBackgroundOpacity(),
+        m_backgroundOpacityPercent, QStringLiteral("100%"), actionButtonMetrics(m_physicalScale));
     m_backgroundOpacityEditor->setObjectName(
         QStringLiteral("screenshotSelectionBackgroundOpacityEditor"));
+    auto opacitySlider = numericSliderConfig(
+        QT_TR_NOOP("Selection background opacity"), 0, 100, [this](int percent) {
+            setSelectionBackgroundOpacityState(percent, m_backgroundOpacityAvailable);
+            emit selectionBackgroundOpacityChanged(percent);
+        });
+    opacitySlider.preview = [this](double value) {
+        setSelectionBackgroundOpacityPreview(qRound(value));
+        return true;
+    };
+    opacitySlider.finishPreview = [this] {
+        setSelectionBackgroundOpacityPreview(std::nullopt);
+        return true;
+    };
+    opacitySlider.cancelPreview = [this] { setSelectionBackgroundOpacityPreview(std::nullopt); };
+    opacitySlider.hoverChanged = [this](bool visible) {
+        emit selectionBackgroundPreviewVisibleChanged(visible);
+    };
+    auto& blurSlider = opacitySlider.bottomRow.emplace();
+    blurSlider.label = QT_TR_NOOP("Background Blur");
+    blurSlider.maximum = 100;
+    blurSlider.objectName = QStringLiteral("screenshotSelectionBackgroundBlurSlider");
+    blurSlider.readValue = [this] { return m_backgroundBlurPercent; };
+    blurSlider.tooltipFormatter = [](double value) {
+        return QStringLiteral("%1%").arg(qRound(value));
+    };
+    blurSlider.preview = [this](double value) {
+        emit selectionBackgroundBlurPreviewChanged(qRound(value));
+        return true;
+    };
+    blurSlider.cancelPreview = [this] { emit selectionBackgroundBlurPreviewChanged(std::nullopt); };
+    blurSlider.finishPreview = [this] {
+        emit selectionBackgroundBlurPreviewChanged(std::nullopt);
+        return true;
+    };
+    blurSlider.commit = [this](double value) {
+        setSelectionBackgroundBlurPercent(qRound(value));
+        emit selectionBackgroundBlurChanged(m_backgroundBlurPercent);
+    };
+    bindScreenshotToolPaletteNumericSlider(m_backgroundOpacityEditor, opacitySlider);
     configureScreenshotToolPaletteScrollingIntervalEditor(m_backgroundOpacityEditor,
                                                           actionButtonMetrics(m_physicalScale));
-    m_backgroundOpacityEditor->installEventFilter(this);
     layout->addWidget(m_backgroundOpacityEditor);
     connect(m_backgroundOpacityEditor, &adqt::widgets::AdButton::clicked, this, [this] {
         if (m_backgroundOpacityPercent == 0)
@@ -10060,12 +10294,19 @@ void ScreenshotToolPalette::createScrollingRecognitionActionFamily() {
     layout->addWidget(m_scrollingAutoScrollButton);
     addStyleToolbarSpacing(layout, STYLE_ITEM_SPACING);
     m_scrollingAutoScrollIntervalEditor = createScreenshotToolPaletteIconNumericValueButton(
-        m_scrollingRecognitionControls,
-        QT_TR_NOOP("Auto-scroll interval (scroll to adjust; click to reset to 200 ms)"),
-        custom_outlined_icons::AutoScrollInterval(), m_scrollingAutoScrollIntervalMs,
-        QStringLiteral("1000ms"), actionButtonMetrics(m_physicalScale));
+        m_scrollingRecognitionControls, nullptr, custom_outlined_icons::AutoScrollInterval(),
+        m_scrollingAutoScrollIntervalMs, QStringLiteral("1000ms"),
+        actionButtonMetrics(m_physicalScale));
     m_scrollingAutoScrollIntervalEditor->setObjectName(
         QStringLiteral("screenshotScrollingAutoScrollIntervalEditor"));
+    bindScreenshotToolPaletteNumericSlider(
+        m_scrollingAutoScrollIntervalEditor,
+        numericSliderConfig(
+            QT_TR_NOOP("Auto-scroll interval"), kScreenshotScrollingAutoScrollIntervalMinimum,
+            kScreenshotScrollingAutoScrollIntervalMaximum, [this](int milliseconds) {
+                setScrollingAutoScrollIntervalMs(milliseconds);
+                emit scrollingAutoScrollIntervalMsChanged(m_scrollingAutoScrollIntervalMs);
+            }));
     m_scrollingAutoScrollIntervalEditor->setValueSuffix(tr("ms", "Auto-scroll interval unit"));
     configureScreenshotToolPaletteScrollingIntervalEditor(m_scrollingAutoScrollIntervalEditor,
                                                           actionButtonMetrics(m_physicalScale));
@@ -10811,7 +11052,7 @@ void ScreenshotToolPalette::activateRecordingAudio(RecordingAudioControl control
     const bool microphone = control == RecordingAudioControl::Microphone;
     if (m_recordingSession.state() != RecordingState::Idle) {
         auto* popover = microphone ? m_recordMicrophoneGainPopover : m_recordSystemAudioGainPopover;
-        popover->openAndFocus();
+        popover->openFromTrigger();
     } else if (microphone) {
         setRecordingMicrophoneEnabled(!m_recordingMicrophoneEnabled);
         emit recordingMicrophoneToggled(m_recordingMicrophoneEnabled);

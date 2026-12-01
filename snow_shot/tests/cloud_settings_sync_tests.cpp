@@ -871,12 +871,14 @@ void explorerSettingsOnUpgrade(const QString& path) {
     device.check();
     const QJsonArray tools{u"stitch_images"_s, u"edit_images"_s};
     service.set(u"A"_s, options, tools);
+    service.set(u"A"_s, u"system/context_menu_merge"_s, true);
     service.set(u"A"_s, scope, u"images_only"_s);
     const QJsonArray accessKey{QJsonObject{{u"portable"_s, u"C"_s}}};
     service.set(u"A"_s, shortcut, accessKey);
     device.check();
     require(device.store.value(options) == tools && device.store.value(scope) == u"images_only"_s &&
-                device.store.value(shortcut) == accessKey,
+                device.store.value(shortcut) == accessKey &&
+                device.store.value(u"system/context_menu_merge"_s) == true,
             "modern Explorer settings override legacy annotation and retain a hidden shortcut");
 
     device.account.signOut();
@@ -886,7 +888,8 @@ void explorerSettingsOnUpgrade(const QString& path) {
     const QJsonArray pin{u"pin_to_screen"_s};
     require(device.store.value(options) == pin &&
                 device.store.value(scope) == device.store.defaultValue(scope) &&
-                device.store.value(shortcut) == QJsonArray{},
+                device.store.value(shortcut) == QJsonArray{} &&
+                device.store.value(u"system/context_menu_merge"_s) == false,
             "switching accounts restores the legacy baseline before reading the cloud");
     service.holdRead = false;
     service.release();
@@ -1027,14 +1030,14 @@ void signedOutMouseEditMergesWithLegacyCloud(const QString& path) {
     const Binding wheel{Kind::Wheel, Qt::NoButton, Qt::ShiftModifier};
     const Binding doubleClick{Kind::DoubleClick, Qt::LeftButton};
     Service service;
-    service.set(u"A"_s, u"pin_to_screen/double_click_action"_s, u"close"_s);
+    service.set(u"A"_s, u"pin_to_screen/double_click_action"_s, u"thumbnail_mode"_s);
     Device device(path, service);
     require(device.store.setValue(fineOpacity, encode(wheel)), "customize the wheel before login");
     device.signIn(u"A"_s);
     device.check();
-    require(device.store.mouseAction(Category::Pinned, doubleClick) == Action::Close &&
+    require(device.store.mouseAction(Category::Pinned, doubleClick) == Action::Thumbnail &&
                 device.store.mouseAction(Category::Pinned, wheel) == Action::FineOpacity &&
-                service.operation(u"A"_s, definition(Action::Close).key()).value(u"value"_s) ==
+                service.operation(u"A"_s, definition(Action::Thumbnail).key()).value(u"value"_s) ==
                     encode(doubleClick) &&
                 service.operation(u"A"_s, fineOpacity).value(u"value"_s) == encode(wheel),
             "first login merges the legacy cloud click with the customized local wheel");

@@ -224,11 +224,23 @@ void cloudSyncConfiguration() {
     using namespace snow_shot::storage;
     const auto& keys = cloudSettingKeys();
     const QSet<QString> unique(keys.cbegin(), keys.cend());
-    require(keys.size() == 350 && unique.contains(QStringLiteral("global_shortcuts/radial_menu")) &&
+    require(keys.size() == 355 && unique.contains(QStringLiteral("system/context_menu_merge")) &&
+                unique.contains(QStringLiteral("pin_to_screen/border_width")) &&
+                unique.contains(QStringLiteral("global_shortcuts/radial_menu")) &&
                 unique.contains(QStringLiteral("global_mouse/radial_menu")) &&
                 unique.size() == keys.size() &&
-                std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 197,
-            "cloud allowlist requires all 350 unique schema keys and 197 platform records");
+                std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 200,
+            "cloud allowlist requires all 355 unique schema keys and 200 platform records");
+    for (const auto& key : {QStringLiteral("screenshot_shortcuts/add_screenshot_region"),
+                            QStringLiteral("screenshot_shortcuts/subtract_screenshot_region"),
+                            QStringLiteral("screenshot_shortcuts/image_editing")}) {
+        const auto* entry = ConfigurationSchema::entry(key);
+        require(entry && entry->valueKind == ConfigurationValueKind::ShortcutList &&
+                    entry->maximumListItems == 2 && entry->defaultValue == QJsonArray{} &&
+                    unique.contains(key) && cloudSettingPlatformSpecific(key) &&
+                    cloudSettingSupported(key) == !snow_shot::app::edition::isMini,
+                "these capture actions default to unbound shortcuts and sync per platform in Full");
+    }
     const QString gridGuideKey = QStringLiteral("screenshot_ui/selection_grid_guide_line_color");
     require(unique.contains(gridGuideKey) && !cloudSettingPlatformSpecific(gridGuideKey) &&
                 cloudSettingSupported(gridGuideKey) == !snow_shot::app::edition::isMini &&
@@ -499,10 +511,10 @@ void desktopToolLayouts() {
                 hidden.at(1) == QStringLiteral("screenshot") &&
                 hidden.contains(shortcutWithoutBinding),
             "older toolbar groups and hidden order survive expansion");
-    const auto allVisible = QJsonObject{
-        {QStringLiteral("positions"),
-         QJsonArray{QJsonArray{QStringLiteral("pin-to-screen"), shortcutWithoutBinding}}},
-        {QStringLiteral("hidden"), QJsonArray{}}};
+    const QJsonArray group{QStringLiteral("pin-to-screen"), shortcutWithoutBinding};
+    const auto allVisible =
+        QJsonObject{{QStringLiteral("positions"), QJsonArray{QJsonValue(group)}},
+                    {QStringLiteral("hidden"), QJsonArray{}}};
     const auto customized =
         ConfigurationSchema::normalize(floatingKey, allVisible).value.toObject();
     require(

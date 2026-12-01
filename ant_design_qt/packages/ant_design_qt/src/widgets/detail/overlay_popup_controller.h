@@ -40,6 +40,7 @@ class OverlayPopupControllerDelegate {
   virtual std::optional<QRect> popupAnchorLocalRect() const { return std::nullopt; }
   // Optional captured placement for transient tooltips; never used for hit testing.
   virtual std::optional<PopupScreenRect> popupAnchorScreenSnapshot() const { return std::nullopt; }
+  virtual QRect popupAvoidRectGlobal() const { return {}; }
   virtual OverlayPopupPlacement popupPlacement() const = 0;
   virtual AdPopupLayerMode popupLayerMode() const { return AdPopupLayerMode::InWindow; }
   virtual bool popupAutoAdjustOverflow() const = 0;
@@ -96,6 +97,7 @@ class OverlayPopupController final : public QObject, private PopupInteractionOwn
 
   bool popupVisible() const { return popupVisible_; }
   void setPopupVisible(bool value);
+  void showForHover();
 
   bool disabled() const { return disabled_; }
   void setDisabled(bool value);
@@ -105,6 +107,7 @@ class OverlayPopupController final : public QObject, private PopupInteractionOwn
 
   int mouseLeaveDelayMs() const { return mouseLeaveDelayMs_; }
   void setMouseLeaveDelayMs(int value);
+  void setHoverCloseHeld(bool held);
 
   void anchorWidgetChanged();
   void popupSurfaceChanged();
@@ -220,6 +223,7 @@ class OverlayPopupController final : public QObject, private PopupInteractionOwn
   QPoint lastHoverEventPosition_;
   quint64 hoverGeneration_ = 0;
   bool hoverReconcileQueued_ = false;
+  bool hoverCloseHeld_ = false;
   bool focusTriggerActive_ = false;
   bool focusPopupActive_ = false;
   bool openByHover_ = false;
@@ -251,6 +255,7 @@ class OverlayPopupController final : public QObject, private PopupInteractionOwn
   QPointer<QWidget> geometrySyncParent_;
   QRect geometrySyncAnchorRect_;
   QRect geometrySyncBounds_;
+  QRect geometrySyncAvoidRect_;
   QSize geometrySyncPopupSize_;
   OverlayPopupPlacement geometrySyncPlacement_ = OverlayPopupPlacement::Top;
   AdPopupLayerMode geometrySyncLayerMode_ = AdPopupLayerMode::InWindow;

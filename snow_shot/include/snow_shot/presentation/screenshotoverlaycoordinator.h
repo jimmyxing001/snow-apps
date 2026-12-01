@@ -2,6 +2,7 @@
 #define SNOW_SHOT_PRESENTATION_SCREENSHOTOVERLAYCOORDINATOR_H
 
 #include "snow_shot/presentation/screenshotselectiondisplayunit.h"
+#include "snow_shot/presentation/screenshotscrollingtypes.h"
 #include "snow_shot/presentation/screenshottypes.h"
 #include "snow_shot/presentation/screenshotselectiongeometry.h"
 #include "snow_shot/presentation/screenshotselectorworkflowports.h"
@@ -68,7 +69,7 @@ class ScreenshotOverlayCoordinator final : public ScreenshotOverlayExclusionPort
     void setScrollingCaptureMode(const ScreenshotDisplaySession& displaySession, bool enabled);
     void setScrollingResultPreview(const ScreenshotDisplaySession& displaySession,
                                    const QImage& image, const QRectF& canvasRect,
-                                   std::optional<Qt::Orientation> cropGuide = std::nullopt);
+                                   const ScreenshotScrollingCropGuides& cropGuides = {});
     void clearScrollingResultPreview(const ScreenshotDisplaySession& displaySession);
     void updateOverlayCursors(const ScreenshotDisplaySession& displaySession, bool selecting,
                               bool dragging) const;
@@ -96,7 +97,8 @@ class ScreenshotOverlayCoordinator final : public ScreenshotOverlayExclusionPort
     void setCanvasTool(const ScreenshotDisplaySession& displaySession, SnowCanvasTool tool);
     void refreshCanvasCreationStyles(const ScreenshotDisplaySession& displaySession,
                                      const SnowCanvasStyleDefaults& defaults) const;
-    [[nodiscard]] bool resetEditingState(const ScreenshotDisplaySession& displaySession) const;
+    [[nodiscard]] bool resetEditingState(const ScreenshotDisplaySession& displaySession,
+                                         bool preserveTool = false) const;
     [[nodiscard]] bool tryCurrentRectangleStyle(const ScreenshotDisplaySession& displaySession,
                                                 SnowCanvasShapeStyle* outStyle) const;
     SnowCanvasShapeStyle

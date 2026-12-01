@@ -121,6 +121,8 @@ const QStringList& screenshotShortcutActionIds() {
             QStringLiteral("previous_screenshot_history"),
             QStringLiteral("next_screenshot_history"),
             QStringLiteral("duplicate_latest_region"),
+            QStringLiteral("add_screenshot_region"),
+            QStringLiteral("subtract_screenshot_region"),
             QStringLiteral("select_previously_selected_area"),
             QStringLiteral("select_next_previously_selected_area"),
             QStringLiteral("recapture"),
@@ -138,6 +140,7 @@ const QStringList& screenshotShortcutActionIds() {
             QStringLiteral("quick_save"),
             QStringLiteral("print"),
             QStringLiteral("save_as_file"),
+            QStringLiteral("image_editing"),
             QStringLiteral("upload_to_cloud"),
             QStringLiteral("pin_to_screen"),
             QStringLiteral("pin_window_to_screen"),
@@ -3015,6 +3018,14 @@ bool PinToScreenSettings::showBorderByDefault() const {
 
 bool PinToScreenSettings::setShowBorderByDefault(bool enabled) const {
     return cache().setValue(QStringLiteral("pin_to_screen/show_border_by_default"), enabled);
+}
+
+int PinToScreenSettings::borderWidth() const {
+    return cache().value(QStringLiteral("pin_to_screen/border_width")).toInt(1);
+}
+
+bool PinToScreenSettings::setBorderWidth(int value) const {
+    return cache().setValue(QStringLiteral("pin_to_screen/border_width"), value);
 }
 
 bool PinToScreenSettings::showShadowByDefault() const {

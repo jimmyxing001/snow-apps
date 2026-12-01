@@ -18,8 +18,6 @@
 #ifdef Q_OS_WIN
 #include "snow_shot/platform/windows/processpowerqos.h"
 #include "snow_shot/platform/windows/shellbatchfile.h"
-#include <QLibrary>
-#include <bit>
 #endif
 #include "snow_shot/app/distribution.h"
 #include "snow_shot/platform/windows/shellcontextmenuregistration.h"
@@ -80,6 +78,7 @@ int runMcpSourceResolverTests(int argc, char** argv);
 #endif
 
 #ifdef Q_OS_WIN
+#include "snow_shot/diagnostics/capturediagnostics.h"
 #include <Windows.h>
 #endif
 
@@ -129,25 +128,6 @@ std::optional<bool> updateTransactionPending(const QString& helperPath, const QS
 } // namespace
 
 int main(int argc, char* argv[]) {
-#ifdef Q_OS_WIN
-    if (argc > 1 && QByteArrayView(argv[1]) == "--explorer-command-server") {
-        QCoreApplication helper(argc, argv);
-        const auto arguments = helper.arguments();
-        if (arguments.size() != 4 ||
-            arguments.last().compare(QStringLiteral("-Embedding"), Qt::CaseInsensitive) != 0)
-            return 2;
-        bool valid = false;
-        const auto action = arguments.at(2).toUInt(&valid);
-        if (!valid || action >= snow_shot::platform::windows::shellActionIds.size())
-            return 2;
-        QLibrary extension(QDir(helper.applicationDirPath())
-                               .filePath(QStringLiteral("SnowShotExplorerCommand.dll")));
-        using RunServer = HRESULT(WINAPI*)(ULONG, BOOL);
-        const auto run =
-            std::bit_cast<RunServer>(extension.resolve("SnowShotRunExplorerCommandServer"));
-        return run && SUCCEEDED(run(action, snow_shot::app::edition::isMini)) ? 0 : 2;
-    }
-#endif
     if (argc > 1 && QByteArray(argv[1]) == "--distribution-probe") {
         if (argc != 2)
             return 64;
@@ -473,6 +453,10 @@ int main(int argc, char* argv[]) {
         ~DiagnosticsLifetime() {
             if (!started)
                 return;
+#ifdef Q_OS_WIN
+            snow_capture_set_backend_attempt_callback(nullptr);
+            snow_capture_set_first_frame_timeout_callback(nullptr);
+#endif
             snow_shot::diagnostics::stopFfmpegDiagnostics();
             snow_shot::diagnostics::DiagnosticsService::instance().shutdown();
         }
@@ -596,6 +580,12 @@ int main(int argc, char* argv[]) {
     static_cast<void>(diagnostics.initialize(std::move(diagnosticsOptions)));
     snow_diagnostics_install_panic_hook(snow_diag_panic);
     snow_shot::diagnostics::installFfmpegDiagnostics();
+#ifdef Q_OS_WIN
+    snow_capture_set_backend_attempt_callback(
+        snow_shot::diagnostics::captureBackendAttemptCallback);
+    snow_capture_set_first_frame_timeout_callback(
+        snow_shot::diagnostics::captureFirstFrameTimeoutCallback);
+#endif
 #ifdef Q_OS_MACOS
     snow_recording_macos_set_microphone_diagnostic_callback(
         snow_shot::diagnostics::recordMicrophoneFailure);

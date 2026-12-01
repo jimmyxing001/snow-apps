@@ -1608,6 +1608,10 @@
             <translation>Hidden tools</translation>
         </message>
         <message>
+            <source>Image editing</source>
+            <translation>Image editing</translation>
+        </message>
+        <message>
             <source>LaTeX formula recognition</source>
             <translation>LaTeX formula recognition</translation>
         </message>
@@ -1824,6 +1828,10 @@
         <message>
             <source>Add a mask to highlight text recognition results</source>
             <translation>Add a mask to highlight text recognition results</translation>
+        </message>
+        <message>
+            <source>Add screenshot region</source>
+            <translation>Add screenshot region</translation>
         </message>
         <message>
             <source>Adjust MP4 quality and file size</source>
@@ -2164,6 +2172,10 @@
         <message>
             <source>Border color</source>
             <translation>Border color</translation>
+        </message>
+        <message>
+            <source>Border width</source>
+            <translation>Border width</translation>
         </message>
         <message>
             <source>Bottom center</source>
@@ -3310,6 +3322,10 @@
             <translation>Group recognized text before translating</translation>
         </message>
         <message>
+            <source>Group two or more checked actions in a submenu in the classic File Explorer context menu</source>
+            <translation>Group two or more checked actions in a submenu in the classic File Explorer context menu</translation>
+        </message>
+        <message>
             <source>H.264</source>
             <translation>H.264</translation>
         </message>
@@ -3748,6 +3764,10 @@
         <message>
             <source>Menu options</source>
             <translation>Menu options</translation>
+        </message>
+        <message>
+            <source>Merge Windows context menu items</source>
+            <translation>Merge Windows context menu items</translation>
         </message>
         <message>
             <source>Microphone</source>
@@ -4870,6 +4890,10 @@
             <translation>Set the border color of the screenshot selection</translation>
         </message>
         <message>
+            <source>Set the border width of pinned windows in logical pixels</source>
+            <translation>Set the border width of pinned windows in logical pixels</translation>
+        </message>
+        <message>
             <source>Set the color and opacity outside the screenshot selection</source>
             <translation>Set the color and opacity outside the screenshot selection</translation>
         </message>
@@ -5296,6 +5320,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>Stroke color presets</translation>
+        </message>
+        <message>
+            <source>Subtract screenshot region</source>
+            <translation>Subtract screenshot region</translation>
         </message>
         <message>
             <source>Switch window group</source>

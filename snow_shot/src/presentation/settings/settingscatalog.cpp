@@ -890,6 +890,17 @@ SettingsItemDefinition pinShowBorderByDefaultItem() {
         SettingsSwitchDefinition{SettingsSwitchBinding::PinShowBorderByDefault}};
 }
 
+SettingsItemDefinition pinBorderWidthItem() {
+    return {QStringLiteral("interface.pin-to-screen.border-width"),
+            settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Border width")),
+            settingsText(QT_TRANSLATE_NOOP(
+                "SettingsCatalog", "Set the border width of pinned windows in logical pixels")),
+            {},
+            QStringLiteral("pin_to_screen/border_width"),
+            SettingsSliderDefinition{SettingsSliderBinding::PinBorderWidth,
+                                     settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "px"))}};
+}
+
 SettingsItemDefinition pinShowShadowByDefaultItem() {
     return {
         QStringLiteral("interface.pin-to-screen.show-shadow-by-default"),
@@ -2639,6 +2650,15 @@ SettingsItemDefinition contextMenuOptionsItem() {
     };
 }
 
+SettingsItemDefinition contextMenuMergeItem() {
+    return switchItem(
+        QStringLiteral("system.context-menu-merge"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Merge Windows context menu items"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Group two or more checked actions in a submenu in "
+                                             "the classic File Explorer context menu"),
+        QStringLiteral("system/context_menu_merge"), SettingsSwitchBinding::ContextMenuMerge);
+}
+
 SettingsItemDefinition contextMenuModeItem() {
     return fixedSelectItem(
         QStringLiteral("system.context-menu-mode"),
@@ -2779,6 +2799,14 @@ QVector<SettingsItemDefinition> screenshotShortcutItems() {
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Duplicate latest region"),
                           []() { return outlined_icons::Copy(); }),
         localShortcutItem(SettingsLocalShortcutScope::Screenshot,
+                          QStringLiteral("add_screenshot_region"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Add screenshot region"),
+                          []() { return custom_outlined_icons::ScreenshotRegionAdd(); }),
+        localShortcutItem(SettingsLocalShortcutScope::Screenshot,
+                          QStringLiteral("subtract_screenshot_region"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Subtract screenshot region"),
+                          []() { return custom_outlined_icons::ScreenshotRegionReduce(); }),
+        localShortcutItem(SettingsLocalShortcutScope::Screenshot,
                           QStringLiteral("toggle_cursor_visibility"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Toggle cursor visibility"),
                           []() { return custom_outlined_icons::RecordingCursor(); }),
@@ -2821,6 +2849,9 @@ QVector<SettingsItemDefinition> screenshotShortcutItems() {
         localShortcutItem(SettingsLocalShortcutScope::Screenshot, QStringLiteral("save_as_file"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Save as file"),
                           []() { return custom_outlined_icons::Save(); }),
+        localShortcutItem(SettingsLocalShortcutScope::Screenshot, QStringLiteral("image_editing"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Image editing"),
+                          []() { return custom_outlined_icons::ImageEditing(); }),
         localShortcutItem(SettingsLocalShortcutScope::Screenshot,
                           QStringLiteral("cancel_screenshot"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Cancel screenshot"),
@@ -4257,6 +4288,7 @@ constexpr CatalogItemFactory catalogPageGeneralSectionSystemGeneralItems[] = {
 #endif
 #if defined(Q_OS_WIN)
     {contextMenuOptionsItem},
+    {contextMenuMergeItem},
     {contextMenuModeItem},
 #endif
     {updateModeItem},
@@ -4551,9 +4583,9 @@ constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenSettingsI
 };
 
 constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenItems[] = {
-    {pinShowBorderByDefaultItem}, {pinBorderColorItem},         {pinBorderActiveColorItem},
-    {pinLockedBorderColorItem},   {pinShowShadowByDefaultItem}, {pinShadowColorItem},
-    {pinShadowActiveColorItem},   {pinLockedShadowColorItem},
+    {pinShowBorderByDefaultItem}, {pinBorderWidthItem},       {pinBorderColorItem},
+    {pinBorderActiveColorItem},   {pinLockedBorderColorItem}, {pinShowShadowByDefaultItem},
+    {pinShadowColorItem},         {pinShadowActiveColorItem}, {pinLockedShadowColorItem},
 };
 
 constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenToolbarItems[] = {
@@ -6765,6 +6797,9 @@ QStringList SettingsCatalog::validationErrors() const {
                         expectedKey =
                             QStringLiteral("global_shortcuts/disable_on_focused_fullscreen_window");
                         break;
+                    case SettingsSwitchBinding::ContextMenuMerge:
+                        expectedKey = QStringLiteral("system/context_menu_merge");
+                        break;
                     case SettingsSwitchBinding::McpEnabled:
                         expectedKey = QStringLiteral("mcp/enabled");
                         break;
@@ -7019,6 +7054,9 @@ QStringList SettingsCatalog::validationErrors() const {
                         break;
                     case SettingsSliderBinding::SkinMaskOpacity:
                         expectedKey = QStringLiteral("interface/skin_mask_opacity");
+                        break;
+                    case SettingsSliderBinding::PinBorderWidth:
+                        expectedKey = QStringLiteral("pin_to_screen/border_width");
                         break;
                     case SettingsSliderBinding::PinMouseWheelOpacityStep:
                         expectedKey = QStringLiteral("pin_to_screen/mouse_wheel_opacity_step");

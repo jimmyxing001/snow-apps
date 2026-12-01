@@ -165,6 +165,10 @@
             <translation>请在“系统设置 &gt; 隐私与安全性 &gt; 自动化”中允许 Snow Shot 访问访达，然后重试</translation>
         </message>
         <message>
+            <source>Choose a strip that does not cross a pen or rotated filter</source>
+            <translation>请选择与画笔滤镜或旋转后的滤镜不相交的条带</translation>
+        </message>
+        <message>
             <source>Could not read the selected image files. Please try again</source>
             <translation>无法读取选中的图像文件，请重试</translation>
         </message>
@@ -187,6 +191,10 @@
         <message>
             <source>The image is too large or there is not enough memory to load it</source>
             <translation>图像过大，或内存不足，无法加载</translation>
+        </message>
+        <message>
+            <source>The strip edit could not be applied</source>
+            <translation>无法应用条带编辑</translation>
         </message>
     </context>
     <context>
@@ -1867,6 +1875,10 @@ Files:
             <translation>焦点窗口</translation>
         </message>
         <message>
+            <source>Image editing</source>
+            <translation>图像编辑</translation>
+        </message>
+        <message>
             <source>No matching screenshots</source>
             <translation>没有匹配的截图</translation>
         </message>
@@ -1981,6 +1993,12 @@ Files:
             <source>Close</source>
             <translation>关闭</translation>
         </message>
+        <message numerus="yes">
+            <source>Close %n pinned window(s)?</source>
+            <translation>
+            <numerusform>关闭 %n 个固定到屏幕的窗口？</numerusform>
+        </translation>
+        </message>
         <message>
             <source>Close all windows</source>
             <translation>关闭所有窗口</translation>
@@ -1992,6 +2010,10 @@ Files:
         <message>
             <source>Close pinned window</source>
             <translation>关闭固定到屏幕窗口</translation>
+        </message>
+        <message>
+            <source>Close pinned windows</source>
+            <translation>关闭固定到屏幕的窗口</translation>
         </message>
         <message>
             <source>Close this pinned window?</source>
@@ -2063,9 +2085,23 @@ Files:
             <source>Destroy</source>
             <translation>销毁</translation>
         </message>
+        <message numerus="yes">
+            <source>Destroy %n pinned window(s)? This action cannot be undone</source>
+            <translation>
+            <numerusform>销毁 %n 个固定到屏幕的窗口？此操作无法撤销</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>Destroy displayed windows</source>
+            <translation>销毁已显示的窗口</translation>
+        </message>
         <message>
             <source>Destroy pinned window</source>
             <translation>销毁固定到屏幕窗口</translation>
+        </message>
+        <message>
+            <source>Destroy selected windows</source>
+            <translation>销毁所选窗口</translation>
         </message>
         <message>
             <source>Destroy this pinned window? This action cannot be undone</source>
@@ -2354,6 +2390,10 @@ Files:
             <translation>无法将固定到屏幕窗口保存到历史记录</translation>
         </message>
         <message>
+            <source>The pinned windows could not be destroyed</source>
+            <translation>无法销毁固定到屏幕的窗口</translation>
+        </message>
+        <message>
             <source>The window changed while preparing the image. Please try again</source>
             <translation>准备图像时窗口发生了变化，请重试</translation>
         </message>
@@ -2620,10 +2660,6 @@ Files:
             <translation>顶对齐</translation>
         </message>
         <message>
-            <source>Cancel</source>
-            <translation>取消</translation>
-        </message>
-        <message>
             <source>Center horizontally</source>
             <translation>水平居中</translation>
         </message>
@@ -2659,26 +2695,6 @@ Files:
             <source>Destroy</source>
             <translation>销毁</translation>
         </message>
-        <message numerus="yes">
-            <source>Destroy %n displayed window(s)? This action cannot be undone</source>
-            <translation>
-            <numerusform>要销毁已显示的 %n 个窗口吗？此操作无法撤销</numerusform>
-        </translation>
-        </message>
-        <message numerus="yes">
-            <source>Destroy %n selected window(s)? This action cannot be undone</source>
-            <translation>
-            <numerusform>销毁所选的 %n 个窗口？此操作无法撤销</numerusform>
-        </translation>
-        </message>
-        <message>
-            <source>Destroy displayed windows</source>
-            <translation>销毁已显示的窗口</translation>
-        </message>
-        <message>
-            <source>Destroy selected windows</source>
-            <translation>销毁所选窗口</translation>
-        </message>
         <message>
             <source>Distribute horizontally</source>
             <translation>水平分布</translation>
@@ -2696,8 +2712,8 @@ Files:
             <translation>图像拼接</translation>
         </message>
         <message>
-            <source>Lock</source>
-            <translation>锁定</translation>
+            <source>Lock mode</source>
+            <translation>锁定模式</translation>
         </message>
         <message>
             <source>New group</source>
@@ -2706,14 +2722,6 @@ Files:
         <message>
             <source>Save as file</source>
             <translation>保存为文件</translation>
-        </message>
-        <message>
-            <source>The displayed windows could not be destroyed</source>
-            <translation>无法销毁已显示的窗口</translation>
-        </message>
-        <message>
-            <source>The selected windows could not be destroyed</source>
-            <translation>无法销毁所选窗口</translation>
         </message>
         <message>
             <source>The selected windows could not be moved to the group</source>

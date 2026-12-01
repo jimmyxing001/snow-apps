@@ -183,6 +183,7 @@ enum class SettingsSwitchBinding {
     ScreenRecordingNotifyAfterExportCompletes,
     ScreenRecordingDeleteFilesOnRecordingClose,
     DisableShortcutsOnFocusedFullscreen,
+    ContextMenuMerge,
     McpEnabled,
     AutoStartAtBoot,
     LaunchAsAdministrator,
@@ -258,6 +259,7 @@ enum class SettingsSliderBinding {
     SkinMaskOpacity,
     PinMouseWheelOpacityStep,
     PinMouseWheelZoomStep,
+    PinBorderWidth,
 };
 
 struct SettingsSliderDefinition {

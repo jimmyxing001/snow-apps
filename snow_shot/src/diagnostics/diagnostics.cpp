@@ -365,6 +365,8 @@ struct DiagnosticsService::Impl {
                                            QStringLiteral("shared_memory_bytes"),
                                            QStringLiteral("request_kind"),
                                            QStringLiteral("duration_ms"),
+                                           QStringLiteral("attempt_group_id"),
+                                           QStringLiteral("hresult"),
                                            QStringLiteral("code"),
                                            QStringLiteral("status"),
                                            QStringLiteral("backend"),
@@ -391,8 +393,14 @@ struct DiagnosticsService::Impl {
                                            QStringLiteral("thread_id"),
                                            QStringLiteral("exception_code"),
                                            QStringLiteral("exception_address")};
+        const bool captureTimeout =
+            category == u"snow_shot.capture" && event == u"capture.first_frame_timeout";
         for (auto it = fields.begin(); it != fields.end(); ++it) {
-            if (allowed.contains(it.key()) && !it.value().isObject() && !it.value().isArray()) {
+            const bool timeoutField =
+                captureTimeout && (it.key() == u"target" || it.key() == u"elapsed_ms" ||
+                                   it.key() == u"budget_ms" || it.key() == u"blocking_call");
+            if ((allowed.contains(it.key()) || timeoutField) && !it.value().isObject() &&
+                !it.value().isArray()) {
                 safeFields.insert(it.key(), it.value().isString()
                                                 ? QJsonValue(DiagnosticsService::sanitize(
                                                       it.value().toString().left(512)))
