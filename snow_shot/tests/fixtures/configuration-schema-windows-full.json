@@ -1668,7 +1668,7 @@
       "allowedStringValues": [],
       "defaultJsonType": 2,
       "defaultStringIsNull": false,
-      "defaultValue": 30,
+      "defaultValue": 24,
       "integerRange": null,
       "key": "screen_recording/frame_rate",
       "maximumListItems": -1,
@@ -1711,6 +1711,7 @@
     {
       "allowedStringValues": [
         "mp4",
+        "m4a",
         "gif",
         "apng",
         "webp"
@@ -2059,6 +2060,20 @@
       "defaultValue": "h264",
       "integerRange": null,
       "key": "screen_recording/encoder",
+      "maximumListItems": -1,
+      "valueKind": "String"
+    },
+    {
+      "allowedStringValues": [
+        "medium",
+        "high",
+        "highest"
+      ],
+      "defaultJsonType": 3,
+      "defaultStringIsNull": false,
+      "defaultValue": "high",
+      "integerRange": null,
+      "key": "screen_recording/audio_quality",
       "maximumListItems": -1,
       "valueKind": "String"
     },
@@ -3232,7 +3247,11 @@
       "allowedStringValues": [],
       "defaultJsonType": 4,
       "defaultStringIsNull": false,
-      "defaultValue": [],
+      "defaultValue": [
+        {
+          "portable": "Shift+D"
+        }
+      ],
       "integerRange": null,
       "key": "screenshot_shortcuts/text_recognition_copy",
       "maximumListItems": 2,

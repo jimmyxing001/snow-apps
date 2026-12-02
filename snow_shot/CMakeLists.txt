@@ -996,6 +996,7 @@ set(SNOW_SHOT_SETTINGS_SOURCES
     include/snow_shot/presentation/components/modalwindow.h
     include/snow_shot/presentation/components/windowconfirmation.h
     include/snow_shot/presentation/components/overlaycontrolbutton.h
+    include/snow_shot/presentation/components/overlayslider.h
     include/snow_shot/presentation/components/canvasactiontoolbar.h
     include/snow_shot/presentation/styles/sequencenumberbadgestyle.h
     include/snow_shot/presentation/components/imagedropsurface.h
@@ -7331,7 +7332,11 @@ if(SNOW_SHOT_BUILD_TESTS)
     add_test(NAME snow-shot-watermark-template-tests
         COMMAND snow-shot-screenshot-tool-palette-tests --watermark-template-only
             -platform offscreen)
+    add_test(NAME snow-shot-watermark-editing-tests
+        COMMAND snow-shot-screenshot-tool-palette-tests --watermark-editing-only
+            -platform offscreen)
     set_tests_properties(snow-shot-watermark-persistence-tests snow-shot-watermark-template-tests
+        snow-shot-watermark-editing-tests
         PROPERTIES LABELS "unit" TIMEOUT 60)
     add_test(NAME snow-shot-spotlight-wheel-tests
         COMMAND snow-shot-screenshot-tool-palette-tests --spotlight-wheel-only -platform offscreen)
@@ -9232,6 +9237,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         snow_recording_render_task_destroy=test_recording_render_task_destroy
         snow_recording_last_error_message=test_recording_last_error_message
         snow_recording_last_error_status=test_recording_last_error_status
+        snow_recording_last_audio_input_error=test_recording_last_audio_input_error
         snow_recording_region_output_dimensions=test_recording_region_output_dimensions)
     if(WIN32)
         target_link_libraries(snow-shot-screen-recording-controller-tests PRIVATE user32 dwmapi gdi32)
@@ -9300,6 +9306,12 @@ if(SNOW_SHOT_BUILD_TESTS)
     add_test(NAME snow-shot-recording-trimming-tests
         COMMAND snow-shot-screen-recording-controller-tests --trim-only -platform offscreen)
     set_tests_properties(snow-shot-recording-trimming-tests PROPERTIES LABELS "unit" TIMEOUT 60)
+    if(APPLE)
+        add_test(NAME snow-shot-macos-recording-save-panel-tests
+            COMMAND snow-shot-screen-recording-controller-tests --native-save-panel-only -platform cocoa)
+        set_tests_properties(snow-shot-macos-recording-save-panel-tests PROPERTIES
+            LABELS "interactive;macos" RUN_SERIAL TRUE TIMEOUT 30)
+    endif()
     add_test(NAME snow-shot-recording-export-naming-tests
         COMMAND snow-shot-screen-recording-controller-tests --export-naming-only -platform offscreen)
     set_tests_properties(snow-shot-recording-export-naming-tests PROPERTIES LABELS "unit" TIMEOUT 60)
@@ -9347,6 +9359,9 @@ if(SNOW_SHOT_BUILD_TESTS)
         set_tests_properties(snow-shot-macos-recording-region-drag-preview-tests PROPERTIES
             LABELS "unit;macos" TIMEOUT 30)
     endif()
+    add_test(NAME snow-shot-recording-m4a-tests
+        COMMAND snow-shot-screen-recording-controller-tests --m4a-only -platform offscreen)
+    set_tests_properties(snow-shot-recording-m4a-tests PROPERTIES LABELS unit TIMEOUT 30)
     add_test(NAME snow-shot-recording-startup-retry-tests
         COMMAND snow-shot-screen-recording-controller-tests --startup-retry-only -platform offscreen)
     set_tests_properties(snow-shot-recording-startup-retry-tests PROPERTIES
@@ -12400,7 +12415,8 @@ if(SNOW_SHOT_BUILD_TESTS)
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
     add_test(NAME snow-shot-screenshot-controller-lifetime-tests
         COMMAND snow_shot --controller-lifetime-tests)
-    set_tests_properties(snow-shot-screenshot-controller-lifetime-tests PROPERTIES
+    add_test(NAME snow-shot-recording-shortcut-launch-tests COMMAND snow_shot --recording-shortcut-launch-tests)
+    set_tests_properties(snow-shot-screenshot-controller-lifetime-tests snow-shot-recording-shortcut-launch-tests PROPERTIES
         LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 30
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
     add_test(NAME snow-shot-ocr-proxy-startup-tests COMMAND snow_shot --ocr-proxy-startup-tests)
@@ -13113,8 +13129,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     add_executable(snow-shot-qr-controller-tests
         tests/screenshot_qr_controller_tests.cpp
         src/presentation/ocr/screenshotqrcontroller.cpp
-        include/snow_shot/presentation/screenshotqrcontroller.h
-        src/presentation/components/icons/snowshoticons.cpp)
+        include/snow_shot/presentation/screenshotqrcontroller.h)
     target_include_directories(snow-shot-qr-controller-tests PRIVATE include)
     target_link_libraries(snow-shot-qr-controller-tests PRIVATE snow_shot_shortcuts snow_draw_engine_qt_canvas
         ant_design_qt Qt6::Widgets)

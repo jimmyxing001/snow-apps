@@ -1,3 +1,4 @@
+#include "snow_shot/presentation/recordinginputs.h"
 #include "snow_shot/presentation/screenshotcapturecommands.h"
 #include "snow_shot/presentation/screenshotcanvastoolmapping.h"
 #include "snow_shot/presentation/screenshotcanvastools.h"
@@ -480,7 +481,7 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
     void setFilterStyleFromToolbar(const SnowCanvasFilterStyle& style, quint32 properties) override;
     void setOcrTool() override;
     void recognizeTextAndCopy() override;
-    void activateOcrTool(bool copySource);
+    void activateOcrTool(bool copyAndEnd);
     void setTextTranslationTool() override;
     void setTableTool() override;
     void setDocumentTool() override;
@@ -804,7 +805,7 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
     QSet<SnowCanvasTool> m_quickSelectionDisabledTools;
     ScreenshotUiPreferences m_uiPreferences;
     ScreenshotGuideVisibilityState m_guideVisibility;
-    std::function<bool(bool, bool, bool)> m_recordingPermissionCheck;
+    std::function<bool(bool, bool, bool, bool)> m_recordingPermissionCheck;
 #ifdef Q_OS_MACOS
     std::optional<snow_shot::presentation::AppPermissionSnapshot> m_recordingPreviewPermissions;
 #endif
@@ -1548,6 +1549,10 @@ bool ScreenshotController::Impl::ensureRecognitionFeature() {
             [this](std::unique_ptr<QMimeData> mime, auto publication, bool userInitiated) {
                 return commitRecognitionCopy(std::move(mime), publication, userInitiated);
             },
+            [this] {
+                detachCaptureForExport(ExportDetachMode::Immediate,
+                                       ScreenshotCaptureFocusDisposition::RestorePrevious);
+            },
         },
         &owner);
     QObject::connect(m_ocrController.get(), &ScreenshotOcrController::textResultChanged, &owner,
@@ -2194,6 +2199,24 @@ void ScreenshotController::Impl::createOverlayInputPipeline() {
                 restoreKeyboardOwnerQueued(static_cast<ScreenshotOverlayWindow*>(overlay));
             },
             &owner);
+    const auto localShortcutInputAllowed = [this](const QKeyEvent* recognitionCopy) {
+        using ShortcutManager = snow_shot::presentation::WindowShortcutManager;
+        QWidget* focus = QApplication::focusWidget();
+#if SNOW_SHOT_ENABLE_QR_RECOGNITION
+        if (m_qrController && m_qrController->ownsInput(focus))
+            return false;
+#endif
+        if (ShortcutManager::focusAcceptsTextInput(focus) &&
+            !(recognitionCopy && m_ocrController && m_ocrController->ownsTextEditorInput(focus) &&
+              ShortcutManager::shortcutPreservesTextEditing(*recognitionCopy)))
+            return false;
+        bool allowed = true;
+        m_displaySession.forEachOverlay([&allowed](qsizetype, ScreenshotOverlayWindow* overlay) {
+            if (overlay && overlay->canvas() && overlay->canvas()->hasActiveTextEditing())
+                allowed = false;
+        });
+        return allowed;
+    };
     ScreenshotOverlayInputActions actions{
         [this](const QPoint& physicalPoint) {
             return m_selectorWorkflow->returnToSelection(physicalPoint);
@@ -2223,25 +2246,7 @@ void ScreenshotController::Impl::createOverlayInputPipeline() {
         },
         [this](int delta) { return m_overlayCoordinator->stepToolbarWatermarkFontSize(delta); },
         [this]() { copySelectionToClipboard(); },
-        [this]() {
-            QWidget* focus = QApplication::focusWidget();
-#if SNOW_SHOT_ENABLE_QR_RECOGNITION
-            if (m_qrController && m_qrController->ownsInput(focus))
-                return false;
-#endif
-            if (snow_shot::presentation::WindowShortcutManager::focusAcceptsTextInput(focus)) {
-                return false;
-            }
-            bool allowed = true;
-            m_displaySession.forEachOverlay(
-                [&allowed](qsizetype, ScreenshotOverlayWindow* overlay) {
-                    if (overlay != nullptr && overlay->canvas() != nullptr &&
-                        overlay->canvas()->hasActiveTextEditing()) {
-                        allowed = false;
-                    }
-                });
-            return allowed;
-        },
+        [localShortcutInputAllowed] { return localShortcutInputAllowed(nullptr); },
         [this](const QString& actionId) { return activateScreenshotShortcut(actionId); },
         [this](const QString& toolId) {
             ScreenshotToolbarWindow* toolbar =
@@ -2373,6 +2378,9 @@ void ScreenshotController::Impl::createOverlayInputPipeline() {
     };
     actions.selectNextPreviousSelection = [this] { return selectPreviousSelection(false); };
     actions.regionOperationAvailable = [this] { return !m_recaptureBusy; };
+    actions.recognitionCopyInputAllowed = [localShortcutInputAllowed](const QKeyEvent& event) {
+        return localShortcutInputAllowed(&event);
+    };
     m_overlayInputHandler =
         std::make_unique<ScreenshotOverlayInputHandler>(ScreenshotOverlayInputHandlerContext{
             m_captureState,
@@ -2932,21 +2940,26 @@ void ScreenshotController::Impl::recognizeTextAndCopy() {
     activateOcrTool(true);
 }
 
-void ScreenshotController::Impl::activateOcrTool(bool copySource) {
+void ScreenshotController::Impl::activateOcrTool(bool copyAndEnd) {
+    const bool reuseTextWorkflow = copyAndEnd && m_ocrController && m_ocrController->active() &&
+                                   m_ocrController->mode() == ScreenshotOcrController::Mode::Text;
+    const bool translationAwaitingOcr =
+        reuseTextWorkflow && m_ocrTranslateAfterRecognition &&
+        m_interaction.activeTool() == ScreenshotActiveTool::TextTranslation;
     ++m_ocrActivationId;
     m_ocrFromQuickOcrAction = m_activatingQuickOcr;
-    m_ocrTranslateAfterRecognition = false;
+    m_ocrTranslateAfterRecognition = translationAwaitingOcr;
     const bool scrollingCaptureStopped = stopScrollingCapture(true);
-    if (resetCanvasEditingState()) {
+    if (!reuseTextWorkflow && resetCanvasEditingState()) {
         m_interaction.setCanvasTool(ScreenshotActiveTool::Select);
     }
     if (!ensureRecognitionFeature()) {
         return;
     }
-    if (copySource) {
+    if (copyAndEnd) {
         // This activation owns its follow-up, even when a newer clipboard write wins.
         m_ocrAutoActionHandledActivationId = m_ocrActivationId;
-        m_ocrController->activateAndCopy();
+        m_ocrController->activateAndCopy(translationAwaitingOcr);
     } else {
         m_ocrController->activate();
     }
@@ -2960,17 +2973,18 @@ void ScreenshotController::Impl::handleAutomaticTextRecognitionAction(bool avail
         !m_ocrController->hasTextResult()) {
         return;
     }
+    if (m_ocrTranslateAfterRecognition &&
+        m_interaction.activeTool() == ScreenshotActiveTool::TextTranslation) {
+        m_ocrTranslateAfterRecognition = false;
+        m_ocrAutoActionHandledActivationId = m_ocrActivationId;
+        m_ocrController->beginTextTranslation();
+        return;
+    }
     if (m_ocrAutoActionHandledActivationId == m_ocrActivationId) {
         return;
     }
 
     m_ocrAutoActionHandledActivationId = m_ocrActivationId;
-
-    if (m_ocrTranslateAfterRecognition) {
-        m_ocrTranslateAfterRecognition = false;
-        m_ocrController->beginTextTranslation();
-        return;
-    }
 
     const QString action =
         snow_shot::storage::ScreenshotSettings().autoExecuteAfterTextRecognition();
@@ -4625,7 +4639,7 @@ ScreenshotSelectionImageOutput ScreenshotController::Impl::selectionImageOutput(
     auto snapshot = m_ocrController ? m_ocrController->imageSnapshot(style) : std::nullopt;
     if (snapshot) {
         snapshot->layoutCompaction = compaction;
-        if (style.backgroundOpacityPercent > 0) {
+        if (style.shouldRenderBackground()) {
             m_displaySession.forEachImageSource([&](qsizetype,
                                                     const CapturedDisplayModel& display) {
                 for (const auto& layer :
@@ -7322,7 +7336,7 @@ void ScreenshotController::captureAndCopySelection() {
 }
 
 void ScreenshotController::setRecordingPermissionCheck(
-    std::function<bool(bool, bool, bool)> check) {
+    std::function<bool(bool, bool, bool, bool)> check) {
     m_impl->m_recordingPermissionCheck = std::move(check);
     if (m_impl->m_screenRecordingController)
         m_impl->m_screenRecordingController->setPermissionCheck(m_impl->m_recordingPermissionCheck);
@@ -7352,6 +7366,21 @@ void ScreenshotController::offerRecordingRecovery() {
 }
 
 void ScreenshotController::captureAndStartScreenRecording() {
+    using namespace snow_shot::presentation;
+    if (!m_impl->canBeginCapture())
+        return;
+    if (recordingMedia(snow_shot::storage::RecordingSettings().outputFormat()) ==
+        RecordingMedia::AudioOnly) {
+        if (m_impl->ensureRecordingFeature() && m_impl->canBeginCapture())
+            m_impl->m_screenRecordingController->openAudioRecorder();
+        return;
+    }
+    const QPointer<ScreenshotController> lifetime(this);
+    if (m_impl->m_recordingPermissionCheck &&
+        !m_impl->m_recordingPermissionCheck(true, false, false, true))
+        return;
+    if (!lifetime)
+        return;
     static_cast<void>(m_impl->beginCapture(Impl::PendingSelectionAction::StartVideo));
 }
 

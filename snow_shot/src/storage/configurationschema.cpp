@@ -555,8 +555,11 @@ constexpr SchemaString kSchemaStrings25[] = {u"4k", u"2k", u"1080p", u"720p", u"
 constexpr SchemaAllowedValues kSchemaAllowed21 = {kSchemaStrings25, std::size(kSchemaStrings25)};
 constexpr SchemaString kSchemaStrings26[] = {u"1080p", u"720p", u"480p"};
 constexpr SchemaAllowedValues kSchemaAllowed22 = {kSchemaStrings26, std::size(kSchemaStrings26)};
-constexpr SchemaString kSchemaStrings27[] = {u"mp4", u"gif", u"apng", u"webp"};
+constexpr SchemaString kSchemaStrings27[] = {u"mp4", u"m4a", u"gif", u"apng", u"webp"};
 constexpr SchemaAllowedValues kSchemaAllowed23 = {kSchemaStrings27, std::size(kSchemaStrings27)};
+constexpr SchemaString kRecordingAudioQualities[] = {u"medium", u"high", u"highest"};
+constexpr SchemaAllowedValues kRecordingAudioQualityAllowed = {kRecordingAudioQualities,
+                                                               std::size(kRecordingAudioQualities)};
 constexpr ConfigurationIntegerRange kSchemaRange6{100, 2000, 100};
 constexpr ConfigurationIntegerRange kSchemaRange7{32, 128, 8};
 constexpr ConfigurationIntegerRange kSchemaRange8{0, 7, 1};
@@ -625,6 +628,7 @@ constexpr SchemaString kSchemaStrings65[] = {u"C"};
 [[maybe_unused]] constexpr SchemaString kSchemaStrings67[] = {u"Ctrl+Q"};
 constexpr SchemaString kSchemaStrings68[] = {u"Ctrl+R"};
 constexpr SchemaString kSchemaStrings69[] = {u"Ctrl+D"};
+constexpr SchemaString kOcrCopyShortcutDefault[] = {u"Shift+D"};
 [[maybe_unused]] constexpr SchemaString kSchemaStrings70[] = {u"Ctrl+T"};
 constexpr SchemaString kSchemaStrings71[] = {u"L"};
 constexpr SchemaString kSchemaStrings72[] = {u"Ctrl+Shift+S"};
@@ -1177,7 +1181,7 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::Boolean},
     {u"screen_recording/clarity", stringDefault(u"1080p"), ConfigurationValueKind::String, nullptr,
      &kSchemaAllowed21},
-    {u"screen_recording/frame_rate", integerDefault(30), ConfigurationValueKind::Integer},
+    {u"screen_recording/frame_rate", integerDefault(24), ConfigurationValueKind::Integer},
     {u"screen_recording/animated_image_clarity", stringDefault(u"720p"),
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed22},
     {u"screen_recording/animated_image_frame_rate", integerDefault(10),
@@ -1241,6 +1245,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::Integer, &kSchemaRange11},
     {u"screen_recording/encoder", stringDefault(u"h264"), ConfigurationValueKind::String, nullptr,
      &kSchemaAllowed26},
+    {u"screen_recording/audio_quality", stringDefault(u"high"), ConfigurationValueKind::String,
+     nullptr, &kRecordingAudioQualityAllowed},
     {u"screen_recording/video_quality", integerDefault(80), ConfigurationValueKind::Integer,
      &kSchemaRange3},
     {u"screen_recording/encoding_preset", stringDefault(u"veryfast"),
@@ -1410,7 +1416,7 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
     {u"screenshot_shortcuts/text_recognition", stringsDefault(kSchemaStrings69),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
-    {u"screenshot_shortcuts/text_recognition_copy", emptyArrayDefault(),
+    {u"screenshot_shortcuts/text_recognition_copy", stringsDefault(kOcrCopyShortcutDefault),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     {u"screenshot_shortcuts/text_translation", stringsDefault(kSchemaStrings70),

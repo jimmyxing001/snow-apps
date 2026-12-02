@@ -705,6 +705,10 @@
             <translation>Add model</translation>
         </message>
         <message>
+            <source>Allow reasoning when on. When off, disable reasoning or use the lowest supported effort</source>
+            <translation>Allow reasoning when on. When off, disable reasoning or use the lowest supported effort</translation>
+        </message>
+        <message>
             <source>Allow this model to convert images to Markdown and HTML</source>
             <translation>Allow this model to convert images to Markdown and HTML</translation>
         </message>
@@ -773,8 +777,16 @@
             <translation>Enter the base URL without /chat/completions</translation>
         </message>
         <message>
-            <source>Explicitly enable or disable reasoning in model requests</source>
-            <translation>Explicitly enable or disable reasoning in model requests</translation>
+            <source>GLM</source>
+            <translation>GLM</translation>
+        </message>
+        <message>
+            <source>Gemini</source>
+            <translation>Gemini</translation>
+        </message>
+        <message>
+            <source>Kimi</source>
+            <translation>Kimi</translation>
         </message>
         <message>
             <source>Maximum simultaneous translation and image conversion requests for this model (1-16)</source>
@@ -868,10 +880,6 @@
             <translation>Arrow</translation>
         </message>
         <message>
-            <source>Bracket annotation</source>
-            <translation>Bracket annotation</translation>
-        </message>
-        <message>
             <source>Brush</source>
             <translation>Brush</translation>
         </message>
@@ -946,6 +954,10 @@
         <message>
             <source>Spotlight</source>
             <translation>Spotlight</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>Symbol annotation</translation>
         </message>
         <message>
             <source>Text</source>
@@ -2018,6 +2030,10 @@
             <translation>Ask for confirmation when using the cancel screenshot shortcut</translation>
         </message>
         <message>
+            <source>Audio quality</source>
+            <translation>Audio quality</translation>
+        </message>
+        <message>
             <source>Auto</source>
             <translation>Auto</translation>
         </message>
@@ -2188,10 +2204,6 @@
         <message>
             <source>Bottom right</source>
             <translation>Bottom right</translation>
-        </message>
-        <message>
-            <source>Bracket annotation</source>
-            <translation>Bracket annotation</translation>
         </message>
         <message>
             <source>Browse</source>
@@ -3046,6 +3058,10 @@
             <translation>Duplicate latest region</translation>
         </message>
         <message>
+            <source>Each group's main button shows the active tool's icon and tooltip. When the group has no active tool, it shows the first item in its popover.</source>
+            <translation>Each group's main button shows the active tool's icon and tooltip. When the group has no active tool, it shows the first item in its popover.</translation>
+        </message>
+        <message>
             <source>Edit images</source>
             <translation>Edit images</translation>
         </message>
@@ -3386,6 +3402,10 @@
             <translation>High</translation>
         </message>
         <message>
+            <source>Highest</source>
+            <translation>Highest</translation>
+        </message>
+        <message>
             <source>Highlight</source>
             <translation>Highlight</translation>
         </message>
@@ -3568,10 +3588,6 @@
         <message>
             <source>Keep the Snow Shot save dialog open after saving to show the result</source>
             <translation>Keep the Snow Shot save dialog open after saving to show the result</translation>
-        </message>
-        <message>
-            <source>Keep the first button of each toolbar group visible instead of the last used button</source>
-            <translation>Keep the first button of each toolbar group visible instead of the last used button</translation>
         </message>
         <message>
             <source>Keep the recognition process running to avoid startup delays. Uses memory while idle</source>
@@ -4590,8 +4606,8 @@
             <translation>Save locations, clipboard behavior, history and cleanup</translation>
         </message>
         <message>
-            <source>Save system audio and microphone audio as separate MP4 tracks for independent editing. Most players play one track at a time</source>
-            <translation>Save system audio and microphone audio as separate MP4 tracks for independent editing. Most players play one track at a time</translation>
+            <source>Save system audio and microphone audio as separate MP4 or M4A tracks for independent editing. Most players play one track at a time</source>
+            <translation>Save system audio and microphone audio as separate MP4 or M4A tracks for independent editing. Most players play one track at a time</translation>
         </message>
         <message>
             <source>Save the confirmed screenshot selection to a file</source>
@@ -4942,6 +4958,10 @@
             <translation>Set the shadow color of pinned screenshots while they have focus</translation>
         </message>
         <message>
+            <source>Set the target bitrate for each MP4 or M4A audio track</source>
+            <translation>Set the target bitrate for each MP4 or M4A audio track</translation>
+        </message>
+        <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
             <translation>Set the zoom percentage levels used by the mouse wheel</translation>
         </message>
@@ -5110,16 +5130,16 @@
             <translation>Show the floating toolbar on the desktop</translation>
         </message>
         <message>
+            <source>Show the recording format and audio source states in the recording region</source>
+            <translation>Show the recording format and audio source states in the recording region</translation>
+        </message>
+        <message>
             <source>Show the shadow on new pinned windows</source>
             <translation>Show the shadow on new pinned windows</translation>
         </message>
         <message>
             <source>Show the sub-toolbar for the edit selection tool</source>
             <translation>Show the sub-toolbar for the edit selection tool</translation>
-        </message>
-        <message>
-            <source>Show the video format and microphone and system audio status in the center of the motion preview area</source>
-            <translation>Show the video format and microphone and system audio status in the center of the motion preview area</translation>
         </message>
         <message>
             <source>Show toolbar</source>
@@ -5328,6 +5348,10 @@
         <message>
             <source>Switch window group</source>
             <translation>Switch window group</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>Symbol annotation</translation>
         </message>
         <message>
             <source>Sync tool colors</source>

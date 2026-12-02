@@ -1244,6 +1244,23 @@ void builtInCatalogIsCompleteAndValid() {
                 std::get<settings::SettingsSliderDefinition>(videoQuality->payload).binding ==
                     settings::SettingsSliderBinding::ScreenRecordingVideoQuality,
             "Function settings must expose the MP4 quality slider");
+    const auto& recordingItems = catalog
+                                     .section(QStringLiteral("screen-recording"),
+                                              QStringLiteral("screen-recording-settings"))
+                                     ->items;
+    const auto videoQualityPosition =
+        std::find_if(recordingItems.cbegin(), recordingItems.cend(),
+                     [&](const auto& item) { return item.id == videoQuality->id; });
+    require(std::distance(videoQualityPosition, recordingItems.cend()) >= 3 &&
+                std::next(videoQualityPosition)->configurationKey ==
+                    QStringLiteral("screen_recording/audio_quality") &&
+                std::next(videoQualityPosition, 2)->configurationKey ==
+                    QStringLiteral("screen_recording/separate_audio_tracks") &&
+                storage::ConfigurationSchema::defaultValue(
+                    std::next(videoQualityPosition)->configurationKey)
+                        .toString() == QStringLiteral("high"),
+            "recording settings place audio quality and track layout after video quality and "
+            "default to High");
     const auto& encodingPresetOptions =
         std::get<settings::SettingsSelectDefinition>(encodingPreset->payload).options;
     require(encodingPresetOptions.size() == 5 &&
@@ -1317,6 +1334,10 @@ void builtInCatalogIsCompleteAndValid() {
         firstToolbarGroupButton != nullptr &&
             firstToolbarGroupButton->configurationKey ==
                 QStringLiteral("drawing/always_show_first_toolbar_group_button") &&
+            firstToolbarGroupButton->description.translated() ==
+                QStringLiteral("Each group's main button shows the active tool's icon and tooltip. "
+                               "When the group has no active tool, it shows the first item in its "
+                               "popover.") &&
             std::get<settings::SettingsSwitchDefinition>(firstToolbarGroupButton->payload)
                     .binding ==
                 settings::SettingsSwitchBinding::DrawingAlwaysShowFirstToolbarGroupButton &&
@@ -2021,7 +2042,7 @@ void builtInCatalogIsCompleteAndValid() {
                 QStringLiteral("drawing_shortcuts/distance") &&
             drawingShortcuts->items.at(5).id == QStringLiteral("drawing-shortcut.bracket") &&
             drawingShortcuts->items.at(5).title.translated() ==
-                QStringLiteral("Bracket annotation") &&
+                QStringLiteral("Symbol annotation") &&
             drawingShortcuts->items.at(5).configurationKey ==
                 QStringLiteral("drawing_shortcuts/bracket") &&
             drawingShortcuts->items.at(6).id == QStringLiteral("drawing-shortcut.angle") &&
@@ -2972,8 +2993,7 @@ void globalShortcutActionsHaveStableContracts() {
                 QString::fromLatin1(translationItem->title.source) ==
                     QStringLiteral("Text translation") &&
                 translationShortcut != nullptr && translationShortcut->iconFactory &&
-                translationShortcut->iconFactory() ==
-                    snow_shot::presentation::icons::custom::outlined::OcrTranslate() &&
+                translationShortcut->iconFactory() == adqt::icons::antd::outlined::Translation() &&
                 screenshotSection != nullptr && screenshotSection->items.size() >= 5 &&
                 screenshotSection->items.at(3).id == QStringLiteral("quick.screenshot-ocr") &&
                 screenshotSection->items.at(4).id == QStringLiteral("quick.screenshot-ocr-copy") &&

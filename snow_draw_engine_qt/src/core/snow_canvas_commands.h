@@ -117,7 +117,8 @@ MutationResult setDistanceStylePatch(SnowRuntime runtime, SnowViewport viewport,
 MutationResult setAngleStylePatch(SnowRuntime runtime, SnowViewport viewport,
                                   const SnowAngleStyle& style, std::uint32_t properties);
 MutationResult setBracketStylePatch(SnowRuntime runtime, SnowViewport viewport,
-                                    const SnowBracketStyle& style, std::uint32_t properties);
+                                    const SnowBracketStyle& style, SnowSymbolType symbolType,
+                                    double symbolWidth, std::uint32_t properties);
 MutationResult setMagnifierStylePatch(SnowRuntime runtime, SnowViewport viewport,
                                       const SnowMagnifierStyle& style, std::uint32_t properties,
                                       bool creationDefaults);
@@ -128,7 +129,7 @@ MutationResult setShapeStylePatch(SnowRuntime runtime, SnowViewport viewport,
                                   const SnowShapeStyle& style, std::uint32_t properties,
                                   SnowShapeKind kind);
 MutationResult setWatermarkConfig(SnowRuntime runtime, SnowViewport viewport,
-                                  const SnowWatermarkConfig& config);
+                                  const SnowWatermarkConfig& config, bool separateUndoStep = false);
 MutationResult setSpotlightConfig(SnowRuntime runtime, SnowViewport viewport,
                                   const SnowSpotlightConfig& config);
 MutationResult setFilterStyle(SnowRuntime runtime, SnowViewport viewport,

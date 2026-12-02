@@ -66,6 +66,16 @@ pub struct WatermarkConfig {
     pub angle: f64,
     pub gap: f64,
     pub opacity: f64,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub italic: bool,
+    #[serde(default = "watermark_default_alignment")]
+    pub horizontal_align: TextHorizontalAlign,
+}
+
+fn watermark_default_alignment() -> TextHorizontalAlign {
+    TextHorizontalAlign::Center
 }
 
 fn deserialize_watermark_template_application_time<'de, D>(
@@ -97,13 +107,27 @@ impl Default for WatermarkConfig {
             angle: 30.0,
             gap: 56.0,
             opacity: 0.16,
+            bold: false,
+            italic: false,
+            horizontal_align: watermark_default_alignment(),
         }
     }
 }
 
 impl WatermarkConfig {
+    pub fn normalized_text(&self) -> &str {
+        if self.text.contains(['\r', '\n', '\u{2028}', '\u{2029}']) {
+            &self.text
+        } else {
+            self.text.trim()
+        }
+    }
+
     pub fn normalized(mut self) -> Self {
-        self.text = self.text.trim().to_owned();
+        let text = self.normalized_text();
+        if text != self.text {
+            self.text = text.to_owned();
+        }
         self.template_application_time = self
             .template_application_time
             .filter(|time| time.is_valid());
@@ -136,6 +160,17 @@ impl WatermarkConfig {
             self.template_application_time
                 .filter(|time| time.is_valid()),
         )
+    }
+
+    pub fn resolved_text_for_display(&self, capacity: usize) -> String {
+        let mut text = self.resolved_text();
+        if text.contains(['\r', '\u{2028}', '\u{2029}']) {
+            text = text
+                .replace("\r\n", "\n")
+                .replace(['\r', '\u{2028}', '\u{2029}'], "\n");
+        }
+        text.truncate(text.floor_char_boundary(capacity));
+        text
     }
 }
 
@@ -1012,7 +1047,7 @@ impl ElementData {
                 filter.x + filter.width,
                 filter.y + filter.height,
             ),
-            Self::Arrow(arrow) if arrow.is_angle() || arrow.is_bracket() => {
+            Self::Arrow(arrow) if arrow.is_angle() || arrow.symbol_type().is_some() => {
                 let bounds = arrow_bounds(arrow);
                 let half_stroke = arrow.stroke_width.max(0.0) / 2.0;
                 DrawRect::new(
@@ -1156,6 +1191,9 @@ pub struct Document {
     spotlight: SpotlightConfig,
     #[serde(default)]
     pub(crate) auto_filter_regions: Option<crate::AutoFilterRegionRecord>,
+    // Older Qt hosts could store measurements taken at the current viewport zoom.
+    #[serde(default)]
+    pub canvas_text_layouts: bool,
     /// Full synchronization certifies ownership, generated labels, and canonical
     /// paint order. Deserialized documents must establish these invariants again.
     #[serde(skip)]
@@ -1257,7 +1295,22 @@ impl Document {
     }
 
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            canvas_text_layouts: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn update_text_layouts(
+        &mut self,
+        update: &mut impl FnMut(&mut TextData) -> Result<(), ErrorCode>,
+    ) -> Result<(), ErrorCode> {
+        for element in self.slots.iter_mut().flatten() {
+            if let ElementData::Text(text) = &mut element.data {
+                update(text)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn validate_session(&self) -> Result<(), ErrorCode> {
@@ -3625,6 +3678,10 @@ mod tests {
         assert_eq!(
             resolve_watermark_template("{text} {YYYY}", "changed", None),
             "changed {YYYY}"
+        );
+        assert_eq!(
+            resolve_watermark_template("Press ↵\n{text} {YYYY}", "next", Some(time)),
+            "Press ↵\nnext 2026"
         );
 
         let mut config = WatermarkConfig {

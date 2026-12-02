@@ -705,6 +705,10 @@
             <translation>新增模型</translation>
         </message>
         <message>
+            <source>Allow reasoning when on. When off, disable reasoning or use the lowest supported effort</source>
+            <translation>開啟時允許模型推理。關閉時停用推理或使用模型支援的最低推理強度</translation>
+        </message>
+        <message>
             <source>Allow this model to convert images to Markdown and HTML</source>
             <translation>允許此模型將影像轉換為 Markdown 和 HTML</translation>
         </message>
@@ -773,8 +777,16 @@
             <translation>請輸入不含 /chat/completions 的基底 URL</translation>
         </message>
         <message>
-            <source>Explicitly enable or disable reasoning in model requests</source>
-            <translation>在模型請求中明確啟用或停用推理</translation>
+            <source>GLM</source>
+            <translation>GLM</translation>
+        </message>
+        <message>
+            <source>Gemini</source>
+            <translation>Gemini</translation>
+        </message>
+        <message>
+            <source>Kimi</source>
+            <translation>Kimi</translation>
         </message>
         <message>
             <source>Maximum simultaneous translation and image conversion requests for this model (1-16)</source>
@@ -868,10 +880,6 @@
             <translation>箭頭</translation>
         </message>
         <message>
-            <source>Bracket annotation</source>
-            <translation>括號標註</translation>
-        </message>
-        <message>
             <source>Brush</source>
             <translation>畫筆</translation>
         </message>
@@ -946,6 +954,10 @@
         <message>
             <source>Spotlight</source>
             <translation>聚光燈</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>符號標註</translation>
         </message>
         <message>
             <source>Text</source>
@@ -2018,6 +2030,10 @@
             <translation>使用「取消截圖」快速鍵時要求確認</translation>
         </message>
         <message>
+            <source>Audio quality</source>
+            <translation>音訊品質</translation>
+        </message>
+        <message>
             <source>Auto</source>
             <translation>自動</translation>
         </message>
@@ -2188,10 +2204,6 @@
         <message>
             <source>Bottom right</source>
             <translation>右下角</translation>
-        </message>
-        <message>
-            <source>Bracket annotation</source>
-            <translation>括號標註</translation>
         </message>
         <message>
             <source>Browse</source>
@@ -3046,6 +3058,10 @@
             <translation>複製最新選取範圍</translation>
         </message>
         <message>
+            <source>Each group's main button shows the active tool's icon and tooltip. When the group has no active tool, it shows the first item in its popover.</source>
+            <translation>群組主按鈕會顯示目前工具的圖示和工具提示。群組內沒有選取的工具時，主按鈕會顯示彈出面板中的第一個項目。</translation>
+        </message>
+        <message>
             <source>Edit images</source>
             <translation>進行影像編輯</translation>
         </message>
@@ -3386,6 +3402,10 @@
             <translation>高</translation>
         </message>
         <message>
+            <source>Highest</source>
+            <translation>最高</translation>
+        </message>
+        <message>
             <source>Highlight</source>
             <translation>醒目提示</translation>
         </message>
@@ -3568,10 +3588,6 @@
         <message>
             <source>Keep the Snow Shot save dialog open after saving to show the result</source>
             <translation>儲存後保持 Snow Shot 儲存對話方塊開啟，以顯示儲存結果</translation>
-        </message>
-        <message>
-            <source>Keep the first button of each toolbar group visible instead of the last used button</source>
-            <translation>工具列的每個群組一律顯示第一個按鈕，而不是上次使用的按鈕</translation>
         </message>
         <message>
             <source>Keep the recognition process running to avoid startup delays. Uses memory while idle</source>
@@ -4590,8 +4606,8 @@
             <translation>儲存位置、剪貼簿行為、歷史與清理</translation>
         </message>
         <message>
-            <source>Save system audio and microphone audio as separate MP4 tracks for independent editing. Most players play one track at a time</source>
-            <translation>將系統音訊和麥克風音訊儲存為獨立的 MP4 音軌，以便分別編輯。大多數播放器一次只播放一個音軌</translation>
+            <source>Save system audio and microphone audio as separate MP4 or M4A tracks for independent editing. Most players play one track at a time</source>
+            <translation>將系統音訊和麥克風音訊儲存為 MP4 或 M4A 檔案中的獨立音軌，方便分別編輯。大多數播放器一次只播放一條音軌</translation>
         </message>
         <message>
             <source>Save the confirmed screenshot selection to a file</source>
@@ -4942,6 +4958,10 @@
             <translation>設定固定到螢幕的截圖取得焦點時的陰影顏色</translation>
         </message>
         <message>
+            <source>Set the target bitrate for each MP4 or M4A audio track</source>
+            <translation>設定每條 MP4 或 M4A 音軌的目標位元率</translation>
+        </message>
+        <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
             <translation>設定滑鼠滾輪使用的縮放百分比級距</translation>
         </message>
@@ -5110,16 +5130,16 @@
             <translation>在桌面上顯示浮動工具列</translation>
         </message>
         <message>
+            <source>Show the recording format and audio source states in the recording region</source>
+            <translation>在錄製區域內顯示錄製格式和音訊來源狀態</translation>
+        </message>
+        <message>
             <source>Show the shadow on new pinned windows</source>
             <translation>在新建立的固定到螢幕視窗中顯示陰影</translation>
         </message>
         <message>
             <source>Show the sub-toolbar for the edit selection tool</source>
             <translation>顯示編輯選取範圍工具的子工具列</translation>
-        </message>
-        <message>
-            <source>Show the video format and microphone and system audio status in the center of the motion preview area</source>
-            <translation>在動效預覽區域中央顯示影片格式以及麥克風和系統音訊狀態</translation>
         </message>
         <message>
             <source>Show toolbar</source>
@@ -5328,6 +5348,10 @@
         <message>
             <source>Switch window group</source>
             <translation>切換視窗群組</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>符號標註</translation>
         </message>
         <message>
             <source>Sync tool colors</source>

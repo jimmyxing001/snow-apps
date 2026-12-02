@@ -169,6 +169,7 @@ void sharedRecognitionShortcutSurvivesUpgrade() {
     const auto retired = QStringLiteral("pin_to_screen_shortcuts/show_text_recognition_results");
     const auto saveAs = QStringLiteral("pin_to_screen_shortcuts/save_as_file");
     const auto defaultOcr = storage::ConfigurationSchema::defaultValue(shared);
+    const auto ocrCopy = QStringLiteral("screenshot_shortcuts/text_recognition_copy");
     const QJsonArray custom{QStringLiteral("F8")};
     const QJsonArray other{QStringLiteral("F9")};
     const QJsonArray quickSave{QStringLiteral("F7")};
@@ -205,9 +206,7 @@ void sharedRecognitionShortcutSurvivesUpgrade() {
                     upgraded.value(saveAs) ==
                         storage::ConfigurationSchema::normalize(saveAs, other).value &&
                     !upgraded.snapshot().contains(retired) &&
-                    upgraded.value(QStringLiteral("screenshot_shortcuts/text_recognition_copy"))
-                        .toArray()
-                        .isEmpty(),
+                    upgraded.value(ocrCopy) == storage::ConfigurationSchema::defaultValue(ocrCopy),
                 "upgrade preserves compatible pin OCR bindings and explicit screenshot choices");
         require(upgraded.flushNow().success &&
                     !QJsonDocument::fromJson(readBytes(path))
@@ -223,6 +222,7 @@ void sharedRecognitionShortcutSurvivesUpgrade() {
     auto document = storage::ConfigurationSchema::completeDefaultDocument();
     auto recognition = document.value(QStringLiteral("screenshot_shortcuts")).toObject();
     recognition.remove(QStringLiteral("text_recognition"));
+    recognition.insert(QStringLiteral("text_recognition_copy"), QJsonArray{});
     document.insert(QStringLiteral("screenshot_shortcuts"), recognition);
     auto pinned = document.value(QStringLiteral("pin_to_screen_shortcuts")).toObject();
     pinned.insert(QStringLiteral("save_as_file"), defaultOcr);
@@ -233,6 +233,8 @@ void sharedRecognitionShortcutSurvivesUpgrade() {
                 upgraded.value(saveAs) ==
                     storage::ConfigurationSchema::normalize(saveAs, defaultOcr).value,
             "a new shared OCR default preserves a pre-existing dedicated pin binding");
+    require(upgraded.value(ocrCopy) == QJsonArray{},
+            "an explicitly unset OCR copy binding survives configuration load");
 }
 
 void shadowedOcrCopyShortcutIsRemovedOnLoad() {
@@ -1170,7 +1172,7 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
             defaultValue("pin_to_screen/automatic_text_recognition").toBool() &&
             defaultValue("pin_to_screen/auto_resize_window").toBool() &&
             defaultValue("screen_recording/clarity").toString() == QStringLiteral("1080p") &&
-            defaultValue("screen_recording/frame_rate").toInt() == 30 &&
+            defaultValue("screen_recording/frame_rate").toInt() == 24 &&
             defaultValue("screen_recording/animated_image_clarity").toString() ==
                 QStringLiteral("720p") &&
             defaultValue("screen_recording/animated_image_frame_rate").toInt() == 10 &&
@@ -1453,9 +1455,11 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
           QStringLiteral("720p"), QStringLiteral("480p")}},
         {QStringLiteral("screen_recording/animated_image_clarity"),
          {QStringLiteral("1080p"), QStringLiteral("720p"), QStringLiteral("480p")}},
+        {QStringLiteral("screen_recording/audio_quality"),
+         {QStringLiteral("medium"), QStringLiteral("high"), QStringLiteral("highest")}},
         {QStringLiteral("screen_recording/output_format"),
-         {QStringLiteral("mp4"), QStringLiteral("gif"), QStringLiteral("apng"),
-          QStringLiteral("webp")}},
+         {QStringLiteral("mp4"), QStringLiteral("m4a"), QStringLiteral("gif"),
+          QStringLiteral("apng"), QStringLiteral("webp")}},
         {QStringLiteral("screen_recording/encoder"),
          {QStringLiteral("h264_hw"), QStringLiteral("h265_hw"), QStringLiteral("h264"),
           QStringLiteral("h265")}},
@@ -3199,7 +3203,7 @@ void settingsAdaptersRoundTripAndRejectInvalidValues() {
     const storage::RecordingSettings recording;
 
     require(recording.screenRecordingClarity() == QStringLiteral("1080p") &&
-                recording.frameRate() == 30 &&
+                recording.frameRate() == 24 &&
                 recording.animatedImageClarity() == QStringLiteral("720p") &&
                 recording.animatedImageFrameRate() == 10 && recording.loopAnimatedImages() &&
                 recording.outputFormat() == QStringLiteral("mp4") &&

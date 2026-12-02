@@ -705,6 +705,10 @@
             <translation>Добавить модель</translation>
         </message>
         <message>
+            <source>Allow reasoning when on. When off, disable reasoning or use the lowest supported effort</source>
+            <translation>При включении модель может рассуждать. При выключении рассуждения отключаются или используется минимальный поддерживаемый уровень</translation>
+        </message>
+        <message>
             <source>Allow this model to convert images to Markdown and HTML</source>
             <translation>Разрешить этой модели преобразовывать изображения в Markdown и HTML</translation>
         </message>
@@ -773,8 +777,16 @@
             <translation>Введите базовый URL без /chat/completions</translation>
         </message>
         <message>
-            <source>Explicitly enable or disable reasoning in model requests</source>
-            <translation>Явно включать или отключать рассуждения в запросах к модели</translation>
+            <source>GLM</source>
+            <translation>GLM</translation>
+        </message>
+        <message>
+            <source>Gemini</source>
+            <translation>Gemini</translation>
+        </message>
+        <message>
+            <source>Kimi</source>
+            <translation>Kimi</translation>
         </message>
         <message>
             <source>Maximum simultaneous translation and image conversion requests for this model (1-16)</source>
@@ -868,10 +880,6 @@
             <translation>Стрелка</translation>
         </message>
         <message>
-            <source>Bracket annotation</source>
-            <translation>Скобка</translation>
-        </message>
-        <message>
             <source>Brush</source>
             <translation>Кисть</translation>
         </message>
@@ -946,6 +954,10 @@
         <message>
             <source>Spotlight</source>
             <translation>Прожектор</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>Аннотация символом</translation>
         </message>
         <message>
             <source>Text</source>
@@ -2018,6 +2030,10 @@
             <translation>Запрашивать подтверждение при использовании горячей клавиши отмены скриншота</translation>
         </message>
         <message>
+            <source>Audio quality</source>
+            <translation>Качество звука</translation>
+        </message>
+        <message>
             <source>Auto</source>
             <translation>Авто</translation>
         </message>
@@ -2188,10 +2204,6 @@
         <message>
             <source>Bottom right</source>
             <translation>Справа снизу</translation>
-        </message>
-        <message>
-            <source>Bracket annotation</source>
-            <translation>Разметка скобкой</translation>
         </message>
         <message>
             <source>Browse</source>
@@ -3046,6 +3058,10 @@
             <translation>Дублировать последнюю область</translation>
         </message>
         <message>
+            <source>Each group's main button shows the active tool's icon and tooltip. When the group has no active tool, it shows the first item in its popover.</source>
+            <translation>Главная кнопка группы показывает значок и подсказку активного инструмента. Если в группе нет активного инструмента, она показывает первый элемент всплывающей панели.</translation>
+        </message>
+        <message>
             <source>Edit images</source>
             <translation>Редактировать изображения</translation>
         </message>
@@ -3386,6 +3402,10 @@
             <translation>Высокий</translation>
         </message>
         <message>
+            <source>Highest</source>
+            <translation>Наивысшее</translation>
+        </message>
+        <message>
             <source>Highlight</source>
             <translation>Подсветка</translation>
         </message>
@@ -3568,10 +3588,6 @@
         <message>
             <source>Keep the Snow Shot save dialog open after saving to show the result</source>
             <translation>Оставлять диалог сохранения Snow Shot открытым после сохранения, чтобы показать результат</translation>
-        </message>
-        <message>
-            <source>Keep the first button of each toolbar group visible instead of the last used button</source>
-            <translation>Показывать первую кнопку каждой группы панели инструментов вместо последней использованной</translation>
         </message>
         <message>
             <source>Keep the recognition process running to avoid startup delays. Uses memory while idle</source>
@@ -4590,8 +4606,8 @@
             <translation>Места сохранения, работа с буфером обмена, история и очистка</translation>
         </message>
         <message>
-            <source>Save system audio and microphone audio as separate MP4 tracks for independent editing. Most players play one track at a time</source>
-            <translation>Сохранять системный звук и звук микрофона отдельными дорожками MP4 для независимого редактирования. Большинство проигрывателей воспроизводят только одну дорожку за раз</translation>
+            <source>Save system audio and microphone audio as separate MP4 or M4A tracks for independent editing. Most players play one track at a time</source>
+            <translation>Сохранять системный звук и звук микрофона на отдельных дорожках MP4 или M4A для независимого редактирования. Большинство проигрывателей воспроизводят одну дорожку за раз</translation>
         </message>
         <message>
             <source>Save the confirmed screenshot selection to a file</source>
@@ -4942,6 +4958,10 @@
             <translation>Задать цвет тени закреплённых изображений в фокусе</translation>
         </message>
         <message>
+            <source>Set the target bitrate for each MP4 or M4A audio track</source>
+            <translation>Задать целевой битрейт каждой звуковой дорожки MP4 или M4A</translation>
+        </message>
+        <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
             <translation>Задать уровни масштаба в процентах для колеса мыши</translation>
         </message>
@@ -5110,16 +5130,16 @@
             <translation>Показывать плавающую панель инструментов на рабочем столе</translation>
         </message>
         <message>
+            <source>Show the recording format and audio source states in the recording region</source>
+            <translation>Показывать формат записи и состояние источников звука в области записи</translation>
+        </message>
+        <message>
             <source>Show the shadow on new pinned windows</source>
             <translation>Показывать тень у новых закреплённых окон</translation>
         </message>
         <message>
             <source>Show the sub-toolbar for the edit selection tool</source>
             <translation>Показывать дополнительную панель инструмента редактирования выделенной области</translation>
-        </message>
-        <message>
-            <source>Show the video format and microphone and system audio status in the center of the motion preview area</source>
-            <translation>Показывать формат видео, а также состояние микрофона и системного звука в центре области предпросмотра анимации</translation>
         </message>
         <message>
             <source>Show toolbar</source>
@@ -5328,6 +5348,10 @@
         <message>
             <source>Switch window group</source>
             <translation>Переключить группу окон</translation>
+        </message>
+        <message>
+            <source>Symbol annotation</source>
+            <translation>Аннотация символом</translation>
         </message>
         <message>
             <source>Sync tool colors</source>

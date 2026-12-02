@@ -280,6 +280,8 @@ void readDistanceValue(const QJsonObject& object, SnowCanvasDistanceStyle* style
 
 QJsonObject bracketValue(const SnowCanvasBracketStyle& style) {
     QJsonObject value;
+    putEnum(&value, QStringLiteral("symbol_type"), style.symbolType);
+    putDouble(&value, QStringLiteral("symbol_width"), style.symbolWidth);
     value.insert(QStringLiteral("stroke"), colorValue(style.stroke));
     putDouble(&value, QStringLiteral("stroke_width"), style.strokeWidth);
     return value;
@@ -287,6 +289,10 @@ QJsonObject bracketValue(const SnowCanvasBracketStyle& style) {
 void readBracketValue(const QJsonObject& object, SnowCanvasBracketStyle* style) {
     if (style == nullptr)
         return;
+    readEnum(object, QStringLiteral("symbol_type"), static_cast<int>(SnowCanvasSymbolType::Cross),
+             &style->symbolType);
+    readDouble(object, QStringLiteral("symbol_width"), &style->symbolWidth);
+    style->symbolWidth = bounded(style->symbolWidth, 6.0, 512.0);
     QColor color;
     if (colorValue(object.value(QStringLiteral("stroke")), &color))
         style->stroke = color;
@@ -513,6 +519,9 @@ QJsonObject watermarkValue(const SnowCanvasWatermarkConfig& config) {
     putDouble(&value, QStringLiteral("angle"), config.angle);
     putDouble(&value, QStringLiteral("gap"), config.gap);
     putDouble(&value, QStringLiteral("opacity"), config.opacity);
+    value.insert(QStringLiteral("bold"), config.bold);
+    value.insert(QStringLiteral("italic"), config.italic);
+    putEnum(&value, QStringLiteral("horizontal_align"), config.horizontalAlign);
     return value;
 }
 
@@ -528,6 +537,12 @@ void readWatermarkValue(const QJsonObject& object, SnowCanvasWatermarkConfig* co
     readDouble(object, QStringLiteral("angle"), &config->angle);
     readDouble(object, QStringLiteral("gap"), &config->gap);
     readDouble(object, QStringLiteral("opacity"), &config->opacity);
+    if (object.value(QStringLiteral("bold")).isBool())
+        config->bold = object.value(QStringLiteral("bold")).toBool();
+    if (object.value(QStringLiteral("italic")).isBool())
+        config->italic = object.value(QStringLiteral("italic")).toBool();
+    readEnum(object, QStringLiteral("horizontal_align"),
+             static_cast<int>(SnowCanvasTextHorizontalAlign::Right), &config->horizontalAlign);
 }
 
 QJsonObject spotlightValue(const SnowCanvasSpotlightConfig& config, SnowCanvasRectangleShape shape,

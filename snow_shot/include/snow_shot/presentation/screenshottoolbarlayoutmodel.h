@@ -151,7 +151,7 @@ struct EditorDescriptor {
         {Item::Angle, "angle",
          QT_TRANSLATE_NOOP("DrawingToolbarEditorSettingsWidget", "Angle annotation"), Icon::Angle},
         {Item::Bracket, "bracket",
-         QT_TRANSLATE_NOOP("DrawingToolbarEditorSettingsWidget", "Bracket annotation"),
+         QT_TRANSLATE_NOOP("DrawingToolbarEditorSettingsWidget", "Symbol annotation"),
          Icon::Bracket},
         {Item::Line, "line", QT_TRANSLATE_NOOP("DrawingToolbarEditorSettingsWidget", "Line"),
          Icon::Line},
@@ -1064,7 +1064,7 @@ moveItemToHidden(const storage::ScreenshotToolbarLayout& input,
     case Icon::Separator:
         return {};
     case Icon::BarcodeRecognition:
-        return custom::ScanQrcode();
+        return adqt::icons::antd::outlined::Qrcode();
     case Icon::DocumentRecognition:
         return custom::DocumentRecognition();
     case Icon::TableRecognition:
@@ -1084,7 +1084,7 @@ moveItemToHidden(const storage::ScreenshotToolbarLayout& input,
     case Icon::TextRecognition:
         return custom::TextRecognition();
     case Icon::TextTranslation:
-        return custom::OcrTranslate();
+        return adqt::icons::antd::outlined::Translation();
     case Icon::ScrollingScreenshot:
         return custom::ScrollingScreenshot();
     case Icon::QuickSave:

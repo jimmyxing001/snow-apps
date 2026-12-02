@@ -37,6 +37,8 @@ class AdAlert;
 class AdButton;
 class AdFormItem;
 class AdModal;
+class AdPopover;
+class AdTextEdit;
 } // namespace adqt::widgets
 
 // The shared editor components live in snow_shot::presentation; surface them
@@ -89,7 +91,7 @@ struct ScreenshotToolPaletteStyleControlCallbacks {
     std::function<void(const SnowCanvasDistanceStyle& style, quint32 properties)>
         distanceStyleChanged;
     std::function<void(const SnowCanvasAngleStyle& style, quint32 properties)> angleStyleChanged;
-    std::function<void(const SnowCanvasBracketStyle& style, quint32 properties)>
+    std::function<bool(const SnowCanvasBracketStyle& style, quint32 properties)>
         bracketStyleChanged;
     std::function<void(const SnowCanvasTextStyle& style, quint32 properties)> textStyleChanged;
     std::function<void()> textStylePopupInteractionBegan;
@@ -99,8 +101,7 @@ struct ScreenshotToolPaletteStyleControlCallbacks {
     std::function<void()> sequenceNumberDecrementRequested;
     std::function<void()> sequenceNumberIncrementRequested;
     std::function<void()> sequenceNumberCreateTextRequested;
-    std::function<void(const SnowCanvasWatermarkConfig& config, quint32 properties)>
-        watermarkConfigChanged;
+    std::function<bool(const SnowCanvasWatermarkEdit& edit)> watermarkConfigChanged;
     std::function<void(const SnowCanvasWatermarkConfig& config)> watermarkPreviewChanged;
     std::function<void()> visibleContentChanged;
     std::function<void(adqt::widgets::AdColorPicker* picker)> canvasColorSamplingRequested;
@@ -280,7 +281,10 @@ class ScreenshotToolPaletteStyleControls final {
     // values.
     void releaseControlBindings();
     void cancelWatermarkEdits();
+    void closeWatermarkTextEditor(bool commit = true);
+    void refreshWatermarkTextPreview();
     [[nodiscard]] bool stepStrokeWidth(int direction);
+    bool handleSymbolSizeWheel(const ScreenshotToolPaletteWheelPosition& position, int direction);
     bool handleAngleStrokeWidthWheel(const ScreenshotToolPaletteWheelPosition& position,
                                      int direction);
     void setLineControlsActive(bool active);
@@ -359,6 +363,7 @@ class ScreenshotToolPaletteStyleControls final {
         MagnifierFactor,
         MagnifierArrowScale,
         BracketWidth,
+        SymbolWidth,
         AngleWidth,
         DistanceWidth,
         DistanceScale,
@@ -460,6 +465,7 @@ class ScreenshotToolPaletteStyleControls final {
     template <typename Apply> void commitAngleProperty(quint32 property, Apply apply);
     template <typename Apply> void commitBracketProperty(quint32 property, Apply apply);
     void setAngleStrokeWidth(double width);
+    void setSymbolWidth(double width);
     void setBracketStrokeWidth(double width);
     void setDistanceValue(double value);
     void setDistanceStrokeWidth(double width);
@@ -508,6 +514,10 @@ class ScreenshotToolPaletteStyleControls final {
     void setWatermarkFontSize(double fontSize);
     void cycleWatermarkFontSize();
     void setWatermarkFontFamily(const QString& fontFamily);
+    void buildWatermarkTextPopover(QWidget* controls);
+    QWidget* createWatermarkTextPopoverContent(QObject* context);
+    void finishWatermarkTextDraft(bool commit);
+    void updateWatermarkTextSummary();
     void syncWatermarkTemplateEditorValue(const QString& templateValue);
     void setWatermarkTemplateValue(const QString& templateValue);
     void refreshWatermarkTemplateOptions();
@@ -630,6 +640,7 @@ class ScreenshotToolPaletteStyleControls final {
     std::unique_ptr<ScreenshotToolPaletteColorEditor> m_magnifierColorEditor;
     std::unique_ptr<ScreenshotToolPaletteNumericPresetEditor> m_magnifierWidthEditor;
     std::unique_ptr<ScreenshotToolPaletteIconOptionEditor> m_magnifierLeaderEditor;
+    QPointer<adqt::widgets::AdRadioButtonGroup> m_symbolTypeGroup;
     QPointer<adqt::widgets::AdRadioButtonGroup> m_magnifierShapeGroup;
     QPointer<IconNumericValuePreviewButton> m_magnifierFactorEditor;
     QPointer<IconNumericValuePreviewButton> m_magnifierArrowRatioEditor;
@@ -640,6 +651,8 @@ class ScreenshotToolPaletteStyleControls final {
     std::unique_ptr<ScreenshotToolPaletteColorEditor> m_bracketColorEditor;
     std::unique_ptr<ScreenshotToolPaletteNumericPresetEditor> m_angleWidthEditor;
     std::unique_ptr<ScreenshotToolPaletteNumericPresetEditor> m_bracketWidthEditor;
+    std::unique_ptr<ScreenshotToolPaletteNumericPresetEditor> m_symbolSizeEditor;
+    QPointer<QFrame> m_symbolSizeSeparator;
     QPointer<adqt::widgets::AdRadioButtonGroup> m_angleTypeGroup;
     QPointer<adqt::widgets::AdRadioButtonGroup> m_angleUnitGroup;
     ScreenshotToolPaletteSelectEditor m_angleDecimalsEditor;
@@ -676,8 +689,19 @@ class ScreenshotToolPaletteStyleControls final {
     bool m_watermarkColorPreviewPending = false;
     std::unique_ptr<ScreenshotToolPaletteColorEditor> m_watermarkColorEditor;
     adqt::widgets::AdLineEdit* m_watermarkTextEdit = nullptr;
+    QPointer<adqt::widgets::AdPopover> m_watermarkTextPopover;
+    QPointer<adqt::widgets::AdTextEdit> m_watermarkTextEditor;
+    struct WatermarkTextDraft {
+        QString openingText;
+        QString text;
+        bool previewed = false;
+    };
+    std::optional<WatermarkTextDraft> m_watermarkTextDraft;
     std::unique_ptr<ScreenshotToolPaletteFontEditor> m_watermarkFontEditor;
+    std::unique_ptr<ScreenshotToolPaletteTextEmphasisEditor> m_watermarkEmphasisEditor;
+    std::unique_ptr<ScreenshotToolPaletteIconOptionEditor> m_watermarkAlignmentEditor;
     adqt::widgets::AdSelect* m_watermarkTemplateSelect = nullptr;
+    std::optional<int> m_watermarkTemplateEditCursor;
     QPointer<QObject> m_watermarkTemplateCallbackContext;
     QPointer<QListView> m_watermarkTemplateView;
     QLabel* m_watermarkTemplateEmptyLabel = nullptr;

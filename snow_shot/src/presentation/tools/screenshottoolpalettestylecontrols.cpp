@@ -15,8 +15,10 @@
 #include "widgets/form.h"
 #include "widgets/input_line_edit.h"
 #include "widgets/input_number.h"
+#include "widgets/input_text_edit.h"
 #include "widgets/radio.h"
 #include "widgets/modal.h"
+#include "widgets/popover.h"
 #include "widgets/select.h"
 #include "widgets/slider.h"
 #include "widgets/radio_button_group.h"
@@ -24,11 +26,13 @@
 
 #include <QAbstractItemDelegate>
 #include <QAbstractButton>
+#include <QApplication>
 #include <QBoxLayout>
 #include <QCoreApplication>
 #include <QDate>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QListView>
 #include <QMouseEvent>
@@ -42,6 +46,7 @@
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QStyleOptionViewItem>
+#include <QTextDocument>
 #include <QTime>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -71,6 +76,7 @@ constexpr int kTextStrokeColorTrailingSpacing = 4;
 constexpr int kSequenceNumberTrailingSpacing = 4;
 constexpr int kSequenceNumberInputWidth = 64;
 constexpr int kWatermarkTextWidth = 135;
+constexpr int kWatermarkEditorWidth = 320;
 constexpr int kWatermarkTemplateActionWidth = 32;
 constexpr int kWatermarkTemplateActionIconSize = 16;
 constexpr int kOpacitySliderWidth = 96;
@@ -79,6 +85,138 @@ constexpr int kCompactSliderWidth = 96;
 constexpr double kFontSizeSliderMaximum = 83.0;
 constexpr double kMinWatermarkFontSize = snow_canvas_style_limits::minimumFontSize;
 constexpr double kMaxWatermarkFontSize = snow_canvas_style_limits::maximumWatermarkFontSize;
+
+QString encodeWatermarkToolbarText(const QString& value) {
+    QString summary;
+    summary.reserve(value.size());
+    qsizetype backslashes = 0;
+    for (QChar character : snowCanvasNormalizeWatermarkLineBreaks(value)) {
+        // Double literal backslashes only before 'n' or a newline so other paths stay readable.
+        if (backslashes > 0 && (character == u'n' || character == u'\n')) {
+            summary.append(QString(backslashes, u'\\'));
+        }
+        if (character == u'\n') {
+            summary.append(QStringLiteral("\\n"));
+        } else {
+            summary.append(character);
+        }
+        backslashes = character == u'\\' ? backslashes + 1 : 0;
+    }
+    return summary;
+}
+
+QString decodeWatermarkToolbarText(const QString& summary) {
+    QString value;
+    value.reserve(summary.size());
+    qsizetype backslashes = 0;
+    for (QChar character : snowCanvasNormalizeWatermarkLineBreaks(summary)) {
+        if (character == u'n' && backslashes > 0) {
+            // Each pair is one literal backslash. An unpaired backslash starts the newline.
+            value.chop((backslashes + 1) / 2);
+            if (backslashes % 2 != 0) {
+                character = u'\n';
+            }
+        }
+        value.append(character);
+        backslashes = character == u'\\' ? backslashes + 1 : 0;
+    }
+    return value;
+}
+
+class WatermarkTextPopupFocus final : public QObject {
+  public:
+    explicit WatermarkTextPopupFocus(adqt::widgets::AdPopover* popup)
+        : QObject(popup), m_popup(popup) {
+        connect(popup, &adqt::widgets::AdPopover::popupOpening, this,
+                [this] { m_previousWindow = QApplication::activeWindow(); });
+        connect(popup, &adqt::widgets::AdPopover::visibleChanged, this, [this](bool visible) {
+            if (visible) {
+                qApp->installEventFilter(this);
+                const QPointer<WatermarkTextPopupFocus> lifetime(this);
+                focusEditor();
+                if (lifetime)
+                    QMetaObject::invokeMethod(this, &WatermarkTextPopupFocus::focusEditor,
+                                              Qt::QueuedConnection);
+                return;
+            }
+            qApp->removeEventFilter(this);
+            if (m_previousWindow != nullptr) {
+                const QPointer<QWidget> previous = m_previousWindow;
+                const QPointer<QWidget> surface = m_popup->surfaceWidget();
+                const QPointer<adqt::widgets::AdPopover> popup(m_popup);
+                QMetaObject::invokeMethod(
+                    previous,
+                    [previous, surface, popup] {
+                        QWidget* active = QApplication::activeWindow();
+                        if (previous && previous->isVisible() && (!popup || !popup->isVisible()) &&
+                            (active == nullptr || active == surface)) {
+                            previous->activateWindow();
+                        }
+                    },
+                    Qt::QueuedConnection);
+            }
+        });
+    }
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (!widget || !m_popup->isVisible()) {
+            return false;
+        }
+        for (QWidget* current = widget; current != nullptr; current = current->parentWidget()) {
+            if (current == m_popup->sourceWidget()) {
+                return false;
+            }
+            if (current == m_popup->surfaceWidget()) {
+                if (event->type() == QEvent::ShortcutOverride) {
+                    const int key = static_cast<QKeyEvent*>(event)->key();
+                    if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter) {
+                        event->accept();
+                        return true;
+                    }
+                } else if (event->type() == QEvent::KeyPress &&
+                           static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+                    event->accept();
+                    m_popup->hide();
+                    return true;
+                }
+                return false;
+            }
+        }
+        // The capture canvas and floating toolbar can belong to different Qt windows.
+        if (event->type() == QEvent::MouseButtonPress ||
+            event->type() == QEvent::MouseButtonDblClick || event->type() == QEvent::TouchBegin) {
+            const QPointer<QWidget> target(widget);
+            m_popup->hide();
+            return target.isNull();
+        }
+        return false;
+    }
+
+  private:
+    void focusEditor() {
+        QWidget* surface = m_popup->surfaceWidget();
+        QWidget* content = m_popup->contentWidget();
+        if (!m_popup->isVisible() || !surface || !surface->isVisible() || !content)
+            return;
+        const QPointer<adqt::widgets::AdTextEdit> editor(
+            content->findChild<adqt::widgets::AdTextEdit*>());
+        if (!editor || editor->hasFocus())
+            return;
+        surface->activateWindow();
+        if (editor)
+            editor->setFocus(Qt::PopupFocusReason);
+    }
+
+    adqt::widgets::AdPopover* m_popup;
+    QPointer<QWidget> m_previousWindow;
+};
+
+void loadWatermarkTextEditor(adqt::widgets::AdTextEdit* editor, const QString& text) {
+    editor->QTextEdit::setPlainText(text);
+    editor->moveCursor(QTextCursor::End);
+}
 
 constexpr char kRoleOutlineStroke[] = "outline-stroke";
 constexpr char kRoleOutlineWidth[] = "outline-width";
@@ -219,6 +357,9 @@ constexpr char kSignatureMagnifierSourceOutline[] = "toggle:magnifier-source-out
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Leader line arrowhead"),
 };
 constexpr char kRoleAngleColor[] = "angle-color";
+constexpr char kRoleSymbolType[] = "symbol-type";
+constexpr char kSignatureSymbolType[] = "radio:symbol-type";
+constexpr char kRoleSymbolSize[] = "symbol-size";
 constexpr char kRoleBracketColor[] = "bracket-color";
 constexpr char kRoleAngleType[] = "angle-type";
 constexpr char kSignatureAngleType[] = "radio:angle-type";
@@ -236,10 +377,14 @@ constexpr quint32 bracketProperty(SnowCanvasBracketStyleProperty property) {
 }
 
 [[maybe_unused]] constexpr const char* kAngleTranslationSources[] = {
-    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket annotation"),
-    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket stroke color"),
-    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket stroke color %1"),
-    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket stroke width %1"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol annotation"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol type"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Check Mark"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Cross"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol stroke color"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol stroke color %1"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol stroke width %1"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Angle annotation"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Angle stroke color"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Angle stroke color %1"),
@@ -283,7 +428,7 @@ QVector<QByteArray> styleEditorRoles(ScreenshotToolPalette::Tool tool) {
         return {kRoleAngleColor, kRoleOutlineWidth, kRoleAngleType, kRoleAngleUnit,
                 kRoleAngleDecimals};
     case Tool::Bracket:
-        return {kRoleBracketColor, kRoleOutlineWidth};
+        return {kRoleSymbolType, kRoleBracketColor, kRoleOutlineWidth, kRoleSymbolSize};
     case Tool::Arrow:
         return {kRoleOutlineStroke, kRoleOutlineWidth, "arrow-type",   kRoleArrowRatio,
                 "start-arrowhead",  kRoleArrowShaft,   "end-arrowhead"};
@@ -310,12 +455,8 @@ QVector<QByteArray> styleEditorRoles(ScreenshotToolPalette::Tool tool) {
     case Tool::BrushEraser:
         return {kRoleEraserMode, kRoleBrushWidth};
     case Tool::Watermark:
-        return {kRoleForegroundColor,
-                "watermark-text",
-                "watermark-font",
-                kRoleWatermarkTemplate,
-                "angle",
-                "gap",
+        return {kRoleForegroundColor, "watermark-text",       "watermark-font", kRoleTextEmphasis,
+                kRoleTextAlignment,   kRoleWatermarkTemplate, "angle",          "gap",
                 kRoleOpacity};
     default:
         return {};
@@ -324,6 +465,14 @@ QVector<QByteArray> styleEditorRoles(ScreenshotToolPalette::Tool tool) {
 
 QString watermarkTemplateText(const char* source) {
     return QCoreApplication::translate("ScreenshotToolPalette", source);
+}
+
+QString watermarkFieldTooltip(const QString& label, const QString& summary) {
+    if (summary.isEmpty()) {
+        return label;
+    }
+    return QStringLiteral("<p>%1</p><div style=\"white-space: pre-wrap\">%2</div>")
+        .arg(label.toHtmlEscaped(), summary.toHtmlEscaped());
 }
 
 bool isWatermarkTemplateKey(const QString& key) {
@@ -732,6 +881,28 @@ adqt::icons::IconRef textAlignmentIcon(SnowCanvasTextHorizontalAlign alignment) 
     return outlined_icons::AlignLeft();
 }
 
+ScreenshotToolPaletteIconOptionEditorConfig textAlignmentEditorConfig() {
+    ScreenshotToolPaletteIconOptionEditorConfig config;
+    config.accessibleName = QStringLiteral("Text alignment");
+    config.triggerTooltip = QStringLiteral("Text alignment");
+    config.minimizeTitleWidth = true;
+    config.observePopup = true;
+    const struct AlignmentOption {
+        SnowCanvasTextHorizontalAlign value;
+        const char* tooltip;
+    } options[] = {
+        {SnowCanvasTextHorizontalAlign::Left, "Align text left"},
+        {SnowCanvasTextHorizontalAlign::Center, "Align text center"},
+        {SnowCanvasTextHorizontalAlign::Right, "Align text right"},
+    };
+    for (const AlignmentOption& option : options) {
+        config.options.push_back({static_cast<int>(option.value),
+                                  ScreenshotToolPaletteTranslationText(option.tooltip),
+                                  textAlignmentIcon(option.value)});
+    }
+    return config;
+}
+
 adqt::icons::IconRef arrowheadIcon(SnowCanvasArrowhead arrowhead, bool start) {
     switch (arrowhead) {
     case SnowCanvasArrowhead::None:
@@ -957,6 +1128,7 @@ void ScreenshotToolPaletteStyleControls::rebuildRegisteredComponents() {
     append(m_bracketColorEditor);
     append(m_angleWidthEditor);
     append(m_bracketWidthEditor);
+    append(m_symbolSizeEditor);
     append(m_arrowStrokeWidthEditor);
     append(m_arrowStrokeEditor);
     append(m_arrowOutlineEditor);
@@ -974,6 +1146,8 @@ void ScreenshotToolPaletteStyleControls::rebuildRegisteredComponents() {
     append(m_sequenceNumberFontEditor);
     append(m_watermarkColorEditor);
     append(m_watermarkFontEditor);
+    append(m_watermarkEmphasisEditor);
+    append(m_watermarkAlignmentEditor);
 }
 
 void ScreenshotToolPaletteStyleControls::parkStyleEditors(int tool, QWidget* controls) {
@@ -1021,6 +1195,7 @@ void ScreenshotToolPaletteStyleControls::parkStyleEditors(int tool, QWidget* con
     case Tool::Bracket:
         park(kRoleBracketColor, kSignatureForegroundColor, m_bracketColorEditor);
         park(kRoleOutlineWidth, kSignatureStrokeWidth, m_bracketWidthEditor);
+        park(kRoleSymbolSize, kRoleSymbolSize, m_symbolSizeEditor);
         break;
     case Tool::Arrow:
         park(kRoleOutlineStroke, kSignatureStroke, m_arrowStrokeEditor);
@@ -1063,6 +1238,8 @@ void ScreenshotToolPaletteStyleControls::parkStyleEditors(int tool, QWidget* con
     case Tool::Watermark:
         park(kRoleForegroundColor, kSignatureForegroundColor, m_watermarkColorEditor);
         park(kRoleWatermarkFont, kSignatureWatermarkFont, m_watermarkFontEditor);
+        park(kRoleTextEmphasis, kSignatureTextEmphasis, m_watermarkEmphasisEditor);
+        park(kRoleTextAlignment, kSignatureTextAlignment, m_watermarkAlignmentEditor);
         break;
     default:
         break;
@@ -1114,8 +1291,13 @@ void ScreenshotToolPaletteStyleControls::restoreStyleEditors(int tool, QWidget* 
         restore(kRoleOutlineWidth, m_angleWidthEditor);
         break;
     case Tool::Bracket:
+        if (auto* root = editorRootForRole(controls, kRoleSymbolType))
+            m_symbolTypeGroup = root->findChild<adqt::widgets::AdRadioButtonGroup*>();
         restore(kRoleBracketColor, m_bracketColorEditor);
         restore(kRoleOutlineWidth, m_bracketWidthEditor);
+        restore(kRoleSymbolSize, m_symbolSizeEditor);
+        m_symbolSizeSeparator =
+            controls->findChild<QFrame*>(QStringLiteral("screenshotSymbolSizeSeparator"));
         break;
     case Tool::Arrow:
         restore(kRoleOutlineStroke, m_arrowStrokeEditor);
@@ -1158,6 +1340,8 @@ void ScreenshotToolPaletteStyleControls::restoreStyleEditors(int tool, QWidget* 
     case Tool::Watermark:
         restore(kRoleForegroundColor, m_watermarkColorEditor);
         restore(kRoleWatermarkFont, m_watermarkFontEditor);
+        restore(kRoleTextEmphasis, m_watermarkEmphasisEditor);
+        restore(kRoleTextAlignment, m_watermarkAlignmentEditor);
         break;
     default:
         break;
@@ -1324,6 +1508,16 @@ void ScreenshotToolPaletteStyleControls::prepareStyleReconcile(int sourceTool, i
             stageComponent(kRoleTextFont, kSignatureTextFont, m_sequenceNumberFontEditor);
         }
     }
+    if (shared(kRoleTextEmphasis)) {
+        stageComponent(kRoleTextEmphasis, kSignatureTextEmphasis,
+                       source == ScreenshotToolPalette::Tool::Watermark ? m_watermarkEmphasisEditor
+                                                                        : m_textEmphasisEditor);
+    }
+    if (shared(kRoleTextAlignment)) {
+        stageComponent(kRoleTextAlignment, kSignatureTextAlignment,
+                       source == ScreenshotToolPalette::Tool::Watermark ? m_watermarkAlignmentEditor
+                                                                        : m_textAlignmentEditor);
+    }
     if (shared(kRoleTextFill)) {
         if (source == ScreenshotToolPalette::Tool::Text) {
             stageComponent(kRoleTextFill, kSignatureTextFill, m_textFillEditor);
@@ -1454,6 +1648,8 @@ void ScreenshotToolPaletteStyleControls::stageDestinationStyleEditors(
         stageWidget(kRoleAngleDecimals);
         break;
     case Tool::Bracket:
+        stageWidget(kRoleSymbolType);
+        stageComponent(kRoleSymbolSize, kRoleSymbolSize, m_symbolSizeEditor);
         stageComponent(kRoleBracketColor, kSignatureForegroundColor, m_bracketColorEditor);
         stageComponent(kRoleOutlineWidth, kSignatureStrokeWidth, m_bracketWidthEditor);
         break;
@@ -1527,8 +1723,9 @@ void ScreenshotToolPaletteStyleControls::stageDestinationStyleEditors(
         break;
     case Tool::Watermark:
         stageComponent(kRoleForegroundColor, kSignatureForegroundColor, m_watermarkColorEditor);
-        stageWidget(kRoleWatermarkText);
         stageComponent(kRoleWatermarkFont, kSignatureWatermarkFont, m_watermarkFontEditor);
+        stageComponent(kRoleTextEmphasis, kSignatureTextEmphasis, m_watermarkEmphasisEditor);
+        stageComponent(kRoleTextAlignment, kSignatureTextAlignment, m_watermarkAlignmentEditor);
         stageWidget(kRoleWatermarkTemplate);
         stageWidget(kRoleAngle);
         stageWidget(kRoleGap);
@@ -2650,14 +2847,54 @@ QWidget* ScreenshotToolPaletteStyleControls::buildBracketFamily(
     QWidget* controls =
         createRowWidget(panel, QStringLiteral("screenshotBracketStyleControls"), host);
     auto* layout = static_cast<QHBoxLayout*>(controls->layout());
+    QWidget* selector = takeReusableWidget(kRoleSymbolType, kSignatureSymbolType, layout, controls);
+    if (!selector) {
+        ScreenshotToolPaletteRadioEditorConfig config;
+        config.objectName = QStringLiteral("screenshotSymbolTypeButtonGroup");
+        config.cycleWithAnnotationShortcut = true;
+        config.options = {
+            {static_cast<int>(SnowCanvasSymbolType::Bracket), QStringLiteral("Bracket"),
+             custom_outlined_icons::BracketAnnotation()},
+            {static_cast<int>(SnowCanvasSymbolType::CheckMark), QStringLiteral("Check Mark"),
+             custom_outlined_icons::ToolCheckMark()},
+            {static_cast<int>(SnowCanvasSymbolType::Cross), QStringLiteral("Cross"),
+             custom_outlined_icons::ToolCrossMark()},
+        };
+        auto editor = createScreenshotToolPaletteRadioEditor(controls, config, metrics);
+        selector = editor.container;
+        m_symbolTypeGroup = editor.group;
+        selector->setProperty("screenshotStyleEditorRoot", true);
+        selector->setProperty("screenshotStyleEditorRole", kRoleSymbolType);
+        selector->setProperty("screenshotStyleEditorSignature", kSignatureSymbolType);
+        layout->addWidget(selector);
+    } else {
+        m_symbolTypeGroup = selector->findChild<adqt::widgets::AdRadioButtonGroup*>();
+    }
+    setScreenshotToolPaletteAccessibleNameSource(selector, "Symbol type");
+    selector->setAccessibleName(ScreenshotToolPaletteTranslationText("Symbol type").translated());
+    QObject::disconnect(m_symbolTypeGroup, &adqt::widgets::AdRadioButtonGroup::checkedIdChanged,
+                        nullptr, nullptr);
+    QObject::connect(m_symbolTypeGroup, &adqt::widgets::AdRadioButtonGroup::checkedIdChanged,
+                     controlCallbackContext(controls), [this](int id) {
+                         if (id < 0 || id > static_cast<int>(SnowCanvasSymbolType::Cross))
+                             return;
+                         commitBracketProperty(
+                             bracketProperty(SnowCanvasBracketStyleProperty::Type),
+                             [id](SnowCanvasBracketStyle& style) {
+                                 style.symbolType = static_cast<SnowCanvasSymbolType>(id);
+                             });
+                     });
+    if (host.addGroupSeparator)
+        host.addGroupSeparator(layout);
+
     ScreenshotToolPaletteColorEditorConfig colorConfig;
-    colorConfig.accessibleName = QStringLiteral("Bracket stroke color");
+    colorConfig.accessibleName = QStringLiteral("Symbol stroke color");
     colorConfig.pickerObjectName = QStringLiteral("screenshotBracketColorPicker");
     colorConfig.presetValues = style_presets::strokeColors();
     colorConfig.presetSource =
         snow_shot::presentation::ScreenshotToolPaletteColorPresetSource::Stroke;
     colorConfig.presetTooltip = [](const QColor& color) {
-        return ScreenshotToolPaletteTranslationText("Bracket stroke color %1").arg(color.name());
+        return ScreenshotToolPaletteTranslationText("Symbol stroke color %1").arg(color.name());
     };
     const auto setColor = [this](const QColor& color) {
         if (!color.isValid())
@@ -2684,12 +2921,11 @@ QWidget* ScreenshotToolPaletteStyleControls::buildBracketFamily(
     ScreenshotToolPaletteNumericPresetEditorConfig widthConfig;
     widthConfig.slider =
         numericSlider(NumericProperty::BracketWidth,
-                      QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Bracket stroke width"), 1, 72);
+                      QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol stroke width"), 1, 72);
     widthConfig.values = style_presets::strokePresetWidths();
     widthConfig.strokePreview = true;
     widthConfig.presetTooltip = [](int, double value) {
-        return ScreenshotToolPaletteTranslationText("Bracket stroke width %1")
-            .arg(value, 0, 'g', 2);
+        return ScreenshotToolPaletteTranslationText("Symbol stroke width %1").arg(value, 0, 'g', 2);
     };
     const auto cycleWidth = [this]() {
         const auto values = style_presets::strokePresetWidths();
@@ -2716,6 +2952,37 @@ QWidget* ScreenshotToolPaletteStyleControls::buildBracketFamily(
     }
     tagEditor(m_bracketWidthEditor.get(), kRoleOutlineWidth, kSignatureStrokeWidth);
     registerEditor(m_bracketWidthEditor.get());
+
+    m_symbolSizeSeparator = nullptr;
+    if (host.createSeparator) {
+        m_symbolSizeSeparator =
+            host.createSeparator(controls, QStringLiteral("screenshotSymbolSizeSeparator"));
+        layout->addWidget(m_symbolSizeSeparator);
+    }
+    auto sizeConfig = snow_shot::presentation::screenshotToolPaletteSizePresetEditorConfig(
+        QStringLiteral("screenshotSymbolSize"),
+        QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol width %1 (%2px)"));
+    sizeConfig.slider = numericSlider(
+        NumericProperty::SymbolWidth, QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Symbol width"),
+        snow_canvas_style_limits::minimumSymbolWidth, kFontSizeSliderMaximum);
+    const auto setSize = [this](double value) { setSymbolWidth(value); };
+    const auto cycleSize = [this] {
+        const auto& values = style_presets::fontSizes();
+        const auto it =
+            std::upper_bound(values.cbegin(), values.cend(), m_state.bracketStyle.symbolWidth);
+        setSymbolWidth(it == values.cend() ? values.first() : *it);
+    };
+    if (auto reused = takeReusableEditor(kRoleSymbolSize, kRoleSymbolSize, layout, controls)) {
+        m_symbolSizeEditor.reset(
+            static_cast<ScreenshotToolPaletteNumericPresetEditor*>(reused.release()));
+        m_symbolSizeEditor->rebind(sizeConfig, cycleSize, setSize);
+    } else {
+        m_symbolSizeEditor = std::make_unique<ScreenshotToolPaletteNumericPresetEditor>();
+        m_symbolSizeEditor->build(layout, controls, controls, sizeConfig,
+                                  m_state.bracketStyle.symbolWidth, cycleSize, setSize, metrics);
+    }
+    tagEditor(m_symbolSizeEditor.get(), kRoleSymbolSize, kRoleSymbolSize);
+    registerEditor(m_symbolSizeEditor.get());
 
     registerBracketEntries();
     updateBracketStyleControls();
@@ -3523,26 +3790,7 @@ QWidget* ScreenshotToolPaletteStyleControls::buildTextFamily(
     tagEditor(m_textEmphasisEditor.get(), kRoleTextEmphasis, kSignatureTextEmphasis);
     registerEditor(m_textEmphasisEditor.get());
 
-    ScreenshotToolPaletteIconOptionEditorConfig alignmentConfig;
-    alignmentConfig.accessibleName = QStringLiteral("Text alignment");
-    alignmentConfig.triggerTooltip = QStringLiteral("Text alignment");
-    alignmentConfig.minimizeTitleWidth = true;
-    alignmentConfig.observePopup = true;
-    const struct AlignmentOption {
-        SnowCanvasTextHorizontalAlign value;
-        ScreenshotToolPaletteTranslationText tooltip;
-    } alignmentOptions[] = {
-        {SnowCanvasTextHorizontalAlign::Left, QStringLiteral("Align text left")},
-        {SnowCanvasTextHorizontalAlign::Center, QStringLiteral("Align text center")},
-        {SnowCanvasTextHorizontalAlign::Right, QStringLiteral("Align text right")},
-    };
-    for (const AlignmentOption& option : alignmentOptions) {
-        alignmentConfig.options.push_back({
-            static_cast<int>(option.value),
-            option.tooltip,
-            textAlignmentIcon(option.value),
-        });
-    }
+    const auto alignmentConfig = textAlignmentEditorConfig();
     if (auto reused =
             takeReusableEditor(kRoleTextAlignment, kSignatureTextAlignment, layout, controls)) {
         m_textAlignmentEditor.reset(
@@ -3965,6 +4213,134 @@ QWidget* ScreenshotToolPaletteStyleControls::buildSequenceNumberFamily(
     return controls;
 }
 
+void ScreenshotToolPaletteStyleControls::buildWatermarkTextPopover(QWidget* controls) {
+    auto* popup = new adqt::widgets::AdPopover(m_watermarkTextEdit);
+    popup->setObjectName(QStringLiteral("screenshotWatermarkTextPopover"));
+    popup->setSourceWidget(m_watermarkTextEdit);
+    popup->setTriggers(adqt::widgets::AdPopover::Trigger::Click);
+    popup->setPlacement(adqt::widgets::AdPopover::Placement::BottomLeft);
+    popup->setPopupLayerMode(adqt::widgets::AdPopover::PopupLayerMode::QtTool);
+    popup->setArrowVisible(false);
+
+    m_watermarkTextPopover = popup;
+    new WatermarkTextPopupFocus(popup);
+    const QPointer<QObject> context = controlCallbackContext(controls);
+    popup->setContentFactory([this, context]() -> QWidget* {
+        return context ? createWatermarkTextPopoverContent(context) : nullptr;
+    });
+    QObject::connect(popup, &adqt::widgets::AdPopover::popupOpening, context, [this, popup]() {
+        m_watermarkTextDraft.reset();
+        const QString text = snowCanvasNormalizeWatermarkLineBreaks(m_state.m_watermarkConfig.text);
+        if (popup->contentWidget() && m_watermarkTextEditor) {
+            loadWatermarkTextEditor(m_watermarkTextEditor, text);
+        }
+        m_watermarkTextDraft = WatermarkTextDraft{snowCanvasNormalizeWatermarkText(text), text};
+        beginTextStylePopupInteraction(popup);
+    });
+    QObject::connect(popup, &adqt::widgets::AdPopover::visibleChanged, context,
+                     [this, popup, context](bool visible) {
+                         if (!visible) {
+                             finishWatermarkTextDraft(true);
+                             if (context) {
+                                 endTextStylePopupInteraction(popup);
+                             }
+                         }
+                     });
+}
+
+QWidget* ScreenshotToolPaletteStyleControls::createWatermarkTextPopoverContent(QObject* context) {
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto* editor = new adqt::widgets::AdTextEdit(content);
+    editor->setObjectName(QStringLiteral("screenshotWatermarkMultilineTextEdit"));
+    editor->setMinimumVisibleRows(3);
+    editor->setFixedWidth(kWatermarkEditorWidth);
+    const QString label = watermarkTemplateText("Watermark text");
+    editor->setAccessibleName(label);
+    editor->setPlaceholderText(label);
+    const QString text =
+        m_watermarkTextDraft
+            ? m_watermarkTextDraft->text
+            : snowCanvasNormalizeWatermarkLineBreaks(m_state.m_watermarkConfig.text);
+    loadWatermarkTextEditor(editor, text);
+    layout->addWidget(editor);
+
+    m_watermarkTextEditor = editor;
+    QObject::connect(
+        editor->document(), &QTextDocument::contentsChanged, context, [this, editor]() {
+            if (!m_watermarkTextDraft || m_watermarkTextEditor != editor) {
+                return;
+            }
+            QString text = snowCanvasNormalizeWatermarkLineBreaks(editor->document()->toRawText());
+            if (m_watermarkTextDraft->text == text) {
+                return;
+            }
+            m_watermarkTextDraft->text = std::move(text);
+            m_watermarkTextDraft->previewed = true;
+            updateWatermarkTextSummary();
+            refreshWatermarkTextPreview();
+        });
+    return content;
+}
+
+void ScreenshotToolPaletteStyleControls::refreshWatermarkTextPreview() {
+    if (!m_watermarkTextDraft || !m_watermarkTextDraft->previewed ||
+        !m_callbacks.watermarkPreviewChanged) {
+        return;
+    }
+    auto preview = m_state.m_watermarkConfig;
+    preview.text = m_watermarkTextDraft->text;
+    m_callbacks.watermarkPreviewChanged(preview);
+}
+
+void ScreenshotToolPaletteStyleControls::updateWatermarkTextSummary() {
+    if (m_watermarkTextEdit == nullptr) {
+        return;
+    }
+    const QString summary = encodeWatermarkToolbarText(
+        m_watermarkTextDraft ? m_watermarkTextDraft->text : m_state.m_watermarkConfig.text);
+    const QSignalBlocker blocker(m_watermarkTextEdit);
+    m_watermarkTextEdit->setText(summary);
+    m_watermarkTextEdit->setCursorPosition(0);
+    m_watermarkTextEdit->setToolTip(
+        watermarkFieldTooltip(watermarkTemplateText("Watermark text"), summary));
+}
+
+void ScreenshotToolPaletteStyleControls::finishWatermarkTextDraft(bool commit) {
+    const auto draft = std::exchange(m_watermarkTextDraft, std::nullopt);
+    if (!draft) {
+        return;
+    }
+    const QString text = snowCanvasNormalizeWatermarkText(draft->text);
+    auto& config = m_state.m_watermarkConfig;
+    if (commit && text != draft->openingText && text != config.text) {
+        const QString previous = std::exchange(config.text, text);
+        updateWatermarkTextSummary();
+        const QPointer<adqt::widgets::AdLineEdit> trigger(m_watermarkTextEdit);
+        const auto apply = m_callbacks.watermarkConfigChanged;
+        if (!apply || apply(SnowCanvasWatermarkEdit{config, SnowCanvasWatermarkText, true}) ||
+            !trigger) {
+            return;
+        }
+        config.text = previous;
+    }
+    updateWatermarkTextSummary();
+    if (draft->previewed && m_callbacks.watermarkPreviewChanged) {
+        m_callbacks.watermarkPreviewChanged(config);
+    }
+}
+
+void ScreenshotToolPaletteStyleControls::closeWatermarkTextEditor(bool commit) {
+    const auto popup = m_watermarkTextPopover;
+    if (!commit) {
+        finishWatermarkTextDraft(false);
+    }
+    if (popup) {
+        popup->hide();
+    }
+}
+
 QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
     QWidget* panel, const ScreenshotToolPaletteStyleFamilyHost& host,
     const ScreenshotToolPaletteButtonMetrics& metrics) {
@@ -4020,24 +4396,20 @@ QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
         host.addGroupSeparator(layout);
     }
 
-    m_watermarkTextEdit = dynamic_cast<adqt::widgets::AdLineEdit*>(
-        takeReusableWidget(kRoleWatermarkText, kSignatureWatermarkText, layout, controls));
-    if (m_watermarkTextEdit == nullptr) {
-        m_watermarkTextEdit = new adqt::widgets::AdLineEdit(controls);
-        layout->addWidget(m_watermarkTextEdit);
-    }
+    m_watermarkTextEdit = new adqt::widgets::AdLineEdit(controls);
+    layout->addWidget(m_watermarkTextEdit);
+    m_watermarkTextEdit->setReadOnly(true);
+    m_watermarkTextEdit->setMaxLength(std::numeric_limits<int>::max());
     m_watermarkTextEdit->setFocusPolicy(Qt::ClickFocus);
     m_watermarkTextEdit->setObjectName(QStringLiteral("screenshotWatermarkTextEdit"));
     m_watermarkTextEdit->setProperty("screenshotStyleEditorRoot", true);
     m_watermarkTextEdit->setProperty("screenshotStyleEditorRole", kRoleWatermarkText);
     m_watermarkTextEdit->setProperty("screenshotStyleEditorSignature", kSignatureWatermarkText);
     setScreenshotToolPalettePlaceholderSource(m_watermarkTextEdit, "Watermark text");
-    setScreenshotToolPaletteTooltipSource(m_watermarkTextEdit, "Watermark text");
     setScreenshotToolPaletteAccessibleNameSource(m_watermarkTextEdit, "Watermark text");
     const QString watermarkTextLabel =
         QCoreApplication::translate("ScreenshotToolPalette", "Watermark text");
     m_watermarkTextEdit->setPlaceholderText(watermarkTextLabel);
-    m_watermarkTextEdit->setToolTip(watermarkTextLabel);
     m_watermarkTextEdit->setAccessibleName(watermarkTextLabel);
     m_watermarkTextEdit->setControlSize(adqt::widgets::AdLineEdit::ControlSize::Small);
     m_watermarkTextEdit->setVariant(adqt::widgets::AdLineEdit::Variant::Borderless);
@@ -4045,26 +4417,7 @@ QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
         qMax(1, qRound(static_cast<qreal>(kWatermarkTextWidth) * metrics.physicalScale)),
         qMax(1, qRound(metrics.buttonSize * metrics.physicalScale)));
     stampScreenshotToolbarReferenceWidth(m_watermarkTextEdit, kWatermarkTextWidth);
-    {
-        const QSignalBlocker blocker(m_watermarkTextEdit);
-        m_watermarkTextEdit->setText(config.text);
-    }
-    QObject::connect(m_watermarkTextEdit, &QLineEdit::textChanged, controlCallbackContext(controls),
-                     [this](const QString& text) {
-                         const QString normalized = text.trimmed();
-                         if (m_state.m_watermarkConfig.text == normalized) {
-                             return;
-                         }
-                         m_state.m_watermarkConfig.text = normalized;
-                         notifyWatermarkConfigChanged(SnowCanvasWatermarkText);
-                     });
-    QObject::connect(m_watermarkTextEdit, &QLineEdit::editingFinished,
-                     controlCallbackContext(controls), [this]() {
-                         const QString normalized = m_watermarkTextEdit->text().trimmed();
-                         m_state.m_watermarkConfig.text = normalized;
-                         const QSignalBlocker blocker(m_watermarkTextEdit);
-                         m_watermarkTextEdit->setText(normalized);
-                     });
+    buildWatermarkTextPopover(controls);
 
     ScreenshotToolPaletteFontEditorConfig watermarkFontConfig;
     watermarkFontConfig.accessibleName = QStringLiteral("Watermark font family");
@@ -4098,6 +4451,48 @@ QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
     }
     registerEditor(m_watermarkFontEditor.get());
     tagEditor(m_watermarkFontEditor.get(), kRoleWatermarkFont, kSignatureWatermarkFont);
+
+    const auto commitEmphasis = [this](quint32 property, bool enabled) {
+        const bool bold = property == SnowCanvasTextStyleMixedBold;
+        commitWatermarkField(bold ? SnowCanvasWatermarkBold : SnowCanvasWatermarkItalic,
+                             [bold, enabled](SnowCanvasWatermarkConfig& value) {
+                                 return std::exchange(bold ? value.bold : value.italic, enabled) !=
+                                        enabled;
+                             });
+    };
+    if (auto reused =
+            takeReusableEditor(kRoleTextEmphasis, kSignatureTextEmphasis, layout, controls)) {
+        m_watermarkEmphasisEditor.reset(
+            static_cast<ScreenshotToolPaletteTextEmphasisEditor*>(reused.release()));
+        m_watermarkEmphasisEditor->rebind(commitEmphasis);
+    } else {
+        m_watermarkEmphasisEditor = std::make_unique<ScreenshotToolPaletteTextEmphasisEditor>();
+        m_watermarkEmphasisEditor->build(layout, controls, controls, commitEmphasis, metrics);
+    }
+    tagEditor(m_watermarkEmphasisEditor.get(), kRoleTextEmphasis, kSignatureTextEmphasis);
+    registerEditor(m_watermarkEmphasisEditor.get());
+
+    const auto alignmentConfig = textAlignmentEditorConfig();
+    const auto commitAlignment = [this](int alignment) {
+        const auto align = static_cast<SnowCanvasTextHorizontalAlign>(alignment);
+        commitWatermarkField(SnowCanvasWatermarkHorizontalAlign,
+                             [align](SnowCanvasWatermarkConfig& value) {
+                                 return std::exchange(value.horizontalAlign, align) != align;
+                             });
+    };
+    if (auto reused =
+            takeReusableEditor(kRoleTextAlignment, kSignatureTextAlignment, layout, controls)) {
+        m_watermarkAlignmentEditor.reset(
+            static_cast<ScreenshotToolPaletteIconOptionEditor*>(reused.release()));
+        m_watermarkAlignmentEditor->rebind(alignmentConfig, commitAlignment);
+    } else {
+        m_watermarkAlignmentEditor = std::make_unique<ScreenshotToolPaletteIconOptionEditor>();
+        m_watermarkAlignmentEditor->build(layout, controls, controls, alignmentConfig,
+                                          static_cast<int>(config.horizontalAlign), commitAlignment,
+                                          editorServices(), metrics);
+    }
+    tagEditor(m_watermarkAlignmentEditor.get(), kRoleTextAlignment, kSignatureTextAlignment);
+    registerEditor(m_watermarkAlignmentEditor.get());
 
     m_watermarkTemplateSelect = dynamic_cast<adqt::widgets::AdSelect*>(
         takeReusableWidget(kRoleWatermarkTemplate, kSignatureWatermarkTemplate, layout, controls));
@@ -4209,11 +4604,31 @@ QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
                          syncWatermarkTemplateEditorValue(templateValue);
                          setWatermarkTemplateValue(templateValue);
                      });
-    if (m_watermarkTemplateSelect->lineEdit() != nullptr) {
-        QObject::connect(m_watermarkTemplateSelect->lineEdit(), &QLineEdit::textEdited,
-                         m_watermarkTemplateCallbackContext, [this](const QString& templateValue) {
-                             syncWatermarkTemplateEditorValue(templateValue);
-                             setWatermarkTemplateValue(templateValue);
+    if (auto* editor = m_watermarkTemplateSelect->lineEdit()) {
+        editor->setMaxLength(std::numeric_limits<int>::max());
+        m_watermarkTemplateEditCursor.reset();
+        // AdSelect may open its popup and select all before our textEdited handler runs.
+        QObject::connect(m_watermarkTemplateSelect, &adqt::widgets::AdSelect::searchTextChanged,
+                         m_watermarkTemplateCallbackContext, [this, editor]() {
+                             m_watermarkTemplateEditCursor = editor->cursorPosition();
+                         });
+        QObject::connect(editor, &QLineEdit::textEdited, m_watermarkTemplateCallbackContext,
+                         [this, editor](const QString& summary) {
+                             const QString value = decodeWatermarkToolbarText(summary);
+                             int cursor =
+                                 m_watermarkTemplateEditCursor.value_or(editor->cursorPosition());
+                             m_watermarkTemplateEditCursor.reset();
+                             syncWatermarkTemplateEditorValue(value);
+                             const QString displayed = editor->text();
+                             if (displayed != summary) {
+                                 // A multiline paste can expand the text before the caret.
+                                 const QString prefix =
+                                     decodeWatermarkToolbarText(summary.left(cursor));
+                                 cursor = static_cast<int>(std::min(
+                                     encodeWatermarkToolbarText(prefix).size(), displayed.size()));
+                             }
+                             editor->setCursorPosition(cursor);
+                             setWatermarkTemplateValue(value);
                          });
     }
     QObject::connect(m_watermarkTemplateSelect, &adqt::widgets::AdSelect::popupVisibleChanged,
@@ -4783,11 +5198,39 @@ void ScreenshotToolPaletteStyleControls::registerBracketEntries() {
                (m_state.bracketStyleMixed & bracketProperty(property)) != 0;
     };
     m_bracketEntries = {
+        {bracketProperty(SnowCanvasBracketStyleProperty::Type),
+         [this, mixed]() {
+             if (m_symbolSizeEditor && m_symbolSizeEditor->rootWidget()) {
+                 QWidget* editor = m_symbolSizeEditor->rootWidget();
+                 const bool show = m_state.bracketStyle.symbolType != SnowCanvasSymbolType::Bracket;
+                 if (editor->isHidden() == show ||
+                     (m_symbolSizeSeparator && m_symbolSizeSeparator->isHidden() == show)) {
+                     editor->setVisible(show);
+                     if (m_symbolSizeSeparator)
+                         m_symbolSizeSeparator->setVisible(show);
+                     if (m_state.bracketControlsActive && m_callbacks.visibleContentChanged)
+                         m_callbacks.visibleContentChanged();
+                 }
+             }
+             if (m_symbolTypeGroup) {
+                 const QSignalBlocker blocker(m_symbolTypeGroup);
+                 m_symbolTypeGroup->setCheckedId(
+                     mixed(SnowCanvasBracketStyleProperty::Type)
+                         ? -1
+                         : static_cast<int>(m_state.bracketStyle.symbolType));
+             }
+         }},
         {bracketProperty(SnowCanvasBracketStyleProperty::Stroke),
          [this, mixed]() {
              if (m_bracketColorEditor != nullptr)
                  m_bracketColorEditor->update(m_state.bracketStyle.stroke,
                                               mixed(SnowCanvasBracketStyleProperty::Stroke));
+         }},
+        {bracketProperty(SnowCanvasBracketStyleProperty::Width),
+         [this, mixed] {
+             if (m_symbolSizeEditor)
+                 m_symbolSizeEditor->update(m_state.bracketStyle.symbolWidth,
+                                            mixed(SnowCanvasBracketStyleProperty::Width));
          }},
         {bracketProperty(SnowCanvasBracketStyleProperty::StrokeWidth),
          [this, mixed]() {
@@ -5141,13 +5584,20 @@ void ScreenshotToolPaletteStyleControls::registerWatermarkEntries() {
              if (m_watermarkColorEditor != nullptr) {
                  m_watermarkColorEditor->update(config.color, false);
              }
-             if (m_watermarkTextEdit != nullptr) {
-                 const QSignalBlocker blocker(m_watermarkTextEdit);
-                 m_watermarkTextEdit->setText(config.text);
-             }
+             updateWatermarkTextSummary();
              if (m_watermarkFontEditor != nullptr) {
                  m_watermarkFontEditor->update(config.fontSize, config.fontFamily.trimmed(), false,
                                                false, 0x3u, 0x1u, 0x2u);
+             }
+             if (m_watermarkEmphasisEditor != nullptr) {
+                 SnowCanvasTextStyle style;
+                 style.bold = config.bold;
+                 style.italic = config.italic;
+                 m_watermarkEmphasisEditor->update(style, 0);
+             }
+             if (m_watermarkAlignmentEditor != nullptr) {
+                 m_watermarkAlignmentEditor->update(static_cast<int>(config.horizontalAlign),
+                                                    false);
              }
              if (m_watermarkTemplateSelect != nullptr &&
                  m_watermarkTemplateSelect->lineEdit() != nullptr) {
@@ -5247,6 +5697,7 @@ void ScreenshotToolPaletteStyleControls::reset() {
 }
 
 void ScreenshotToolPaletteStyleControls::cancelWatermarkEdits() {
+    closeWatermarkTextEditor(false);
     if (std::exchange(m_watermarkColorPreviewPending, false) && m_watermarkColorEditor) {
         m_watermarkColorEditor->update(m_state.m_watermarkConfig.color, false);
     }
@@ -5308,9 +5759,11 @@ void ScreenshotToolPaletteStyleControls::releaseControlBindings() {
     m_magnifierConnectionGroup = nullptr;
     m_magnifierSourceOutlineToggle = nullptr;
     m_angleColorEditor.reset();
+    m_symbolTypeGroup = nullptr;
     m_bracketColorEditor.reset();
     m_angleWidthEditor.reset();
     m_bracketWidthEditor.reset();
+    m_symbolSizeEditor.reset();
     m_angleTypeGroup = nullptr;
     m_angleUnitGroup = nullptr;
     m_angleDecimalsEditor = {};
@@ -5341,7 +5794,11 @@ void ScreenshotToolPaletteStyleControls::releaseControlBindings() {
     m_watermarkColorPreviewPending = false;
     m_watermarkColorEditor.reset();
     m_watermarkTextEdit = nullptr;
+    m_watermarkTextPopover.clear();
+    m_watermarkTextEditor.clear();
     m_watermarkFontEditor.reset();
+    m_watermarkEmphasisEditor.reset();
+    m_watermarkAlignmentEditor.reset();
     m_watermarkTemplateSelect = nullptr;
     m_watermarkTemplateView = nullptr;
     m_watermarkTemplateEmptyLabel = nullptr;
@@ -5419,9 +5876,12 @@ void ScreenshotToolPaletteStyleControls::discardBindingsExcept(int destinationTo
         m_magnifierSourceOutlineToggle = nullptr;
     }
     resetUnless(keepAngle, m_angleColorEditor);
+    if (!keepBracket)
+        m_symbolTypeGroup = nullptr;
     resetUnless(keepBracket, m_bracketColorEditor);
     resetUnless(keepAngle, m_angleWidthEditor);
     resetUnless(keepBracket, m_bracketWidthEditor);
+    resetUnless(keepBracket, m_symbolSizeEditor);
     resetUnless(keepArrow, m_arrowStrokeWidthEditor);
     resetUnless(keepArrow, m_arrowStrokeEditor);
     resetUnless(keepArrow, m_arrowOutlineEditor);
@@ -5439,6 +5899,8 @@ void ScreenshotToolPaletteStyleControls::discardBindingsExcept(int destinationTo
     resetUnless(keepSequenceNumber, m_sequenceNumberFontEditor);
     resetUnless(keepWatermark, m_watermarkColorEditor);
     resetUnless(keepWatermark, m_watermarkFontEditor);
+    resetUnless(keepWatermark, m_watermarkEmphasisEditor);
+    resetUnless(keepWatermark, m_watermarkAlignmentEditor);
     m_parkedEditors.clear();
 
     if (destination != Tool::Shape && destination != Tool::SpeechBubble) {
@@ -5486,6 +5948,8 @@ void ScreenshotToolPaletteStyleControls::discardBindingsExcept(int destinationTo
         releaseWatermarkTemplateBindings();
         m_watermarkColorPreviewPending = false;
         m_watermarkTextEdit = nullptr;
+        m_watermarkTextPopover.clear();
+        m_watermarkTextEditor.clear();
         m_watermarkTemplateSelect = nullptr;
         m_watermarkTemplateView = nullptr;
         m_watermarkTemplateEmptyLabel = nullptr;
@@ -5789,6 +6253,13 @@ SnowCanvasStyleEdit ScreenshotToolPaletteStyleControls::numericStyleEdit(Numeric
         }
         return SnowCanvasMagnifierEdit{style, field, target(m_state.showingSelectedMagnifier)};
     }
+    case NumericProperty::SymbolWidth: {
+        auto style = m_state.bracketStyle;
+        style.symbolWidth = value;
+        return SnowCanvasBracketStyleEdit{style,
+                                          bracketProperty(SnowCanvasBracketStyleProperty::Width),
+                                          target(m_state.showingSelectedBracket)};
+    }
     case NumericProperty::BracketWidth: {
         auto style = m_state.bracketStyle;
         style.strokeWidth = value;
@@ -5853,6 +6324,16 @@ SnowCanvasStyleEdit ScreenshotToolPaletteStyleControls::numericStyleEdit(Numeric
     }
     }
     Q_UNREACHABLE();
+}
+
+bool ScreenshotToolPaletteStyleControls::handleSymbolSizeWheel(
+    const ScreenshotToolPaletteWheelPosition& position, int direction) {
+    if (!m_state.bracketControlsActive || !m_symbolSizeEditor ||
+        !position.isOver(m_symbolSizeEditor->summary()))
+        return false;
+    if (const auto next = snowCanvasSteppedSymbolWidth(m_state.bracketStyle.symbolWidth, direction))
+        setSymbolWidth(*next);
+    return true;
 }
 
 bool ScreenshotToolPaletteStyleControls::handleAngleStrokeWidthWheel(
@@ -6225,6 +6706,7 @@ void ScreenshotToolPaletteStyleControls::setWatermarkConfig(const SnowCanvasWate
     }
     m_state.m_watermarkConfig = config;
     updateWatermarkControls();
+    refreshWatermarkTextPreview();
 }
 
 void ScreenshotToolPaletteStyleControls::setSpotlightConfig(
@@ -6283,6 +6765,7 @@ void ScreenshotToolPaletteStyleControls::refreshToolbarMetrics(
     configureScreenshotToolPaletteSelectEditor(m_distanceDecimalsEditor, metrics);
     configureScreenshotToolPaletteStyleRadioButtonGroup(m_angleTypeGroup, metrics, true);
     configureScreenshotToolPaletteStyleRadioButtonGroup(m_angleUnitGroup, metrics, true);
+    configureScreenshotToolPaletteStyleRadioButtonGroup(m_symbolTypeGroup, metrics);
     configureScreenshotToolPaletteStyleRadioButtonGroup(m_magnifierShapeGroup, metrics);
     configureScreenshotToolPaletteStyleRadioButtonGroup(m_magnifierConnectionGroup, metrics);
     configureScreenshotToolPaletteSelectEditor(m_angleDecimalsEditor, metrics);
@@ -6356,7 +6839,8 @@ void ScreenshotToolPaletteStyleControls::refreshSpotlightOpacityMetrics(
 
 void ScreenshotToolPaletteStyleControls::notifyWatermarkConfigChanged(quint32 properties) const {
     if (m_callbacks.watermarkConfigChanged) {
-        m_callbacks.watermarkConfigChanged(m_state.m_watermarkConfig, properties);
+        static_cast<void>(m_callbacks.watermarkConfigChanged(
+            SnowCanvasWatermarkEdit{m_state.m_watermarkConfig, properties}));
     }
 }
 
@@ -6451,8 +6935,13 @@ void ScreenshotToolPaletteStyleControls::commitBracketProperty(quint32 property,
         return;
     m_state.bracketStyleMixed &= ~property;
     updateBracketStyleControls(property);
-    if (m_callbacks.bracketStyleChanged)
-        m_callbacks.bracketStyleChanged(m_state.bracketStyle, property);
+    if (m_callbacks.bracketStyleChanged &&
+        !m_callbacks.bracketStyleChanged(m_state.bracketStyle, property)) {
+        m_state.bracketStyle = previous;
+        if (wasMixed)
+            m_state.bracketStyleMixed |= property;
+        updateBracketStyleControls(property);
+    }
 }
 
 void ScreenshotToolPaletteStyleControls::setAngleStrokeWidth(double width) {
@@ -6461,6 +6950,15 @@ void ScreenshotToolPaletteStyleControls::setAngleStrokeWidth(double width) {
     width = std::clamp(width, 1.0, 72.0);
     commitAngleProperty(angleProperty(SnowCanvasAngleStyleProperty::StrokeWidth),
                         [width](SnowCanvasAngleStyle& style) { style.strokeWidth = width; });
+}
+
+void ScreenshotToolPaletteStyleControls::setSymbolWidth(double width) {
+    if (!std::isfinite(width))
+        return;
+    width = std::clamp(width, snow_canvas_style_limits::minimumSymbolWidth,
+                       snow_canvas_style_limits::maximumSymbolWidth);
+    commitBracketProperty(bracketProperty(SnowCanvasBracketStyleProperty::Width),
+                          [width](SnowCanvasBracketStyle& style) { style.symbolWidth = width; });
 }
 
 void ScreenshotToolPaletteStyleControls::setBracketStrokeWidth(double width) {
@@ -6875,6 +7373,8 @@ void ScreenshotToolPaletteStyleControls::setTextEmphasis(quint32 property, bool 
 void ScreenshotToolPaletteStyleControls::retranslateTextEmphasisUi() {
     if (m_textEmphasisEditor != nullptr)
         m_textEmphasisEditor->retranslate();
+    if (m_watermarkEmphasisEditor != nullptr)
+        m_watermarkEmphasisEditor->retranslate();
 }
 
 void ScreenshotToolPaletteStyleControls::retranslateMagnifierUi() {
@@ -6984,13 +7484,18 @@ void ScreenshotToolPaletteStyleControls::syncWatermarkTemplateEditorValue(
     if (m_watermarkTemplateSelect == nullptr) {
         return;
     }
+    const QString summary = encodeWatermarkToolbarText(templateValue);
+    const QString tooltip = watermarkFieldTooltip(watermarkTemplateText("Template"), summary);
     const QSignalBlocker blocker(m_watermarkTemplateSelect);
-    m_watermarkTemplateSelect->setCurrentValue(templateValue);
-    m_watermarkTemplateSelect->setSearchText(templateValue);
-    if (QLineEdit* editor = m_watermarkTemplateSelect->lineEdit();
-        editor != nullptr && editor->text() != templateValue) {
-        const QSignalBlocker editorBlocker(editor);
-        editor->setText(templateValue);
+    m_watermarkTemplateSelect->setCurrentValue(summary);
+    m_watermarkTemplateSelect->setSearchText(summary);
+    m_watermarkTemplateSelect->setToolTip(tooltip);
+    if (QLineEdit* editor = m_watermarkTemplateSelect->lineEdit()) {
+        if (editor->text() != summary) {
+            const QSignalBlocker editorBlocker(editor);
+            editor->setText(summary);
+        }
+        editor->setToolTip(tooltip);
     }
 }
 
@@ -7013,7 +7518,7 @@ ScreenshotToolPaletteStyleControls::watermarkTemplateApplicationTime() const {
 }
 
 void ScreenshotToolPaletteStyleControls::setWatermarkTemplateValue(const QString& templateValue) {
-    m_state.m_watermarkConfig.templateValue = templateValue;
+    m_state.m_watermarkConfig.templateValue = snowCanvasNormalizeWatermarkLineBreaks(templateValue);
     m_state.m_watermarkConfig.templateApplicationTime = watermarkTemplateApplicationTime();
     notifyWatermarkConfigChanged(SnowCanvasWatermarkTemplate);
 }
@@ -7033,7 +7538,8 @@ void ScreenshotToolPaletteStyleControls::refreshWatermarkTemplateOptions() {
         option.value = QStringLiteral("watermark-template:") + QString::number(index);
         option.label = watermarkTemplate.name;
         option.group = watermarkTemplateText("Template");
-        option.metadata.insert(QStringLiteral("__selectedText"), watermarkTemplate.value);
+        option.metadata.insert(QStringLiteral("__selectedText"),
+                               encodeWatermarkToolbarText(watermarkTemplate.value));
         options.push_back(option);
     }
 
@@ -7083,10 +7589,11 @@ void ScreenshotToolPaletteStyleControls::openCreateWatermarkTemplateModal() {
         return result;
     });
 
-    auto* valueInput = new adqt::widgets::AdLineEdit(form);
+    auto* valueInput = new adqt::widgets::AdTextEdit(form);
     valueInput->setObjectName(QStringLiteral("screenshotWatermarkTemplateValueInput"));
     valueInput->setAllowClear(true);
-    valueInput->setText(QStringLiteral("{text}"));
+    valueInput->setMinimumVisibleRows(3);
+    valueInput->setPlainText(QStringLiteral("{text}"));
     auto* valueItem = form->addField(watermarkTemplateText("Template value"), valueInput,
                                      QStringLiteral("templateValue"));
     valueItem->setItemLayout(adqt::widgets::AdFormItem::ItemLayout::Vertical);
@@ -7132,7 +7639,7 @@ void ScreenshotToolPaletteStyleControls::openCreateWatermarkTemplateModal() {
 
     const QPointer<adqt::widgets::AdForm> formGuard(form);
     const QPointer<adqt::widgets::AdLineEdit> nameGuard(nameInput);
-    const QPointer<adqt::widgets::AdLineEdit> valueGuard(valueInput);
+    const QPointer<adqt::widgets::AdTextEdit> valueGuard(valueInput);
     QObject::connect(
         modal, &adqt::widgets::AdModal::closeRequested, m_watermarkTemplateCallbackContext,
         [this, modal = QPointer<adqt::widgets::AdModal>(modal),
@@ -7152,7 +7659,8 @@ void ScreenshotToolPaletteStyleControls::openCreateWatermarkTemplateModal() {
             }
             const snow_shot::storage::WatermarkTemplateSettings settings;
             QVector<snow_shot::storage::WatermarkTemplate> templates = settings.templates();
-            const QString templateValue = valueGuard->text();
+            const QString templateValue =
+                snowCanvasNormalizeWatermarkLineBreaks(valueGuard->document()->toRawText());
             templates.push_back({nameGuard->text().trimmed(), templateValue});
             if (!settings.setTemplates(templates)) {
                 return;
@@ -7251,10 +7759,15 @@ bool ScreenshotToolPaletteStyleControls::deleteWatermarkTemplate(
 }
 
 void ScreenshotToolPaletteStyleControls::retranslateWatermarkTemplateUi() {
+    updateWatermarkTextSummary();
+    if (m_watermarkTextEditor != nullptr) {
+        const QString label = watermarkTemplateText("Watermark text");
+        m_watermarkTextEditor->setAccessibleName(label);
+        m_watermarkTextEditor->setPlaceholderText(label);
+    }
     if (m_watermarkTemplateSelect != nullptr) {
         const QString label = watermarkTemplateText("Template");
         m_watermarkTemplateSelect->setPlaceholder(label);
-        m_watermarkTemplateSelect->setToolTip(label);
         m_watermarkTemplateSelect->setAccessibleName(label);
         refreshWatermarkTemplateOptions();
     }
@@ -7529,8 +8042,12 @@ void ScreenshotToolPaletteStyleControls::setStyleToolbarState(
         quint32 changed = m_state.bracketStyleMixed ^ mixed;
         if (m_state.m_styleSource != state.source)
             changed = bracketProperty(SnowCanvasBracketStyleProperty::All);
+        if (m_state.bracketStyle.symbolType != displayed.symbolType)
+            changed |= bracketProperty(SnowCanvasBracketStyleProperty::Type);
         if (m_state.bracketStyle.stroke != displayed.stroke)
             changed |= bracketProperty(SnowCanvasBracketStyleProperty::Stroke);
+        if (m_state.bracketStyle.symbolWidth != displayed.symbolWidth)
+            changed |= bracketProperty(SnowCanvasBracketStyleProperty::Width);
         if (m_state.bracketStyle.strokeWidth != displayed.strokeWidth)
             changed |= bracketProperty(SnowCanvasBracketStyleProperty::StrokeWidth);
         m_state.m_styleSource = state.source;

@@ -92,6 +92,7 @@ target_link_libraries(snow_draw_engine_qt_canvas
         opencv_core
         opencv_imgproc
         adqt::icons
+        adqt::theme
         snow_draw_engine_c
 )
 if(WIN32)
@@ -486,6 +487,9 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     )
     qt_import_plugins(snow-canvas-text-draft-tests INCLUDE Qt6::QOffscreenIntegrationPlugin)
     add_test(NAME snow-canvas-text-draft-tests COMMAND snow-canvas-text-draft-tests)
+    add_test(NAME snow-canvas-watermark-tests
+        COMMAND snow-canvas-text-draft-tests --watermark-only -platform offscreen)
+    set_tests_properties(snow-canvas-watermark-tests PROPERTIES LABELS "unit" TIMEOUT 60)
     add_test(NAME snow-canvas-serial-number-render-tests
         COMMAND snow-canvas-text-draft-tests --serial-number-only -platform offscreen)
     set_tests_properties(snow-canvas-serial-number-render-tests PROPERTIES LABELS "unit" TIMEOUT 60)
@@ -497,6 +501,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     set_tests_properties(snow-canvas-text-wrap-tests PROPERTIES LABELS "unit" TIMEOUT 60)
 
     set_tests_properties(snow-canvas-text-draft-tests snow-canvas-text-render-cache-tests
+        snow-canvas-watermark-tests
         snow-canvas-text-wrap-tests PROPERTIES
         ENVIRONMENT
             "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
@@ -682,6 +687,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     target_link_libraries(snow-canvas-custom-renderer-tests PRIVATE
         snow_draw_engine_qt_canvas
         adqt::icons
+        adqt::theme
         Qt6::Svg
     )
     add_test(
@@ -708,6 +714,13 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
         LABELS "unit" TIMEOUT 60)
     snow_shot_import_offscreen_platform(snow-canvas-custom-renderer-tests)
     snow_shot_offscreen_qpa_environment(_snow_canvas_reset_qpa_environment)
+    add_test(NAME snow-canvas-serial-toolbar-icon-tests
+        COMMAND snow-canvas-custom-renderer-tests --serial-toolbar-icons-only)
+    add_test(NAME snow-canvas-serial-toolbar-interaction-tests
+        COMMAND snow-canvas-custom-renderer-tests --serial-toolbar-interaction-only)
+    set_tests_properties(snow-canvas-serial-toolbar-icon-tests
+        snow-canvas-serial-toolbar-interaction-tests PROPERTIES
+        LABELS "unit" TIMEOUT 30 SNOW_TEST_CROSS_PLATFORM TRUE)
     add_test(NAME snow-canvas-crosshair-factory-tests
         COMMAND snow-canvas-custom-renderer-tests --crosshair-factory-only)
     set_tests_properties(snow-canvas-crosshair-factory-tests PROPERTIES
@@ -727,7 +740,9 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         LABELS "unit")
-    set_tests_properties(snow-canvas-document-reset-tests snow-canvas-render-state-tests
+    set_tests_properties(snow-canvas-serial-toolbar-icon-tests
+        snow-canvas-serial-toolbar-interaction-tests
+        snow-canvas-document-reset-tests snow-canvas-render-state-tests
         snow-canvas-filter-creation-tests snow-canvas-eraser-widget-tests
         snow-canvas-free-draw-continuation-tests PROPERTIES
         ENVIRONMENT "${_snow_canvas_reset_qpa_environment}"

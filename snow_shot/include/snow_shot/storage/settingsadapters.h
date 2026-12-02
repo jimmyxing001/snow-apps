@@ -414,8 +414,6 @@ class ScreenshotShortcutSettings final {
 class DrawingShortcutSettings final {
   public:
     [[nodiscard]] static bool isReservedShortcut(const shortcuts::ShortcutBinding& shortcut);
-    [[nodiscard]] static bool isReservedShortcutAllowed(const QString& toolId,
-                                                        const shortcuts::ShortcutBinding& shortcut);
 
     [[nodiscard]] shortcuts::ShortcutBindingList select() const;
     bool setSelect(const shortcuts::ShortcutBindingList& bindings) const;
@@ -636,6 +634,8 @@ class RecordingSettings final {
     bool setShowCursor(bool show) const;
     [[nodiscard]] QString encoder() const;
     bool setEncoder(const QString& encoder) const;
+    [[nodiscard]] QString audioQuality() const;
+    bool setAudioQuality(const QString& quality) const;
     [[nodiscard]] int videoQuality() const;
     bool setVideoQuality(int quality) const;
     [[nodiscard]] QString encodingPreset() const;

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use snow_draw_engine_document::{
     DocumentDelta, ElementData, ElementId, FilterData, ImageStripTransaction, Operation,
-    SerialNumberData, SpotlightConfig, Transaction, WatermarkConfig,
+    SerialNumberData, SpotlightConfig, TextData, Transaction, WatermarkConfig,
 };
 use snow_draw_engine_editor::DocumentSyncSnapshot;
 use snow_draw_engine_model::{ApplyResult, DocumentModel};
@@ -221,6 +221,17 @@ impl HistoryStore {
         Ok(())
     }
 
+    pub(crate) fn update_text_layouts(
+        &mut self,
+        update: &mut impl FnMut(&mut TextData) -> Result<(), ErrorCode>,
+    ) -> Result<(), ErrorCode> {
+        for entry in self.undo_stack.iter_mut().chain(self.redo_stack.iter_mut()) {
+            entry.undo.update_text_layouts(update)?;
+            entry.redo.update_text_layouts(update)?;
+        }
+        Ok(())
+    }
+
     pub fn validate_session(&self, document: &DocumentModel) -> Result<(), ErrorCode> {
         const MAX_HISTORY_ENTRIES: usize = 100_000;
         if self.undo_stack.len().saturating_add(self.redo_stack.len()) > MAX_HISTORY_ENTRIES {
@@ -270,6 +281,10 @@ impl HistoryStore {
 impl HistoryStore {
     pub(crate) fn break_angle_wheel_coalescing(&mut self) {
         self.last_angle_commit = None;
+    }
+
+    pub(crate) fn break_watermark_text_coalescing(&mut self) {
+        self.last_watermark_text_commit = None;
     }
 
     pub(crate) fn canonicalize_angle_wheel_transaction(
@@ -795,6 +810,9 @@ fn watermark_text_only_change(undo: &Transaction, redo: &Transaction) -> bool {
         && old.angle == new.angle
         && old.gap == new.gap
         && old.opacity == new.opacity
+        && old.bold == new.bold
+        && old.italic == new.italic
+        && old.horizontal_align == new.horizontal_align
 }
 
 fn spotlight_config(transaction: &Transaction) -> Option<&SpotlightConfig> {
