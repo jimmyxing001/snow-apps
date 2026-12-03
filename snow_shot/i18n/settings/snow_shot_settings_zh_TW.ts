@@ -2010,6 +2010,10 @@
             <translation>在「複製目前檢視」複製影像時執行</translation>
         </message>
         <message>
+            <source>Applies when Normal screenshot is selected</source>
+            <translation>選取「一般截圖」時生效</translation>
+        </message>
+        <message>
             <source>Apply to recognized text when editing or copying</source>
             <translation>編輯或複製辨識文字時套用</translation>
         </message>
@@ -3422,6 +3426,10 @@
             <translation>圖示</translation>
         </message>
         <message>
+            <source>Ignore image processing on export</source>
+            <translation>匯出時忽略影像處理</translation>
+        </message>
+        <message>
             <source>Image and document files</source>
             <translation>影像與文件檔案</translation>
         </message>
@@ -3454,6 +3462,10 @@
             <translation>影像格式</translation>
         </message>
         <message>
+            <source>Image processing options</source>
+            <translation>影像處理選項</translation>
+        </message>
+        <message>
             <source>Image quality</source>
             <translation>影像品質</translation>
         </message>
@@ -3462,8 +3474,20 @@
             <translation>影像辨識</translation>
         </message>
         <message>
+            <source>Image rendering</source>
+            <translation>影像算繪</translation>
+        </message>
+        <message>
+            <source>Image sampling for pinned content and scaled exports</source>
+            <translation>固定內容與縮放匯出時的影像取樣方式</translation>
+        </message>
+        <message>
             <source>Image save directory</source>
             <translation>影像儲存目錄</translation>
+        </message>
+        <message>
+            <source>Image scaling effect</source>
+            <translation>影像縮放效果</translation>
         </message>
         <message>
             <source>Image size</source>
@@ -3950,6 +3974,10 @@
             <translation>僅在顯示時</translation>
         </message>
         <message>
+            <source>Opacity</source>
+            <translation>不透明度</translation>
+        </message>
+        <message>
             <source>Open a canvas on the current display or toggle click-through</source>
             <translation>在目前顯示器上開啟畫布或切換滑鼠穿透</translation>
         </message>
@@ -4204,6 +4232,10 @@
         <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>循環播放儲存的 GIF、APNG 和 WebP 錄製檔案</translation>
+        </message>
+        <message>
+            <source>Play shutter sound on export</source>
+            <translation>匯出時播放快門聲</translation>
         </message>
         <message>
             <source>Portrait A4</source>
@@ -4622,6 +4654,10 @@
             <translation>已儲存的截圖</translation>
         </message>
         <message>
+            <source>Scale</source>
+            <translation>縮放</translation>
+        </message>
+        <message>
             <source>Scale down to 28.6% (350%)</source>
             <translation>縮小至 28.6% (350%)</translation>
         </message>
@@ -5014,6 +5050,14 @@
             <translation>截圖視窗和固定到螢幕視窗共用的影像匯出設定</translation>
         </message>
         <message>
+            <source>Sharp</source>
+            <translation>銳利</translation>
+        </message>
+        <message>
+            <source>Sharp keeps pixel edges crisp when enlarging. Both modes smooth reductions</source>
+            <translation>銳利模式在放大時保留清晰的像素邊緣。兩種模式在縮小時皆使用平滑取樣</translation>
+        </message>
+        <message>
             <source>Shortcut hint opacity</source>
             <translation>快速鍵提示不透明度</translation>
         </message>
@@ -5192,6 +5236,10 @@
         <message>
             <source>Smart selection</source>
             <translation>智慧選取</translation>
+        </message>
+        <message>
+            <source>Smooth</source>
+            <translation>平滑</translation>
         </message>
         <message>
             <source>Snow Shot</source>
@@ -5532,6 +5580,14 @@
         <message>
             <source>Top right</source>
             <translation>右上角</translation>
+        </message>
+        <message>
+            <source>Transform</source>
+            <translation>變換</translation>
+        </message>
+        <message>
+            <source>Transform includes rotation and both flips</source>
+            <translation>變換包含旋轉、水平翻轉和垂直翻轉</translation>
         </message>
         <message>
             <source>Translate selected text</source>

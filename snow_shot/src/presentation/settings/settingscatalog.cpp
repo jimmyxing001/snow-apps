@@ -1890,6 +1890,15 @@ SettingsItemDefinition screenshotShutterSoundNotificationItem() {
     };
 }
 
+SettingsItemDefinition screenshotPlayShutterSoundOnExportItem() {
+    return switchItem(
+        QStringLiteral("screenshot.play-shutter-sound-on-export"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Play shutter sound on export"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Applies when Normal screenshot is selected"),
+        QStringLiteral("screenshot/play_shutter_sound_on_export"),
+        SettingsSwitchBinding::ScreenshotPlayShutterSoundOnExport);
+}
+
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
 SettingsItemDefinition screenshotAutoRecognizeQrCodeItem() {
     return switchItem(
@@ -2192,6 +2201,19 @@ SettingsItemDefinition pinDuplicateContentItem() {
           settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Repeat action"))}});
 }
 
+SettingsItemDefinition pinImageScalingEffectItem() {
+    return fixedSelectItem(
+        QStringLiteral("pin-to-screen.image-scaling-effect"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Image scaling effect"),
+        QT_TRANSLATE_NOOP(
+            "SettingsCatalog",
+            "Sharp keeps pixel edges crisp when enlarging. Both modes smooth reductions"),
+        QStringLiteral("pin_to_screen/image_scaling_effect"),
+        SettingsSelectBinding::PinImageScalingEffect,
+        {{QStringLiteral("smooth"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Smooth"))},
+         {QStringLiteral("sharp"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Sharp"))}});
+}
+
 SettingsItemDefinition pinQuickTextAnnotationItem() {
     return switchItem(
         QStringLiteral("pin-to-screen.quick-annotation-for-selected-text"),
@@ -2233,6 +2255,28 @@ SettingsItemDefinition pinAutoResizeItem() {
             "Resize scrolling screenshots automatically to remain inside the monitor"),
         QStringLiteral("pin_to_screen/auto_resize_window"),
         SettingsSwitchBinding::PinAutoResizeWindow);
+}
+
+SettingsItemDefinition pinIgnoredExportImageProcessingItem() {
+    SettingsMultiSelectDefinition payload;
+    payload.binding = SettingsMultiSelectBinding::PinIgnoredExportImageProcessing;
+    payload.options = {
+        {QStringLiteral("opacity"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Opacity"))},
+        {QStringLiteral("scale"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Scale"))},
+        {QStringLiteral("transform"),
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Transform"))},
+    };
+    payload.placeholder =
+        settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Image processing options"));
+    return {
+        QStringLiteral("pin-to-screen.ignore-image-processing-on-export"),
+        settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Ignore image processing on export")),
+        settingsText(
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Transform includes rotation and both flips")),
+        {},
+        QStringLiteral("pin_to_screen/ignore_image_processing_on_export"),
+        std::move(payload),
+    };
 }
 
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
@@ -4423,6 +4467,7 @@ constexpr CatalogItemFactory catalogPageScreenshotsSectionScreenshotSettingsItem
     {hiDpiImageScalingItem},
     {nullptr, &catalogItemScreenshotKeepAnnotationsEditableAfterPinningToScreen},
     {screenshotShutterSoundNotificationItem},
+    {screenshotPlayShutterSoundOnExportItem},
     {screenshotConfirmBeforeExitingViaShortcutItem},
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
     {screenshotAutoRecognizeQrCodeItem},
@@ -4586,6 +4631,7 @@ constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenSettingsI
     {pinTextSelectionItem},
     {pinQuickTextAnnotationItem},
     {pinAutoResizeItem},
+    {pinIgnoredExportImageProcessingItem},
     {pinDuplicateContentItem},
     {pinShakeWindowToHideOthersItem},
     {pinWheelOpacityStepItem},
@@ -4604,6 +4650,10 @@ constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenItems[] =
 
 constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenToolbarItems[] = {
     {pinnedToolbarEditorItem},
+};
+
+constexpr CatalogItemFactory catalogPagePinnedWindowsSectionImageRenderingItems[] = {
+    {pinImageScalingEffectItem},
 };
 
 constexpr CatalogSectionRecord catalogPagePinnedWindowsSections[] = {
@@ -4641,6 +4691,17 @@ constexpr CatalogSectionRecord catalogPagePinnedWindowsSections[] = {
         .collapsed = false,
     },
     {
+        .id = u"pin-to-screen-image-rendering",
+        .title = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Image rendering")),
+        .description = settingsText(QT_TRANSLATE_NOOP(
+            "SettingsCatalog", "Image sampling for pinned content and scaled exports")),
+        .reset = SettingsSectionReset::PinImageRendering,
+        .items = catalogPagePinnedWindowsSectionImageRenderingItems,
+        .factory = nullptr,
+        .layout = SettingsSectionItemLayout::VerticalList,
+        .collapsed = false,
+    },
+    {
         .id = u"pin-to-screen-toolbar",
         .title = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Action toolbar")),
         .description = settingsText(
@@ -4669,10 +4730,10 @@ constexpr CatalogRelatedLinkRecord catalogPagePinnedWindowsLinks[] = {
 };
 
 constexpr CatalogItemFactory catalogPageScreenRecordingSectionScreenRecordingCaptureItems[] = {
-    {screenRecordingCaptureToolbarItem},
 #if !defined(Q_OS_MACOS)
     {screenRecordingApiModeItem},
 #endif
+    {screenRecordingCaptureToolbarItem},
 };
 
 constexpr CatalogItemFactory catalogPageScreenRecordingSectionScreenRecordingActionToolbarItems[] =
@@ -6525,6 +6586,9 @@ QStringList SettingsCatalog::validationErrors() const {
                     case SettingsSelectBinding::PinDuplicateContentAction:
                         expectedKey = QStringLiteral("pin_to_screen/duplicate_content_action");
                         break;
+                    case SettingsSelectBinding::PinImageScalingEffect:
+                        expectedKey = QStringLiteral("pin_to_screen/image_scaling_effect");
+                        break;
                     case SettingsSelectBinding::FloatingToolbarDropBehavior:
                         expectedKey = QStringLiteral("floating_toolbar/drop_behavior");
                         break;
@@ -6698,6 +6762,9 @@ QStringList SettingsCatalog::validationErrors() const {
                     case SettingsSwitchBinding::ScreenshotCaptureUiInScrollingScreenshot:
                         expectedKey =
                             QStringLiteral("screenshot/capture_ui_in_scrolling_screenshot");
+                        break;
+                    case SettingsSwitchBinding::ScreenshotPlayShutterSoundOnExport:
+                        expectedKey = QStringLiteral("screenshot/play_shutter_sound_on_export");
                         break;
                     case SettingsSwitchBinding::ScreenshotConfirmBeforeExitingViaShortcut:
                         expectedKey =
@@ -6878,6 +6945,10 @@ QStringList SettingsCatalog::validationErrors() const {
                         break;
                     case SettingsMultiSelectBinding::FullscreenDisableScope:
                         expectedKey = QStringLiteral("global_shortcuts/fullscreen_disable_scope");
+                        break;
+                    case SettingsMultiSelectBinding::PinIgnoredExportImageProcessing:
+                        expectedKey =
+                            QStringLiteral("pin_to_screen/ignore_image_processing_on_export");
                         break;
                     }
                     QSet<QString> configuredValues;

@@ -13,6 +13,41 @@
         </message>
     </context>
     <context>
+        <name>HistoryBatchExport</name>
+        <message>
+            <source>Batch export finished</source>
+            <translation>批次匯出完成</translation>
+        </message>
+        <message>
+            <source>Copy files to clipboard</source>
+            <translation>複製檔案到剪貼簿</translation>
+        </message>
+        <message>
+            <source>Exporting selected images…</source>
+            <translation>正在匯出選取的影像…</translation>
+        </message>
+        <message>
+            <source>Save as file</source>
+            <translation>儲存為檔案</translation>
+        </message>
+        <message>
+            <source>Save selected images</source>
+            <translation>儲存選取的影像</translation>
+        </message>
+        <message>
+            <source>Succeeded %1. Failed %2.</source>
+            <translation>成功 %1 項，失敗 %2 項。</translation>
+        </message>
+        <message>
+            <source>The clipboard changed before the files could be copied</source>
+            <translation>檔案複製完成前，剪貼簿內容已變更</translation>
+        </message>
+        <message>
+            <source>The image could not be loaded</source>
+            <translation>無法載入影像</translation>
+        </message>
+    </context>
+    <context>
         <name>HistoryEntryWidget</name>
         <message>
             <source>%1 x %2 px</source>
@@ -152,6 +187,29 @@
         <message>
             <source>Unable to open this entry's file location</source>
             <translation>無法開啟此項目的檔案位置</translation>
+        </message>
+    </context>
+    <context>
+        <name>HistoryView</name>
+        <message>
+            <source>Grid</source>
+            <translation>網格</translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation>清單</translation>
+        </message>
+        <message>
+            <source>Preview</source>
+            <translation>預覽</translation>
+        </message>
+        <message>
+            <source>Select entry from %1</source>
+            <translation>選取時間為 %1 的項目</translation>
+        </message>
+        <message>
+            <source>View mode</source>
+            <translation>檢視模式</translation>
         </message>
     </context>
     <context>
@@ -1903,6 +1961,10 @@ Files:
             <translation>截圖歷史</translation>
         </message>
         <message>
+            <source>Screenshot preview</source>
+            <translation>螢幕擷取預覽</translation>
+        </message>
+        <message>
             <source>Select all</source>
             <translation>全選</translation>
         </message>
@@ -2364,10 +2426,6 @@ Files:
         <message>
             <source>The new content could not be loaded</source>
             <translation>無法載入新內容</translation>
-        </message>
-        <message>
-            <source>The output directory could not be created</source>
-            <translation>無法建立輸出目錄</translation>
         </message>
         <message>
             <source>The pinned image copy could not be started</source>

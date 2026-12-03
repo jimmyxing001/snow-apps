@@ -543,6 +543,9 @@ constexpr SchemaString kDefaultFullscreenDisableScope[] = {u"global_shortcuts"};
 constexpr SchemaString kFullscreenDisableScopeValues[] = {u"global_shortcuts", u"global_mouse"};
 constexpr SchemaAllowedValues kFullscreenDisableScopeAllowed = {
     kFullscreenDisableScopeValues, std::size(kFullscreenDisableScopeValues)};
+constexpr SchemaString kIgnoredPinExportProcessingValues[] = {u"opacity", u"scale", u"transform"};
+constexpr SchemaAllowedValues kIgnoredPinExportProcessingAllowed = {
+    kIgnoredPinExportProcessingValues, std::size(kIgnoredPinExportProcessingValues)};
 constexpr SchemaAllowedValues kSchemaAllowed20 = {kSchemaStrings24, std::size(kSchemaStrings24)};
 [[maybe_unused]] constexpr SchemaProperty kSchemaProperties0[] = {{u"activation_key", u"windows"},
                                                                   {u"mouse_button", u"left_drag"}};
@@ -557,6 +560,10 @@ constexpr SchemaString kSchemaStrings26[] = {u"1080p", u"720p", u"480p"};
 constexpr SchemaAllowedValues kSchemaAllowed22 = {kSchemaStrings26, std::size(kSchemaStrings26)};
 constexpr SchemaString kSchemaStrings27[] = {u"mp4", u"m4a", u"gif", u"apng", u"webp"};
 constexpr SchemaAllowedValues kSchemaAllowed23 = {kSchemaStrings27, std::size(kSchemaStrings27)};
+constexpr SchemaString kRecordingFormatChoices[] = {u"mp4",  u"m4a",  u"gif",
+                                                    u"apng", u"webp", u"choose_at_export"};
+constexpr SchemaAllowedValues kRecordingFormatAllowed = {kRecordingFormatChoices,
+                                                         std::size(kRecordingFormatChoices)};
 constexpr SchemaString kRecordingAudioQualities[] = {u"medium", u"high", u"highest"};
 constexpr SchemaAllowedValues kRecordingAudioQualityAllowed = {kRecordingAudioQualities,
                                                                std::size(kRecordingAudioQualities)};
@@ -569,6 +576,7 @@ constexpr SchemaString kSchemaStrings28[] = {u"square", u"circle"};
 constexpr SchemaAllowedValues kSchemaAllowed24 = {kSchemaStrings28, std::size(kSchemaStrings28)};
 constexpr SchemaString kSchemaStrings29[] = {u"progress_bar", u"playback_time"};
 constexpr SchemaAllowedValues kSchemaAllowed25 = {kSchemaStrings29, std::size(kSchemaStrings29)};
+constexpr ConfigurationIntegerRange kRecordingProgressBarSizeRange{3, 32, 1};
 constexpr ConfigurationIntegerRange kSchemaRange11{8, 128, 1};
 constexpr SchemaString kSchemaStrings30[] = {u"h264_hw", u"h265_hw", u"h264", u"h265"};
 constexpr SchemaAllowedValues kSchemaAllowed26 = {kSchemaStrings30, std::size(kSchemaStrings30)};
@@ -838,6 +846,9 @@ constexpr SchemaString kHiDpiImageScalingValues[] = {u"disabled", u"auto", u"125
                                                      u"275",      u"300",  u"325", u"350"};
 constexpr SchemaAllowedValues kHiDpiImageScalingAllowed = {kHiDpiImageScalingValues,
                                                            std::size(kHiDpiImageScalingValues)};
+constexpr SchemaString kPinnedImageScalingEffects[] = {u"smooth", u"sharp"};
+constexpr SchemaAllowedValues kPinnedImageScalingEffectsAllowed{
+    kPinnedImageScalingEffects, std::size(kPinnedImageScalingEffects)};
 
 constexpr SchemaString kSchemaStrings127[] = {u"follow_mouse_movement", u"follow_mouse_position"};
 constexpr SchemaAllowedValues kSchemaAllowed58 = {kSchemaStrings127, std::size(kSchemaStrings127)};
@@ -872,6 +883,9 @@ constexpr SchemaAllowedValues kSchemaAllowed70 = {kSchemaStrings139, std::size(k
 constexpr SchemaString kSchemaStrings140[] = {u"auto", u"dxgi", u"wgc", u"gdi"};
 constexpr SchemaAllowedValues kSchemaAllowed71 = {kSchemaStrings140, std::size(kSchemaStrings140)};
 constexpr SchemaString kSchemaStrings141[] = {u"msaa", u"uia"};
+constexpr SchemaString kHistoryViewModes[] = {u"list", u"grid"};
+constexpr SchemaAllowedValues kHistoryViewModeValues = {kHistoryViewModes,
+                                                        std::size(kHistoryViewModes)};
 constexpr SchemaAllowedValues kSchemaAllowed72 = {kSchemaStrings141, std::size(kSchemaStrings141)};
 constexpr ConfigurationIntegerRange kSchemaRange24{CaptureHistoryPolicy::MinimumRetentionDays,
                                                    CaptureHistoryPolicy::MaximumRetentionDays, 1};
@@ -1035,6 +1049,10 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::Integer},
     {u"interface/pinned_window_management_page_size", integerDefault(10),
      ConfigurationValueKind::Integer},
+    {u"interface/screenshot_history_view_mode", stringDefault(u"list"),
+     ConfigurationValueKind::String, nullptr, &kHistoryViewModeValues},
+    {u"interface/pinned_window_management_view_mode", stringDefault(u"list"),
+     ConfigurationValueKind::String, nullptr, &kHistoryViewModeValues},
     {u"interface/main_window_geometry", emptyObjectDefault(), ConfigurationValueKind::Structured},
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     {u"interface/translation_window_geometry", emptyObjectDefault(),
@@ -1189,7 +1207,9 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"screen_recording/loop_animated_images", booleanDefault(true),
      ConfigurationValueKind::Boolean},
     {u"screen_recording/output_format", stringDefault(u"mp4"), ConfigurationValueKind::String,
-     nullptr, &kSchemaAllowed23},
+     nullptr, &kRecordingFormatAllowed},
+    {u"screen_recording/last_trim_export_format", stringDefault(u"mp4"),
+     ConfigurationValueKind::String, nullptr, &kSchemaAllowed23},
     {u"screen_recording/mouse_trail_color", stringDefault(u"#00000000"),
      ConfigurationValueKind::String},
     {u"screen_recording/mouse_click_color", stringDefault(u"#00000000"),
@@ -1230,6 +1250,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::Boolean},
     {u"screen_recording/post_processing_effect", stringDefault(u"progress_bar"),
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed25},
+    {u"screen_recording/progress_bar_size", integerDefault(12), ConfigurationValueKind::Integer,
+     &kRecordingProgressBarSizeRange},
     {u"screen_recording/progress_bar_color", stringDefault(u"#1677FFFF"),
      ConfigurationValueKind::String},
     {u"screen_recording/show_cursor", booleanDefault(true), ConfigurationValueKind::Boolean},
@@ -1635,6 +1657,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"pin_to_screen/text_color", stringDefault(u"system"), ConfigurationValueKind::String},
     {u"pin_to_screen/text_background_color", stringDefault(u"system"),
      ConfigurationValueKind::String},
+    {u"pin_to_screen/image_scaling_effect", stringDefault(u"smooth"),
+     ConfigurationValueKind::String, nullptr, &kPinnedImageScalingEffectsAllowed},
     {u"pin_to_screen/show_border_by_default", booleanDefault(true),
      ConfigurationValueKind::Boolean},
     {u"pin_to_screen/border_width", integerDefault(1), ConfigurationValueKind::Integer,
@@ -1681,6 +1705,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"pin_to_screen/duplicate_content_action", stringDefault(u"shake_window"),
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed46},
     {u"pin_to_screen/auto_resize_window", booleanDefault(true), ConfigurationValueKind::Boolean},
+    {u"pin_to_screen/ignore_image_processing_on_export", emptyArrayDefault(),
+     ConfigurationValueKind::StringList, nullptr, &kIgnoredPinExportProcessingAllowed},
     {u"tray/enabled", booleanDefault(true), ConfigurationValueKind::Boolean},
     {u"tray/use_system_icon_color", booleanDefault(false), ConfigurationValueKind::Boolean},
     {u"tray/icon", stringDefault(u"default"), ConfigurationValueKind::String, nullptr,
@@ -1737,6 +1763,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::Boolean},
     {u"screenshot/shutter_sound_notification", stringsDefault(kDefaultShutterSoundTargets),
      ConfigurationValueKind::StringList, nullptr, &kShutterSoundTargetsAllowed},
+    {u"screenshot/play_shutter_sound_on_export", booleanDefault(false),
+     ConfigurationValueKind::Boolean},
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
     {u"screenshot/auto_recognize_qr_code", booleanDefault(true), ConfigurationValueKind::Boolean},
 #endif

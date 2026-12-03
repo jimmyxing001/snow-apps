@@ -105,6 +105,7 @@ bool styleToolbarStatesEqual(const SnowStyleToolbarState& lhs, const SnowStyleTo
            lhs.magnifier_style.factor == rhs.magnifier_style.factor &&
            lhs.magnifier_style.connection_type == rhs.magnifier_style.connection_type &&
            lhs.magnifier_style.source_outline == rhs.magnifier_style.source_outline &&
+           lhs.magnifier_style.sharp_magnification == rhs.magnifier_style.sharp_magnification &&
            lhs.magnifier_style.leader_arrowhead == rhs.magnifier_style.leader_arrowhead &&
            lhs.magnifier_style.arrow_ratio == rhs.magnifier_style.arrow_ratio &&
            cornerRadiiEqual(lhs.magnifier_style.corner_radii, rhs.magnifier_style.corner_radii) &&
@@ -113,8 +114,10 @@ bool styleToolbarStatesEqual(const SnowStyleToolbarState& lhs, const SnowStyleTo
 
 bool watermarkConfigsEqual(const SnowWatermarkConfig& lhs, const SnowWatermarkConfig& rhs) {
     return colorsEqual(lhs.color, rhs.color) && lhs.font_size == rhs.font_size &&
-           lhs.angle == rhs.angle && lhs.gap == rhs.gap && lhs.opacity == rhs.opacity &&
-           lhs.bold == rhs.bold && lhs.italic == rhs.italic &&
+           lhs.angle == rhs.angle && lhs.mirrored == rhs.mirrored &&
+           lhs.canvas_quarter_turns == rhs.canvas_quarter_turns &&
+           lhs.canvas_mirrored == rhs.canvas_mirrored && lhs.gap == rhs.gap &&
+           lhs.opacity == rhs.opacity && lhs.bold == rhs.bold && lhs.italic == rhs.italic &&
            lhs.horizontal_align == rhs.horizontal_align &&
            snow_canvas_utf8::fieldsEqual(lhs.text_utf8, lhs.text_utf8_len, rhs.text_utf8,
                                          rhs.text_utf8_len, SNOW_WATERMARK_TEXT_CAPACITY) &&

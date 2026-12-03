@@ -2010,6 +2010,10 @@
             <translation>Применяется, когда «Копировать текущий вид» копирует изображение</translation>
         </message>
         <message>
+            <source>Applies when Normal screenshot is selected</source>
+            <translation>Действует, если выбран «Обычный скриншот»</translation>
+        </message>
+        <message>
             <source>Apply to recognized text when editing or copying</source>
             <translation>Применять к распознанному тексту при редактировании и копировании</translation>
         </message>
@@ -3422,6 +3426,10 @@
             <translation>Значок</translation>
         </message>
         <message>
+            <source>Ignore image processing on export</source>
+            <translation>Игнорировать обработку изображения при экспорте</translation>
+        </message>
+        <message>
             <source>Image and document files</source>
             <translation>Файлы изображений и документов</translation>
         </message>
@@ -3454,6 +3462,10 @@
             <translation>Формат изображения</translation>
         </message>
         <message>
+            <source>Image processing options</source>
+            <translation>Параметры обработки изображения</translation>
+        </message>
+        <message>
             <source>Image quality</source>
             <translation>Качество изображения</translation>
         </message>
@@ -3462,8 +3474,20 @@
             <translation>Распознавание изображений</translation>
         </message>
         <message>
+            <source>Image rendering</source>
+            <translation>Отрисовка изображения</translation>
+        </message>
+        <message>
+            <source>Image sampling for pinned content and scaled exports</source>
+            <translation>Интерполяция изображений в закреплённых окнах и при экспорте с масштабированием</translation>
+        </message>
+        <message>
             <source>Image save directory</source>
             <translation>Каталог сохранения изображений</translation>
+        </message>
+        <message>
+            <source>Image scaling effect</source>
+            <translation>Режим масштабирования изображения</translation>
         </message>
         <message>
             <source>Image size</source>
@@ -3950,6 +3974,10 @@
             <translation>Только при отображении</translation>
         </message>
         <message>
+            <source>Opacity</source>
+            <translation>Непрозрачность</translation>
+        </message>
+        <message>
             <source>Open a canvas on the current display or toggle click-through</source>
             <translation>Открыть холст на текущем дисплее или переключить пропуск кликов</translation>
         </message>
@@ -4204,6 +4232,10 @@
         <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>Повторно воспроизводить сохранённые записи GIF, APNG и WebP</translation>
+        </message>
+        <message>
+            <source>Play shutter sound on export</source>
+            <translation>Воспроизводить звук затвора при экспорте</translation>
         </message>
         <message>
             <source>Portrait A4</source>
@@ -4622,6 +4654,10 @@
             <translation>Сохранённые скриншоты</translation>
         </message>
         <message>
+            <source>Scale</source>
+            <translation>Масштаб</translation>
+        </message>
+        <message>
             <source>Scale down to 28.6% (350%)</source>
             <translation>Уменьшить до 28,6 % (350 %)</translation>
         </message>
@@ -5014,6 +5050,14 @@
             <translation>Общие настройки экспорта изображений для окон скриншотов и закреплённых окон</translation>
         </message>
         <message>
+            <source>Sharp</source>
+            <translation>Резкое</translation>
+        </message>
+        <message>
+            <source>Sharp keeps pixel edges crisp when enlarging. Both modes smooth reductions</source>
+            <translation>Резкий режим сохраняет чёткие границы пикселей при увеличении. При уменьшении оба режима используют сглаживание</translation>
+        </message>
+        <message>
             <source>Shortcut hint opacity</source>
             <translation>Непрозрачность подсказок горячих клавиш</translation>
         </message>
@@ -5192,6 +5236,10 @@
         <message>
             <source>Smart selection</source>
             <translation>Умное выделение</translation>
+        </message>
+        <message>
+            <source>Smooth</source>
+            <translation>Плавное</translation>
         </message>
         <message>
             <source>Snow Shot</source>
@@ -5532,6 +5580,14 @@
         <message>
             <source>Top right</source>
             <translation>Сверху справа</translation>
+        </message>
+        <message>
+            <source>Transform</source>
+            <translation>Преобразование</translation>
+        </message>
+        <message>
+            <source>Transform includes rotation and both flips</source>
+            <translation>Преобразование включает поворот и отражение по обеим осям</translation>
         </message>
         <message>
             <source>Translate selected text</source>

@@ -35,16 +35,22 @@ struct ScreenshotPinnedViewportExportSource final {
     std::optional<ScreenshotClipboardPlacement> clipboardPlacement = std::nullopt;
     std::optional<ScreenshotClipboardAppearance> clipboardAppearance = std::nullopt;
     // Original sampling context may extend beyond the visible background image.
+    // When canvas axes differ, supply document-space donors for filters and magnifiers.
+    // Ordinary shapes can paint directly over the projected background.
     QList<SnowCanvasBaseImageSource> samplingSources = {};
-    // Optional output clip in the unchanged document coordinate system.
+    // Optional output clip in export canvas coordinates.
     std::optional<QRectF> visibleCanvasRect = std::nullopt;
     ScreenshotTextAnnotationRenderSnapshot textAnnotations = {};
     std::optional<ScreenshotRecognitionImageSnapshot> recognitionOverlay = std::nullopt;
     QImage presentationImage = {};
     QRectF presentationCanvasRect = {};
     // Runs on the export worker if the display background is still being prepared.
-    std::function<bool(ScreenshotRecognitionImageSnapshot&, const std::function<bool()>&)>
+    std::function<bool(ScreenshotRecognitionImageSnapshot&, const QImage&,
+                       const std::function<bool()>&)>
         prepareRecognitionOverlay = {};
+    // Drawing objects remain in displayed pin coordinates when orientation is omitted.
+    QTransform documentToCanvas = {};
+    Qt::TransformationMode upscalingMode = Qt::SmoothTransformation;
 };
 
 // A styled crop retains the full composition domain and its original pixel phase.
@@ -248,6 +254,20 @@ class ScreenshotExportArtifact final : public QObject {
                                             QDateTime requestedAt = {});
     [[nodiscard]] std::optional<ScreenshotClipboardPlacement> clipboardPlacement() const;
     [[nodiscard]] std::optional<ScreenshotClipboardAppearance> clipboardAppearance() const;
+    struct PreparedFileWriter {
+        qint64 workingBytes = 0;
+        std::function<ScreenshotImageFileSaveResult(const QString&, const std::function<bool()>&,
+                                                    bool retainFile)>
+            write;
+    };
+    using FileWriterCallback = std::function<void(PreparedFileWriter, QString)>;
+    // The callback runs on the artifact's thread, possibly inline. The returned writer
+    // owns the prepared data and can run on a worker.
+    [[nodiscard]] bool requestPreparedFileWriter(QObject* receiver,
+                                                 ScreenshotImageFileFormat format,
+                                                 ScreenshotImageEncodingOptions encoding,
+                                                 ScreenshotPdfOptions pdf,
+                                                 FileWriterCallback callback);
     // Retain temporary output ownership until asynchronous writers finish after cancellation.
     [[nodiscard]] bool requestSaveToPath(QObject* receiver, QString path,
                                          ScreenshotImageFileFormat format,

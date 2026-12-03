@@ -2010,6 +2010,10 @@
             <translation>Applies when Copy current view copies an image</translation>
         </message>
         <message>
+            <source>Applies when Normal screenshot is selected</source>
+            <translation>Applies when Normal screenshot is selected</translation>
+        </message>
+        <message>
             <source>Apply to recognized text when editing or copying</source>
             <translation>Apply to recognized text when editing or copying</translation>
         </message>
@@ -3422,6 +3426,10 @@
             <translation>Icon</translation>
         </message>
         <message>
+            <source>Ignore image processing on export</source>
+            <translation>Ignore image processing on export</translation>
+        </message>
+        <message>
             <source>Image and document files</source>
             <translation>Image and document files</translation>
         </message>
@@ -3454,6 +3462,10 @@
             <translation>Image format</translation>
         </message>
         <message>
+            <source>Image processing options</source>
+            <translation>Image processing options</translation>
+        </message>
+        <message>
             <source>Image quality</source>
             <translation>Image quality</translation>
         </message>
@@ -3462,8 +3474,20 @@
             <translation>Image recognition</translation>
         </message>
         <message>
+            <source>Image rendering</source>
+            <translation>Image rendering</translation>
+        </message>
+        <message>
+            <source>Image sampling for pinned content and scaled exports</source>
+            <translation>Image sampling for pinned content and scaled exports</translation>
+        </message>
+        <message>
             <source>Image save directory</source>
             <translation>Image save directory</translation>
+        </message>
+        <message>
+            <source>Image scaling effect</source>
+            <translation>Image scaling effect</translation>
         </message>
         <message>
             <source>Image size</source>
@@ -3950,6 +3974,10 @@
             <translation>Only when displayed</translation>
         </message>
         <message>
+            <source>Opacity</source>
+            <translation>Opacity</translation>
+        </message>
+        <message>
             <source>Open a canvas on the current display or toggle click-through</source>
             <translation>Open a canvas on the current display or toggle click-through</translation>
         </message>
@@ -4204,6 +4232,10 @@
         <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>Play saved GIF, APNG, and WebP recordings repeatedly</translation>
+        </message>
+        <message>
+            <source>Play shutter sound on export</source>
+            <translation>Play shutter sound on export</translation>
         </message>
         <message>
             <source>Portrait A4</source>
@@ -4622,6 +4654,10 @@
             <translation>Saved screenshots</translation>
         </message>
         <message>
+            <source>Scale</source>
+            <translation>Scale</translation>
+        </message>
+        <message>
             <source>Scale down to 28.6% (350%)</source>
             <translation>Scale down to 28.6% (350%)</translation>
         </message>
@@ -5014,6 +5050,14 @@
             <translation>Shared image export settings for screenshot and pin-to-screen windows</translation>
         </message>
         <message>
+            <source>Sharp</source>
+            <translation>Sharp</translation>
+        </message>
+        <message>
+            <source>Sharp keeps pixel edges crisp when enlarging. Both modes smooth reductions</source>
+            <translation>Sharp keeps pixel edges crisp when enlarging. Both modes smooth reductions</translation>
+        </message>
+        <message>
             <source>Shortcut hint opacity</source>
             <translation>Shortcut hint opacity</translation>
         </message>
@@ -5192,6 +5236,10 @@
         <message>
             <source>Smart selection</source>
             <translation>Smart selection</translation>
+        </message>
+        <message>
+            <source>Smooth</source>
+            <translation>Smooth</translation>
         </message>
         <message>
             <source>Snow Shot</source>
@@ -5532,6 +5580,14 @@
         <message>
             <source>Top right</source>
             <translation>Top right</translation>
+        </message>
+        <message>
+            <source>Transform</source>
+            <translation>Transform</translation>
+        </message>
+        <message>
+            <source>Transform includes rotation and both flips</source>
+            <translation>Transform includes rotation and both flips</translation>
         </message>
         <message>
             <source>Translate selected text</source>

@@ -1714,13 +1714,30 @@
         "m4a",
         "gif",
         "apng",
-        "webp"
+        "webp",
+        "choose_at_export"
       ],
       "defaultJsonType": 3,
       "defaultStringIsNull": false,
       "defaultValue": "mp4",
       "integerRange": null,
       "key": "screen_recording/output_format",
+      "maximumListItems": -1,
+      "valueKind": "String"
+    },
+    {
+      "allowedStringValues": [
+        "mp4",
+        "m4a",
+        "gif",
+        "apng",
+        "webp"
+      ],
+      "defaultJsonType": 3,
+      "defaultStringIsNull": false,
+      "defaultValue": "mp4",
+      "integerRange": null,
+      "key": "screen_recording/last_trim_export_format",
       "maximumListItems": -1,
       "valueKind": "String"
     },
@@ -1973,6 +1990,20 @@
       "key": "screen_recording/post_processing_effect",
       "maximumListItems": -1,
       "valueKind": "String"
+    },
+    {
+      "allowedStringValues": [],
+      "defaultJsonType": 2,
+      "defaultStringIsNull": false,
+      "defaultValue": 12,
+      "integerRange": [
+        3,
+        32,
+        1
+      ],
+      "key": "screen_recording/progress_bar_size",
+      "maximumListItems": -1,
+      "valueKind": "Integer"
     },
     {
       "allowedStringValues": [],
@@ -5050,6 +5081,20 @@
       "valueKind": "Boolean"
     },
     {
+      "allowedStringValues": [
+        "opacity",
+        "scale",
+        "transform"
+      ],
+      "defaultJsonType": 4,
+      "defaultStringIsNull": false,
+      "defaultValue": [],
+      "integerRange": null,
+      "key": "pin_to_screen/ignore_image_processing_on_export",
+      "maximumListItems": -1,
+      "valueKind": "StringList"
+    },
+    {
       "allowedStringValues": [],
       "defaultJsonType": 1,
       "defaultStringIsNull": false,
@@ -5461,6 +5506,16 @@
       "key": "screenshot/shutter_sound_notification",
       "maximumListItems": -1,
       "valueKind": "StringList"
+    },
+    {
+      "allowedStringValues": [],
+      "defaultJsonType": 1,
+      "defaultStringIsNull": false,
+      "defaultValue": false,
+      "integerRange": null,
+      "key": "screenshot/play_shutter_sound_on_export",
+      "maximumListItems": -1,
+      "valueKind": "Boolean"
     },
     {
       "allowedStringValues": [],

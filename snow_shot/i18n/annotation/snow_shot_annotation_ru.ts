@@ -503,10 +503,6 @@
             <translation>Толщина линии расстояния %1</translation>
         </message>
         <message>
-            <source>Distance unit</source>
-            <translation>Единица измерения расстояния</translation>
-        </message>
-        <message>
             <source>Distribute horizontally</source>
             <translation>Распределить по горизонтали</translation>
         </message>
@@ -847,10 +843,6 @@
             <translation>Строчные буквы</translation>
         </message>
         <message>
-            <source>M4A</source>
-            <translation>M4A</translation>
-        </message>
-        <message>
             <source>Magnification factor</source>
             <translation>Кратность увеличения</translation>
         </message>
@@ -897,10 +889,6 @@
         <message>
             <source>Mixed</source>
             <translation>Смешанный</translation>
-        </message>
-        <message>
-            <source>More distance units</source>
-            <translation>Другие единицы расстояния</translation>
         </message>
         <message>
             <source>Mosaic</source>
@@ -1065,6 +1053,10 @@
         <message>
             <source>Progress bar color</source>
             <translation>Цвет индикатора выполнения</translation>
+        </message>
+        <message>
+            <source>Progress bar size</source>
+            <translation>Размер индикатора выполнения</translation>
         </message>
         <message>
             <source>Punctuation</source>
@@ -1269,6 +1261,10 @@
         <message>
             <source>Shape</source>
             <translation>Фигура</translation>
+        </message>
+        <message>
+            <source>Sharp magnification</source>
+            <translation>Чёткое увеличение</translation>
         </message>
         <message>
             <source>Show QR code</source>
@@ -1689,10 +1685,6 @@
         <message>
             <source>Watermark text</source>
             <translation>Текст водяного знака</translation>
-        </message>
-        <message>
-            <source>Webcam shape</source>
-            <translation>Форма веб-камеры</translation>
         </message>
         <message>
             <source>Webcam size</source>

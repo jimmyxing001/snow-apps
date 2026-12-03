@@ -297,6 +297,9 @@ pub struct SnowWatermarkConfig {
     pub font_size: f64,
     pub font_family_utf8_len: u32,
     pub font_family_utf8: [std::ffi::c_char; SNOW_FONT_FAMILY_UTF8_CAPACITY],
+    pub mirrored: u8,
+    pub canvas_quarter_turns: u8,
+    pub canvas_mirrored: u8,
     pub angle: f64,
     pub gap: f64,
     pub opacity: f64,
@@ -325,6 +328,9 @@ impl Default for SnowWatermarkConfig {
             font_size: 16.0,
             font_family_utf8_len: 0,
             font_family_utf8: [0; SNOW_FONT_FAMILY_UTF8_CAPACITY],
+            mirrored: 0,
+            canvas_quarter_turns: 0,
+            canvas_mirrored: 0,
             angle: 30.0,
             gap: 56.0,
             opacity: 0.16,
@@ -506,7 +512,8 @@ pub struct SnowMagnifierStyle {
     pub factor: f64,
     pub connection_type: SnowMagnifierConnectionType,
     pub source_outline: u8,
-    pub reserved: [u8; 3],
+    pub sharp_magnification: u8,
+    pub reserved: [u8; 2],
     pub leader_arrowhead: SnowArrowhead,
     pub corner_radii: SnowCornerRadii,
     pub arrow_ratio: f64,
@@ -525,7 +532,8 @@ pub const SNOW_MAGNIFIER_STYLE_PROPERTY_LEADER_ARROWHEAD: u32 = 32;
 pub const SNOW_MAGNIFIER_STYLE_PROPERTY_CORNER_RADII: u32 = 64;
 pub const SNOW_MAGNIFIER_STYLE_PROPERTY_ARROW_RATIO: u32 = 128;
 pub const SNOW_MAGNIFIER_STYLE_PROPERTY_SOURCE_OUTLINE: u32 = 256;
-pub const SNOW_MAGNIFIER_STYLE_PROPERTY_ALL: u32 = 511;
+pub const SNOW_MAGNIFIER_STYLE_PROPERTY_SHARP_MAGNIFICATION: u32 = 1 << 9;
+pub const SNOW_MAGNIFIER_STYLE_PROPERTY_ALL: u32 = (1 << 10) - 1;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -450,6 +450,8 @@ class ScreenshotToolPalette final : public QWidget,
     [[nodiscard]] bool recordingPostProcessingEnabled() const;
     void setRecordingPostProcessingEffect(const QString& effect);
     [[nodiscard]] QString recordingPostProcessingEffect() const;
+    void setRecordingProgressBarSize(int size);
+    [[nodiscard]] int recordingProgressBarSize() const;
     void setRecordingProgressBarColor(const QColor& color);
     [[nodiscard]] QColor recordingProgressBarColor() const;
     void setRecordingMouseTrailDurationMs(int value);
@@ -691,6 +693,7 @@ class ScreenshotToolPalette final : public QWidget,
     void recordingOutputFormatChanged(const QString& format);
     void recordingPostProcessingEnabledChanged(bool enabled);
     void recordingPostProcessingEffectChanged(const QString& effect);
+    void recordingProgressBarSizeChanged(int size);
     void recordingProgressBarColorChanged(const QColor& color);
     void recordingStartDelaySecondsChanged(int seconds);
     void recordingMouseTrailDurationMsChanged(int value);
@@ -817,12 +820,15 @@ class ScreenshotToolPalette final : public QWidget,
     [[nodiscard]] bool recordingDrawingBlocked() const;
     void updateRecordingDrawingControls();
     void refreshRecordingExportSettingsText();
+    void updateRecordingFormatMetrics();
     void refreshRecordingEffectSettingsModalText();
     void refreshRecordingMouseEffectIcons();
     void refreshRecordingMouseOptions();
     void refreshRecordingKeyboardOptions();
     void refreshRecordingFollowMouseOptions();
+    void refreshRecordingWebcamOptions();
     void refreshRecordingPostProcessingOptions();
+    void refreshRecordingOptionRadio(adqt::widgets::AdRadio* radio, const QString& label);
     void refreshRecordingHighlightSwatch();
     bool activateTableQrTool(Tool tool, bool toggleVisibleButton = true);
     void setTableQrEntryTool(Tool tool);
@@ -1160,8 +1166,10 @@ class ScreenshotToolPalette final : public QWidget,
     bool m_recordingFollowMouseSmoothMovement = true;
     bool m_recordingFollowMouseReduceJitter = true;
     adqt::widgets::AdButton* m_recordWebcamButton = nullptr;
+    adqt::widgets::AdPopover* m_recordWebcamPopover = nullptr;
+    QPointer<adqt::widgets::AdRadio> m_recordWebcamSquareRadio;
+    QPointer<adqt::widgets::AdRadio> m_recordWebcamCircleRadio;
     adqt::widgets::AdInputNumber* m_recordWebcamSizeInput = nullptr;
-    adqt::widgets::AdSelect* m_recordWebcamShapeSelect = nullptr;
     bool m_recordingWebcamEnabled = false;
     int m_recordingWebcamSize = 150;
     QString m_recordingWebcamShape = QStringLiteral("square");
@@ -1169,10 +1177,12 @@ class ScreenshotToolPalette final : public QWidget,
     adqt::widgets::AdPopover* m_recordPostProcessingPopover = nullptr;
     QPointer<adqt::widgets::AdRadio> m_recordProgressBarRadio;
     QPointer<adqt::widgets::AdRadio> m_recordPlaybackTimeRadio;
+    adqt::widgets::AdInputNumber* m_recordProgressBarSizeInput = nullptr;
     adqt::widgets::AdColorPicker* m_recordProgressBarColorPicker = nullptr;
     // The controller reconciles palette state with recording preferences.
     bool m_recordPlaybackTimeSelected = false;
     bool m_recordPostProcessingEnabled = false;
+    int m_recordProgressBarSize = 12;
     QColor m_recordProgressBarColor{22, 119, 255};
     adqt::widgets::AdButton* m_recordSettingsButton = nullptr;
     adqt::widgets::AdButton* m_recordPreferencesButton = nullptr;

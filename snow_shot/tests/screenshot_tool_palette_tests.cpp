@@ -1,10 +1,12 @@
 #include <QVBoxLayout>
+#include <QScrollArea>
 #include "snow_shot/presentation/screenshotcanvastools.h"
 #include "palette_style_edit_test_support.h"
 #include "snow_shot/shortcuts/annotationoptionshortcut.h"
 #include "physical_key_test_support.h"
 #include "cloud_upload_test_support.h"
 #include "snow_shot/presentation/screenshotregiontypecontrol.h"
+#include "snow_shot/presentation/recordinginputs.h"
 #include "snow_shot/presentation/screenshottoolpalette.h"
 #include "snow_shot/presentation/screenshottoolbarmainpanel.h"
 #include "snow_shot/ocrtextoptions.h"
@@ -54,6 +56,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QStyle>
+#include <QStyleOptionFrame>
 #include <QGridLayout>
 #include <QHash>
 #include <QHelpEvent>
@@ -76,6 +79,7 @@
 #include <QTemporaryDir>
 #include <QTextDocument>
 #include <QTimer>
+#include <QToolButton>
 #include <QTranslator>
 #include <QWindow>
 #include <QSlider>
@@ -858,6 +862,85 @@ void recordingFollowMouseOptionsAreIndependentAndLazy() {
             "starting a recording disables and dismisses Follow mouse options");
 }
 
+void recordingWebcamShapeOptionsBindState() {
+    ScreenshotToolPalette::Options options;
+    options.showRecordingControls = true;
+    options.recordingDrawingMode = true;
+    ScreenshotToolPalette palette(options);
+    auto* exportSettings = palette.findChild<adqt::widgets::AdButton*>(
+        QStringLiteral("screenRecordingExportSettings"));
+    require(exportSettings, "webcam options require the export settings row");
+    if (!palette.recordingExportSettingsVisible())
+        exportSettings->click();
+    auto* trigger =
+        palette.findChild<adqt::widgets::AdButton*>(QStringLiteral("screenRecordingWebcam"));
+    auto* popover = palette.findChild<adqt::widgets::AdPopover*>(
+        QStringLiteral("screenRecordingWebcamPopover"));
+    require(trigger && popover && !popover->contentWidget() && popover->sourceWidget() == trigger &&
+                popover->triggers() == adqt::widgets::AdPopover::Trigger::Hover &&
+                popover->placement() == adqt::widgets::AdPopover::Placement::Bottom &&
+                popover->popupLayerMode() == adqt::widgets::AdPopover::PopupLayerMode::QtTool,
+            "webcam shape uses a lazy hover popover on the webcam button");
+    palette.show();
+    palette.prepareForDisplay();
+    QCoreApplication::processEvents();
+
+    QStringList edits;
+    QObject::connect(&palette, &ScreenshotToolPalette::recordingWebcamShapeChanged, &palette,
+                     [&](const QString& shape) { edits.append(shape); });
+    QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+    QCoreApplication::sendEvent(trigger, &down);
+    require(popover->isVisible() && popover->contentWidget(),
+            "keyboard navigation opens webcam options");
+    const auto squareName = QStringLiteral("screenRecordingWebcamSquare");
+    const auto circleName = QStringLiteral("screenRecordingWebcamCircle");
+    auto* square = popover->contentWidget()->findChild<adqt::widgets::AdRadio*>(squareName);
+    auto* circle = popover->contentWidget()->findChild<adqt::widgets::AdRadio*>(circleName);
+    require(popover->title().isEmpty() && popover->contentWidget()->layout()->count() == 2,
+            "webcam shape popover contains only the two radio options");
+    require(square && circle && square->isChecked() && !circle->isChecked(),
+            "square is the default webcam shape");
+    circle->click();
+    circle->click();
+    require(!square->isChecked() && circle->isChecked() && !palette.recordingWebcamEnabled() &&
+                palette.recordingWebcamShape() == QStringLiteral("circle") &&
+                edits == QStringList{QStringLiteral("circle")},
+            "changing shape emits one edit and leaves webcam capture off");
+    square->click();
+    palette.setRecordingWebcamShape(QStringLiteral("circle"));
+    require(circle->isChecked() && !square->isChecked() &&
+                edits == QStringList{QStringLiteral("circle"), QStringLiteral("square")},
+            "each radio changes the shape and preference synchronization emits no edits");
+
+    RecordingOptionsTranslator translator;
+    QCoreApplication::installTranslator(&translator);
+    QCoreApplication::processEvents();
+    require(popover->title().isEmpty() && square->text() == QStringLiteral("Translated Square") &&
+                circle->text() == QStringLiteral("Translated Circle") &&
+                square->accessibleName() == square->text() &&
+                circle->accessibleName() == circle->text() && circle->isChecked(),
+            "open webcam options retranslate and keep the selected shape");
+    QCoreApplication::removeTranslator(&translator);
+
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(circle, &escape);
+    require(!popover->isVisible() && !popover->contentWidget(),
+            "Escape closes and releases the webcam options");
+    popover->show();
+    require(
+        popover->contentWidget() &&
+            popover->contentWidget()->findChild<adqt::widgets::AdRadio*>(circleName)->isChecked(),
+        "reopening restores the selected shape");
+    palette.setRecordingOutputFormat(QStringLiteral("m4a"));
+    require(!popover->isEnabled() && !popover->isVisible() && !trigger->isEnabled(),
+            "audio-only recording hides and disables webcam options");
+    palette.setRecordingOutputFormat(QStringLiteral("mp4"));
+    popover->show();
+    palette.setRecordingSession(ScreenshotToolPalette::RecordingSessionStatus::starting());
+    require(!popover->isEnabled() && !popover->isVisible() && !trigger->isEnabled(),
+            "starting a recording disables and dismisses webcam options");
+}
+
 void recordingExportOptionsCloseAfterPointerEditing() {
     ScreenshotToolPalette::Options options;
     options.showRecordingControls = true;
@@ -904,6 +987,7 @@ void recordingExportOptionsCloseAfterPointerEditing() {
         {"screenRecordingFollowMousePopover", "screenRecordingFollowMouseSmoothMovement"},
         {"screenRecordingKeyboardPopover", "screenRecordingRecordNumberKeys"},
         {"screenRecordingCursorPopover", "screenRecordingMouseHighlight"},
+        {"screenRecordingWebcamPopover", "screenRecordingWebcamCircle"},
         {"screenRecordingPostProcessingPopover", "screenRecordingShowPlaybackTime"},
     };
     for (const auto& [popupName, optionName] : popupOptions) {
@@ -977,6 +1061,26 @@ void recordingPostProcessingOptionsBindState() {
                 popover->placement() == adqt::widgets::AdPopover::Placement::Bottom &&
                 popover->popupLayerMode() == adqt::widgets::AdPopover::PopupLayerMode::QtTool,
             "post-processing must use a downward native hover popover");
+    const auto translated = [](const char* source) {
+        return QCoreApplication::translate("ScreenshotToolPalette", source);
+    };
+    const auto requireRecordingButtonLabels = [&] {
+        const std::pair<const char*, const char*> labels[] = {
+            {"screenRecordingShowCursor", "Show cursor in recording"},
+            {"screenRecordingShowKeyboard", "Show keystrokes in recording"},
+            {"screenRecordingFollowMouse", "Follow mouse"},
+            {"screenRecordingWebcam", "Record webcam"},
+            {"screenRecordingPostProcessing", "Post-processing effects"},
+        };
+        for (const auto& [objectName, source] : labels) {
+            auto* control =
+                palette.findChild<adqt::widgets::AdButton*>(QString::fromLatin1(objectName));
+            require(control && control->toolTip().isEmpty() &&
+                        control->accessibleName() == translated(source),
+                    "recording effect buttons need accessible names without hover tooltips");
+        }
+    };
+    requireRecordingButtonLabels();
     keyboard->click();
     button->click();
     for (const bool hovered : {false, true}) {
@@ -1049,6 +1153,7 @@ void recordingPostProcessingOptionsBindState() {
     require(button->height() == keyboard->height() && progress->font().pixelSize() == 21 &&
                 popover->contentWidget()->layout()->spacing() == 12,
             "post-processing button and radio options must follow toolbar scale");
+    requireRecordingButtonLabels();
     require(palette.setPhysicalScale(1.0), "restore the recording toolbar scale");
     auto& language = snow_shot::presentation::LanguageManager::instance();
     const QStringList locales{QStringLiteral("en_US"), QStringLiteral("zh_CN"),
@@ -1056,12 +1161,8 @@ void recordingPostProcessingOptionsBindState() {
     for (const auto& locale : locales) {
         require(language.setLanguage(locale), "post-processing translation catalog must load");
         QCoreApplication::processEvents();
-        const auto translated = [](const char* source) {
-            return QCoreApplication::translate("ScreenshotToolPalette", source);
-        };
+        requireRecordingButtonLabels();
         require(progress && playback &&
-                    button->accessibleName() == translated("Post-processing effects") &&
-                    button->toolTip() == translated("Post-processing effects") &&
                     progress->text() == translated("Show progress bar") &&
                     progress->accessibleName() == translated("Show progress bar") &&
                     playback->text() == translated("Show playback time") &&
@@ -1182,6 +1283,7 @@ void recordingEffectSettingsModal() {
         adqt::widgets::AdInputNumber* keyboardSize = nullptr;
         adqt::widgets::AdColorPicker* background = nullptr;
         adqt::widgets::AdColorPicker* foreground = nullptr;
+        adqt::widgets::AdInputNumber* progressSize = nullptr;
         adqt::widgets::AdColorPicker* progressBar = nullptr;
     };
     // Every open rebuilds the dialog, so pointers must be re-acquired and never
@@ -1206,12 +1308,9 @@ void recordingEffectSettingsModal() {
         auto* webcamSize =
             settings.modal->contentWidget()->findChild<adqt::widgets::AdInputNumber*>(
                 QStringLiteral("screenRecordingWebcamSize"));
-        auto* webcamShape = settings.modal->contentWidget()->findChild<adqt::widgets::AdSelect*>(
-            QStringLiteral("screenRecordingWebcamShape"));
         require(webcamSize && webcamSize->minimum() == 50 && webcamSize->maximum() == 500 &&
-                    webcamSize->value() == palette.recordingWebcamSize() && webcamShape &&
-                    webcamShape->currentValue().toString() == palette.recordingWebcamShape(),
-                "dialog recreation restores webcam size and shape");
+                    webcamSize->value() == palette.recordingWebcamSize(),
+                "dialog recreation restores webcam size");
         require(settings.modal != nullptr && settings.modal->isOpen(),
                 "clicking Settings must build and open the modal");
         auto* surface = settings.modal->contentWidget()->window();
@@ -1225,8 +1324,11 @@ void recordingEffectSettingsModal() {
         require(settings.modal == palette.findChild<adqt::widgets::AdModal*>(
                                       QStringLiteral("screenRecordingEffectSettingsModal")),
                 "the rebuilt modal must keep its object name");
-        settings.form = qobject_cast<adqt::widgets::AdForm*>(settings.modal->contentWidget());
+        settings.form = settings.modal->contentWidget()->findChild<adqt::widgets::AdForm*>(
+            QStringLiteral("screenRecordingEffectSettingsForm"));
         require(settings.form != nullptr, "settings must use the Ant Design form");
+        require(!settings.form->field(QStringLiteral("webcamShape")),
+                "webcam shape lives on the toolbar instead of the effect form");
         settings.duration = settings.form->findChild<adqt::widgets::AdInputNumber*>(
             QStringLiteral("screenRecordingMouseTrailDuration"));
         settings.keyboardSize = settings.form->findChild<adqt::widgets::AdInputNumber*>(
@@ -1235,10 +1337,12 @@ void recordingEffectSettingsModal() {
             QStringLiteral("screenRecordingKeyboardBackgroundColor"));
         settings.foreground = settings.form->findChild<adqt::widgets::AdColorPicker*>(
             QStringLiteral("screenRecordingKeyboardForegroundColor"));
+        settings.progressSize = settings.form->findChild<adqt::widgets::AdInputNumber*>(
+            QStringLiteral("screenRecordingProgressBarSize"));
         settings.progressBar = settings.form->findChild<adqt::widgets::AdColorPicker*>(
             QStringLiteral("screenRecordingProgressBarColor"));
         require(settings.duration && settings.keyboardSize && settings.background &&
-                    settings.foreground && settings.progressBar,
+                    settings.foreground && settings.progressSize && settings.progressBar,
                 "the rebuilt form must expose every effect control");
         return settings;
     };
@@ -1281,13 +1385,8 @@ void recordingEffectSettingsModal() {
             "keyboard size must expose pixel bounds and default");
     auto* webcamSize =
         form->findChild<adqt::widgets::AdInputNumber*>(QStringLiteral("screenRecordingWebcamSize"));
-    auto* webcamShape =
-        form->findChild<adqt::widgets::AdSelect*>(QStringLiteral("screenRecordingWebcamShape"));
     webcamSize->setValue(500);
-    webcamShape->setCurrentValue(QStringLiteral("circle"));
-    require(palette.recordingWebcamSize() == 500 &&
-                palette.recordingWebcamShape() == QStringLiteral("circle"),
-            "webcam size and shape apply immediately");
+    require(palette.recordingWebcamSize() == 500, "webcam size applies immediately");
     palette.setRecordingWebcamSize(49);
     require(webcamSize->value() == 50, "webcam size clamps to 50");
     palette.setRecordingWebcamSize(501);
@@ -1325,15 +1424,103 @@ void recordingEffectSettingsModal() {
     if (!snapshotPath.isEmpty()) {
         require(form->window()->grab().save(snapshotPath), "settings snapshot must save");
     }
-    const QRect first = form->field(QStringLiteral("duration"))->geometry();
-    const QRect left = form->field(QStringLiteral("background"))->geometry();
-    const QRect right = form->field(QStringLiteral("foreground"))->geometry();
-    const QRect progressBar = form->field(QStringLiteral("progressBarColor"))->geometry();
-    require(progressBar.top() > form->field(QStringLiteral("highlightColor"))->geometry().top() &&
-                progressBar.width() == form->width() && opened.progressBar->width() == 154 &&
-                opened.progressBar->triggerTextVisible() &&
+    const QList<QStringList> rows{
+        {QStringLiteral("duration")},
+        {QStringLiteral("webcamSize")},
+        {QStringLiteral("keyboardSize"), QStringLiteral("background")},
+        {QStringLiteral("foreground")},
+        {QStringLiteral("highlightColor"), QStringLiteral("highlightRadius")},
+        {QStringLiteral("highlightPreview")},
+        {QStringLiteral("progressBarSize"), QStringLiteral("progressBarColor")},
+    };
+    int previousBottom = -1;
+    const QRect first = form->field(rows.first().first())->geometry();
+    for (const auto& row : rows) {
+        const QRect left = form->field(row.first())->geometry();
+        require(left.top() > previousBottom && left.left() == first.left() &&
+                    left.width() == first.width() && left.width() < form->width() / 2,
+                "each effect row starts in the same single-width left column");
+        previousBottom = left.bottom();
+        if (row.size() == 2) {
+            const QRect right = form->field(row.last())->geometry();
+            require(right.top() == left.top() && right.left() > left.right() &&
+                        qAbs(right.width() - left.width()) <= 1 && form->rect().contains(right),
+                    "paired effects share one row with equal column widths");
+            previousBottom = qMax(previousBottom, right.bottom());
+        }
+    }
+    QStringList expectedFocusOrder;
+    for (const auto& row : rows)
+        expectedFocusOrder.append(row);
+    expectedFocusOrder.removeAll(QStringLiteral("highlightPreview"));
+    QStringList focusOrder;
+    for (auto* next = form->nextInFocusChain(); next != form; next = next->nextInFocusChain()) {
+        if (!next->isVisible() || !(next->focusPolicy() & Qt::TabFocus))
+            continue;
+        for (auto* item : form->items()) {
+            if (item->isAncestorOf(next) && !focusOrder.contains(item->fieldKey()))
+                focusOrder.append(item->fieldKey());
+        }
+    }
+    require(focusOrder == expectedFocusOrder,
+            qPrintable(QStringLiteral("effect tab order: %1").arg(focusOrder.join(u','))));
+    auto* scroll = qobject_cast<QScrollArea*>(modal->contentWidget());
+    require(scroll != nullptr, "the settings body supports scrolling");
+    const QSize naturalSize = form->window()->size();
+    const int formHeight = form->hasHeightForWidth()
+                               ? form->heightForWidth(scroll->viewport()->width())
+                               : form->sizeHint().height();
+    if (naturalSize.height() < form->window()->screen()->availableGeometry().height() - 32) {
+        require(form->height() == formHeight && scroll->viewport()->height() == formHeight &&
+                    scroll->viewport()->rect().contains(
+                        QRect(opened.progressBar->mapTo(scroll->viewport(), QPoint()),
+                              opened.progressBar->rect().size())),
+                "the effects window fits the form's natural height when the screen has room");
+    }
+    modal->setWindowPreferredSize(QSize(naturalSize.width(), 360));
+    flushLayout();
+    scroll->ensureWidgetVisible(duration);
+    auto* close = modal->closeButton();
+    require(close != nullptr && close->isVisible(), "the short dialog must expose Close");
+    form->window()->activateWindow();
+    close->setFocus(Qt::OtherFocusReason);
+    flushLayout();
+    const auto progressPickerBounds = [&] {
+        return QRect(opened.progressBar->mapTo(scroll->viewport(), QPoint()),
+                     opened.progressBar->rect().size());
+    };
+    require(close->hasFocus() && !scroll->viewport()->rect().intersects(progressPickerBounds()),
+            "the picker must be outside the viewport before navigating back from Close");
+    QKeyEvent backtab(QEvent::KeyPress, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(close, &backtab);
+    flushLayout();
+    require(opened.progressBar->isAncestorOf(QApplication::focusWidget()) &&
+                scroll->viewport()->rect().contains(progressPickerBounds()),
+            "Shift+Tab from Close must reveal and focus the final color picker");
+    auto* done = modal->acceptButton();
+    require(done->text() == QStringLiteral("Done") && done->isVisible() &&
+                form->window()->rect().contains(
+                    QRect(done->mapTo(form->window(), QPoint()), done->size())),
+            "Done remains reachable in a short window");
+    modal->setWindowPreferredSize({});
+    flushLayout();
+    require(form->window()->size() == naturalSize,
+            "restoring content-based sizing fits the form again");
+    require(opened.progressBar->triggerTextVisible() &&
                 opened.progressBar->value().solidColor == QColor(22, 119, 255),
-            "progress bar color must use a final full-width form row with the existing picker");
+            "the progress bar color picker shows the saved color");
+    require(opened.progressSize->minimum() == 3 && opened.progressSize->maximum() == 32 &&
+                opened.progressSize->singleStep() == 1 && opened.progressSize->decimals() == 0 &&
+                opened.progressSize->suffixText() == QStringLiteral("px") &&
+                opened.progressSize->value() == 12,
+            "bar size is an integer pixel height");
+    int progressSizeChanges = 0;
+    QObject::connect(&palette, &ScreenshotToolPalette::recordingProgressBarSizeChanged, &palette,
+                     [&](int) { ++progressSizeChanges; });
+    opened.progressSize->setValue(3);
+    opened.progressSize->setValue(32);
+    require(progressSizeChanges == 2 && palette.recordingProgressBarSize() == 32,
+            "both size limits apply immediately");
     const auto configuration =
         snow_shot::storage::ApplicationStorage::instance().configuration().snapshot();
     opened.progressBar->commitValue(adqt::widgets::AdColorValue::solid(QColor(20, 100, 200, 128)));
@@ -1350,6 +1537,11 @@ void recordingEffectSettingsModal() {
         require(form->field(QStringLiteral("progressBarColor"))->label() == label &&
                     opened.progressBar->accessibleName() == label,
                 "progress bar color label and accessible name must retranslate in place");
+        const auto sizeLabel =
+            QCoreApplication::translate("ScreenshotToolPalette", "Progress bar size");
+        require(form->field(QStringLiteral("progressBarSize"))->label() == sizeLabel &&
+                    opened.progressSize->accessibleName() == sizeLabel,
+                "progress bar size retranslates while open");
         const auto radiusLabel =
             QCoreApplication::translate("ScreenshotToolPalette", "Mouse highlight radius");
         require(form->field(QStringLiteral("highlightRadius"))->label() == radiusLabel &&
@@ -1359,34 +1551,9 @@ void recordingEffectSettingsModal() {
                 "highlight radius label and accessible name retranslate in place");
         const auto webcamSizeLabel =
             QCoreApplication::translate("ScreenshotToolPalette", "Webcam size");
-        const auto webcamShapeLabel =
-            QCoreApplication::translate("ScreenshotToolPalette", "Webcam shape");
         require(form->field(QStringLiteral("webcamSize"))->label() == webcamSizeLabel &&
-                    webcamSize->accessibleName() == webcamSizeLabel &&
-                    form->field(QStringLiteral("webcamShape"))->label() == webcamShapeLabel &&
-                    webcamShape->accessibleName() == webcamShapeLabel &&
-                    webcamShape->currentValue().toString() == QStringLiteral("circle"),
-                "webcam controls retranslate in place without changing the selected shape");
-    }
-    const QRect webcamLeft = form->field(QStringLiteral("webcamSize"))->geometry();
-    const QRect webcamRight = form->field(QStringLiteral("webcamShape"))->geometry();
-    require(webcamLeft.top() == webcamRight.top() &&
-                webcamRight.left() - webcamLeft.right() - 1 == 16,
-            "webcam controls retain the standard 16px column gutter");
-    require(first.width() == form->width() && left.top() > first.top() &&
-                left.top() == right.top() && left.width() == right.width() &&
-                right.left() - left.right() - 1 == 16 && left.width() == 218 &&
-                form->width() == 452 && duration->width() == 218,
-            "settings must use the selection editor's field widths, single-column number input and "
-            "16px gutter");
-    for (const auto& key : {QStringLiteral("background"), QStringLiteral("foreground")}) {
-        auto* field = form->field(key);
-        auto* labelHost = field->findChild<QWidget*>(QStringLiteral("ad-form-item-label-host"));
-        auto* controlHost = field->findChild<QWidget*>(QStringLiteral("ad-form-item-control"));
-        require(labelHost && controlHost && labelHost->height() == 30 && controlHost->y() == 30 &&
-                    controlHost->height() == 32 && field->height() == 86,
-                "keyboard colors must use the selection editor's 30px label row and 32px controls "
-                "without extra vertical space");
+                    webcamSize->accessibleName() == webcamSizeLabel,
+                "webcam size label and accessible name retranslate in place");
     }
     require(background->width() == 154 && foreground->width() == 154 &&
                 background->triggerTextVisible() && foreground->triggerTextVisible() &&
@@ -1468,6 +1635,7 @@ void recordingEffectSettingsModal() {
     require(reopened.duration->value() == 1200 && reopened.keyboardSize->value() == 48 &&
                 reopened.background->value().solidColor == QColor(40, 80, 120, 128) &&
                 reopened.foreground->value().solidColor == QColor(Qt::white) &&
+                reopened.progressSize->value() == 32 && progressSizeChanges == 2 &&
                 reopened.progressBar->value().solidColor == QColor(20, 100, 200, 128),
             "reopening settings must re-seed every value from the palette state");
     require(changes == changesBeforeRebuild && sizeChanges == sizeChangesBeforeRebuild &&
@@ -1513,6 +1681,80 @@ void recordingEffectSettingsModal() {
             "drawing must hide export settings");
     QCoreApplication::processEvents();
     requireSettingsAbsent("hiding the export toolbar destroys settings");
+}
+
+void recordingExportFormatFitsTranslatedTextAtEachScale() {
+    using namespace snow_shot::presentation;
+    QTranslator chinese;
+    QTranslator russian;
+    require(chinese.load(QStringLiteral(":/i18n/snow_shot_zh_CN.qm")) &&
+                QCoreApplication::installTranslator(&chinese),
+            "load Simplified Chinese");
+
+    ScreenshotToolPalette::Options options;
+    options.showRecordingControls = true;
+    options.recordingDrawingMode = true;
+    ScreenshotToolPalette palette(options);
+    palette.show();
+    QCoreApplication::processEvents();
+
+    auto* panel = palette.recordingExportSettingsPanel();
+    require(panel != nullptr && panel->isVisible(), "show the recording export settings row");
+    auto* format =
+        panel->findChild<adqt::widgets::AdSelect*>(QStringLiteral("screenRecordingOutputFormat"));
+    auto* separator =
+        panel->findChild<QFrame*>(QStringLiteral("screenRecordingExportFormatSeparator"));
+    require(format != nullptr && separator != nullptr, "find recording format and its separator");
+    auto* input = format->findChild<QLineEdit*>(QStringLiteral("adselect-input"));
+    auto* suffix = format->findChild<QToolButton*>(QStringLiteral("adselect-suffix"));
+    require(input != nullptr && suffix != nullptr, "find the select's text field and arrow");
+
+    const QString chooseAtExport = chooseRecordingFormatAtExport.toString();
+    palette.setRecordingOutputFormat(chooseAtExport);
+    const auto verifySelectedLabelFits = [&] {
+        palette.prepareForDisplay();
+        QCoreApplication::processEvents();
+        const QString label = recordingFormatLabel(chooseRecordingFormatAtExport);
+        require(label != QStringLiteral("Choose at export") && input->text() == label,
+                "the format selector should display the translated option");
+        const auto textMargins = input->textMargins();
+        QStyleOptionFrame inputStyle;
+        inputStyle.initFrom(input);
+        inputStyle.rect = input->contentsRect();
+        inputStyle.state |= QStyle::State_Sunken | QStyle::State_ReadOnly;
+        const QRect inputContents =
+            input->style()->subElementRect(QStyle::SE_LineEditContents, &inputStyle, input);
+        require(inputContents.marginsRemoved(textMargins).width() >=
+                    input->fontMetrics().horizontalAdvance(label) + 5,
+                "the format input must have room for the full translated label");
+        require(suffix->isVisible() && format->rect().contains(suffix->geometry()) &&
+                    input->mapTo(format, input->rect().topRight()).x() <
+                        suffix->geometry().left() &&
+                    format->geometry().right() < separator->geometry().left(),
+                "the arrow and next toolbar control must remain clear of the format text");
+    };
+    verifySelectedLabelFits();
+    require(palette.setPhysicalScale(1.25), "switch to a fractional toolbar scale");
+    verifySelectedLabelFits();
+
+    require(russian.load(QStringLiteral(":/i18n/snow_shot_ru.qm")) &&
+                QCoreApplication::installTranslator(&russian),
+            "change the format label to Russian");
+    verifySelectedLabelFits();
+    require(palette.setPhysicalScale(2.0),
+            "increase toolbar scale while the long label is selected");
+    verifySelectedLabelFits();
+
+    const int labelWidth = input->fontMetrics().horizontalAdvance(input->text());
+    format->setCurrentValue(QStringLiteral("mp4"));
+    require(palette.recordingOutputFormat() == QStringLiteral("mp4") &&
+                format->width() == qRound(76 * palette.physicalScale()),
+            "selecting a short format must synchronously restore the compact width");
+    format->showPopup();
+    require(format->popupVisible() && format->view() != nullptr &&
+                format->view()->viewport()->width() > labelWidth,
+            "the dropdown must still fit the long translated option when MP4 is selected");
+    format->hidePopup();
 }
 
 void recordingExportSettingsAndDrawingAvailabilityFollowSessionState() {
@@ -13383,6 +13625,10 @@ void magnifierControlsPatchIndependentProperties() {
             palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierConnectionButtonGroup"));
         return root ? root->findChild<adqt::widgets::AdRadioButtonGroup*>() : nullptr;
     };
+    const auto sharp = [&]() {
+        return palette.findChild<adqt::widgets::AdButton*>(
+            QStringLiteral("screenshotMagnifierSharpButton"));
+    };
     const auto outline = [&]() {
         return palette.findChild<adqt::widgets::AdButton*>(
             QStringLiteral("screenshotMagnifierSourceOutlineButton"));
@@ -13394,12 +13640,13 @@ void magnifierControlsPatchIndependentProperties() {
     require(shapes() && shapes()->buttons().size() == 3 && factor() && radius() && ratio() &&
                 connections() && connections()->buttons().size() == 3 && outline() && leader() &&
                 initial.stroke == QColor(QStringLiteral("#f5222d")) && initial.strokeWidth == 2 &&
-                initial.factor == 2 &&
+                initial.factor == 2 && sharp() && !sharp()->isChecked() &&
+                !initial.sharpMagnification &&
                 initial.connectionType == SnowCanvasMagnifierConnectionType::Gradient &&
                 initial.sourceOutline && initial.leaderArrowhead == SnowCanvasArrowhead::None &&
                 initial.arrowRatio == 1.0 && ratio()->valueText() == QStringLiteral("1.0") &&
                 initial.cornerRadii == SnowCanvasCornerRadii{6, 6, 6, 6} &&
-                radius()->value() == 6 && factor()->valueText() == QStringLiteral("2.0×") &&
+                radius()->value() == 6 && factor()->valueText() == QStringLiteral("2.0") &&
                 connections()->checkedId() ==
                     static_cast<int>(SnowCanvasMagnifierConnectionType::Gradient) &&
                 outline()->isChecked() &&
@@ -13419,7 +13666,8 @@ void magnifierControlsPatchIndependentProperties() {
         const qsizetype factorIndex = widgets.indexOf(factor());
         const qsizetype leaderIndex = widgets.indexOf(
             palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierLeaderTypeButton")));
-        require(factorIndex >= 0 && factorIndex + 1 < widgets.size() &&
+        require(factorIndex > 0 && factorIndex + 2 < widgets.size() &&
+                    widgets.at(factorIndex - 1) == sharp() &&
                     widgets.at(factorIndex + 1) == connections()->parent() &&
                     widgets.at(factorIndex + 2) == outline(),
                 "magnifier factor must directly precede the connection group and source-outline "
@@ -13444,6 +13692,15 @@ void magnifierControlsPatchIndependentProperties() {
         palette.rememberStyleEdit(edit);
         return true;
     });
+    for (bool enabled : {true, false}) {
+        sharp()->click();
+        require(emitted.sharpMagnification == enabled && sharp()->isChecked() == enabled &&
+                    creationDefaults &&
+                    properties == SnowCanvasMagnifierStylePropertySharpMagnification &&
+                    emitted.factor == initial.factor &&
+                    palette.creationStyleDefaults().magnifier.sharpMagnification == enabled,
+                "sharp magnification changes only lens sampling and remembers the choice");
+    }
     for (auto shape : {SnowCanvasRectangleShape::Ellipse, SnowCanvasRectangleShape::Diamond,
                        SnowCanvasRectangleShape::Rectangle}) {
         shapes()->button(static_cast<int>(shape))->click();
@@ -13523,11 +13780,12 @@ void magnifierControlsPatchIndependentProperties() {
             "factor wheel adjustments must use tenths and patch only the factor");
     for (int index = 0; index < 100; ++index)
         palette.stepMagnifierFactor(1);
-    require(emitted.factor == 10 && factor()->valueText() == QStringLiteral("10.0×"),
+    require(emitted.factor == 10 && factor()->valueText() == QStringLiteral("10.0"),
             "factor adjustments must stop at ten");
     for (int index = 0; index < 100; ++index)
         palette.stepMagnifierFactor(-1);
-    require(emitted.factor == 1, "factor adjustments must stop at one");
+    require(emitted.factor == 1 && factor()->valueText() == QStringLiteral("1.0"),
+            "factor adjustments must stop at one");
     factor()->click();
     require(emitted.factor == 2, "clicking the numeric factor must restore its default");
     clickStyleControl(palette, "Magnifier stroke width 4");
@@ -13603,7 +13861,7 @@ void magnifierControlsPatchIndependentProperties() {
         SnowCanvasMagnifierStylePropertyShape | SnowCanvasMagnifierStylePropertyFactor |
         SnowCanvasMagnifierStylePropertyArrowRatio | SnowCanvasMagnifierStylePropertyCornerRadius;
     palette.setStyleToolbarState(selected);
-    require(shapes()->checkedId() == -1 && factor()->valueText() == QStringLiteral("-×") &&
+    require(shapes()->checkedId() == -1 && factor()->valueText() == QStringLiteral("-") &&
                 ratio()->valueText() == QStringLiteral("-") &&
                 palette.creationStyleDefaults().magnifier == remembered,
             "mixed selected magnifiers must clear their controls and preserve creation defaults");
@@ -13613,7 +13871,7 @@ void magnifierControlsPatchIndependentProperties() {
     require(!creationDefaults && emitted.arrowRatio == 1.0 &&
                 properties == SnowCanvasMagnifierStylePropertyArrowRatio &&
                 ratio()->valueText() == QStringLiteral("1.0") &&
-                factor()->valueText() == QStringLiteral("-×") && shapes()->checkedId() == -1 &&
+                factor()->valueText() == QStringLiteral("-") && shapes()->checkedId() == -1 &&
                 palette.creationStyleDefaults().magnifier == remembered,
             "selected proportion edits clear their mixed flag and remember only that property");
     factor()->click();
@@ -13632,9 +13890,21 @@ void magnifierControlsPatchIndependentProperties() {
                 palette.creationStyleDefaults().magnifier == remembered,
             "selected corner edits remember their corners and preserve the other mixed properties");
     selected.magnifierStyleMixed = SnowCanvasMagnifierStylePropertyConnectionType |
+                                   SnowCanvasMagnifierStylePropertySharpMagnification |
                                    SnowCanvasMagnifierStylePropertySourceOutline;
     const QSize outlineSize = outline()->size();
     palette.setStyleToolbarState(selected);
+    require(sharp()->property("mixed").toBool() && !sharp()->isChecked() &&
+                sharp()->accessibleDescription() == QStringLiteral("Mixed"),
+            "a selection with both sampling modes shows a mixed toggle");
+    sharp()->click();
+    remembered.sharpMagnification = true;
+    require(!creationDefaults && emitted.sharpMagnification && sharp()->isChecked() &&
+                !sharp()->property("mixed").toBool() &&
+                sharp()->accessibleDescription().isEmpty() &&
+                properties == SnowCanvasMagnifierStylePropertySharpMagnification &&
+                palette.creationStyleDefaults().magnifier == remembered,
+            "clicking mixed sampling enables it for the selection and future lenses");
     require(connections()->checkedId() == -1 && outline()->property("mixed").toBool() &&
                 !outline()->isChecked() && !leader()->isEnabled() && !ratio()->isEnabled() &&
                 outline()->buttonStyle() == adqt::widgets::AdButton::ButtonStyle::Dashed &&
@@ -13691,6 +13961,7 @@ void magnifierStylesPersistSelectedEdits() {
     palette.setStyleToolbarState(canvas.canvasStyleToolbarState());
     palette.stepMagnifierFactor(1);
     clickStyleControl(palette, "Magnifier stroke width 4");
+    clickStyleControl(palette, "Sharp magnification");
     auto saved = screenshotCanvasToolStyleDefaults();
     require(
         binding.lastSaveSucceeded() == true && saved.magnifier.factor == 2.1 &&
@@ -13698,7 +13969,8 @@ void magnifierStylesPersistSelectedEdits() {
             saved.magnifier.cornerRadii == SnowCanvasCornerRadii{3, 6, 9, 12} &&
             saved.magnifier.arrowRatio == 2.3 &&
             saved.magnifier.connectionType == SnowCanvasMagnifierConnectionType::None &&
-            !saved.magnifier.sourceOutline && saved.rectangle.strokeWidth == 9,
+            !saved.magnifier.sourceOutline && saved.magnifier.sharpMagnification &&
+            saved.rectangle.strokeWidth == 9,
         "bound magnifier controls must persist their properties without changing Shape defaults");
     auto selected = saved.magnifier;
     selected.factor = 7;
@@ -13753,7 +14025,8 @@ void magnifierStylesPersistSelectedEdits() {
         normalized.factor == 10 && normalized.strokeWidth == 0 && normalized.arrowRatio == 3.0 &&
             normalized.shape == SnowCanvasRectangleShape::Rectangle &&
             normalized.connectionType == SnowCanvasMagnifierConnectionType::Gradient &&
-            normalized.sourceOutline && normalized.stroke == defaults.magnifier.stroke,
+            normalized.sourceOutline && !normalized.sharpMagnification &&
+            normalized.stroke == defaults.magnifier.stroke,
         "saved magnifier values must clamp numeric ranges and retain defaults for invalid fields");
 }
 
@@ -14044,7 +14317,8 @@ void magnifierControlsRetranslateAndRenderPreviews() {
     mixedOutline.magnifierStyle.factor = 3.4;
     mixedOutline.magnifierStyle.connectionType = SnowCanvasMagnifierConnectionType::Gradient;
     mixedOutline.magnifierStyle.sourceOutline = true;
-    mixedOutline.magnifierStyleMixed = SnowCanvasMagnifierStylePropertySourceOutline;
+    mixedOutline.magnifierStyleMixed = SnowCanvasMagnifierStylePropertySourceOutline |
+                                       SnowCanvasMagnifierStylePropertySharpMagnification;
     palette.setStyleToolbarState(mixedOutline);
     for (const auto& locale :
          {QStringLiteral("en_US"), QStringLiteral("zh_CN"), QStringLiteral("zh_TW")}) {
@@ -14058,8 +14332,14 @@ void magnifierControlsRetranslateAndRenderPreviews() {
             palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierSourceOutlineButton"));
         auto* ratio =
             palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierArrowRatioButton"));
+        auto* sharp = palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierSharpButton"));
         require(
-            factor && connection && outline && ratio && ratio->toolTip().isEmpty() &&
+            sharp &&
+                sharp->accessibleName() ==
+                    QCoreApplication::translate("ScreenshotToolPalette", "Sharp magnification") &&
+                sharp->accessibleDescription() ==
+                    QCoreApplication::translate("ScreenshotToolPalette", "Mixed") &&
+                factor && connection && outline && ratio && ratio->toolTip().isEmpty() &&
                 ratio->accessibleName() ==
                     QCoreApplication::translate("ScreenshotToolPalette", "Arrowhead scale") &&
                 factor->toolTip().isEmpty() &&
@@ -14082,7 +14362,7 @@ void magnifierControlsRetranslateAndRenderPreviews() {
                         QCoreApplication::translate("ScreenshotToolPalette", "Mixed") &&
                     group->checkedId() ==
                         static_cast<int>(SnowCanvasMagnifierConnectionType::Gradient) &&
-                    factorButton->valueText() == QStringLiteral("3.4×") &&
+                    factorButton->valueText() == QStringLiteral("3.4") &&
                     palette.creationStyleDefaults().magnifier == creationDefaults,
                 "language changes retranslate mixed source-outline descriptions while retaining "
                 "selection state and creation defaults");
@@ -14096,6 +14376,7 @@ void magnifierControlsRetranslateAndRenderPreviews() {
     }
     require(language.setLanguage(QStringLiteral("en_US")),
             "restore English for magnifier previews");
+    mixedOutline.magnifierStyle.factor = 1.0;
     mixedOutline.magnifierStyleMixed = 0;
     palette.setStyleToolbarState(mixedOutline);
     const QString directory = qEnvironmentVariable("SNOW_TEST_MAGNIFIER_PREVIEW_DIR");
@@ -14111,6 +14392,12 @@ void magnifierControlsRetranslateAndRenderPreviews() {
             palette.setPhysicalScale(dpr);
             palette.prepareForDisplay();
             QCoreApplication::processEvents();
+            auto* factor =
+                palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierFactorButton"));
+            auto* ratio =
+                palette.findChild<QWidget*>(QStringLiteral("screenshotMagnifierArrowRatioButton"));
+            require(factor && ratio && factor->size() == ratio->size(),
+                    "magnification and arrowhead scale use the same button size");
             const QString suffix = QStringLiteral("%1-%2").arg(
                 dark ? QStringLiteral("dark") : QStringLiteral("light"), QString::number(dpr));
             const QVector<adqt::icons::IconRef> icons{
@@ -14985,9 +15272,13 @@ void distanceMoreUnitsFollowAuthoritativeSelection() {
         return palette.findChild<adqt::widgets::AdRadio*>(
             QStringLiteral("screenshotDistanceMoreUnitsButton"));
     };
+    const auto unitEditor = [&]() {
+        return palette.findChild<QWidget*>(QStringLiteral("screenshotDistanceUnitButtonGroup"));
+    };
     auto* more = moreButton();
-    auto* group = palette.findChild<QWidget*>(QStringLiteral("screenshotDistanceUnitButtonGroup"))
-                      ->findChild<adqt::widgets::AdRadioButtonGroup*>();
+    auto* editor = unitEditor();
+    require(editor, "the distance unit editor is available");
+    auto* group = editor->findChild<adqt::widgets::AdRadioButtonGroup*>();
     auto* popover = popoverForTrigger(more);
     require(more && popover && group && group->buttons().size() == 5 &&
                 !group->button(static_cast<int>(SnowCanvasDistanceUnit::Px)) &&
@@ -15116,10 +15407,13 @@ void distanceMoreUnitsFollowAuthoritativeSelection() {
          {QStringLiteral("en_US"), QStringLiteral("zh_CN"), QStringLiteral("zh_TW")}) {
         require(language.setLanguage(locale), "load distance unit translations");
         QCoreApplication::processEvents();
-        require(more->accessibleName() == QCoreApplication::translate("ScreenshotToolPalette",
-                                                                      "More distance units") &&
+        more = moreButton();
+        editor = unitEditor();
+        require(more && editor && more->toolTip().isEmpty() && editor->toolTip().isEmpty() &&
+                    more->accessibleName().isEmpty() && editor->accessibleName().isEmpty() &&
                     more->isChecked(),
-                "More retranslates without losing its selected state");
+                "changing languages keeps the unit editor and More free of descriptions and "
+                "preserves the selection");
     }
 }
 
@@ -17206,19 +17500,20 @@ void numericSettingsSlidersPreviewAndCommit() {
     palette.setStyleToolbarAboveMain(true);
     QApplication::processEvents();
     popup = hoverNumericTrigger(opacity);
-    const QRect popupAbove = globalRect(popup->contentWidget());
-    require(popupAbove.bottom() < globalRect(opacity).top() &&
-                !popupAbove.intersects(globalRect(palette.mainPanel())),
-            "the numeric popup flips above its trigger to keep the main toolbar reachable");
+    const QRect popupBelow = globalRect(popup->contentWidget());
+    require(popupBelow.top() > globalRect(opacity).bottom() &&
+                popupBelow.intersects(globalRect(palette.mainPanel())),
+            "the numeric popup keeps its preferred side even when it covers the main toolbar");
     popup->hide();
 
     palette.move(palette.x(), screen.top());
     QApplication::processEvents();
     popup = hoverNumericTrigger(opacity);
     const QRect topEdgePopup = globalRect(popup->contentWidget());
-    require(topEdgePopup.top() > globalRect(palette.mainPanel()).bottom() &&
+    require(topEdgePopup.top() > globalRect(opacity).bottom() &&
+                topEdgePopup.intersects(globalRect(palette.mainPanel())) &&
                 screen.contains(topEdgePopup),
-            "the numeric popup fits below both toolbar rows at the top edge");
+            "the numeric popup stays next to its trigger at the top edge");
     popup->hide();
 
     palette.setStyleToolbarAboveMain(false);
@@ -17227,9 +17522,9 @@ void numericSettingsSlidersPreviewAndCommit() {
     popup = hoverNumericTrigger(opacity);
     const QRect bottomEdgePopup = globalRect(popup->contentWidget());
     require(bottomEdgePopup.bottom() < globalRect(opacity).top() &&
-                !bottomEdgePopup.intersects(globalRect(palette.mainPanel())) &&
+                bottomEdgePopup.intersects(globalRect(palette.mainPanel())) &&
                 screen.contains(bottomEdgePopup),
-            "the numeric popup stays on screen and keeps the main toolbar reachable");
+            "the numeric popup flips at the screen edge even when it covers the main toolbar");
     popup->hide();
     palette.move(screen.center() - palette.rect().center());
     QApplication::processEvents();
@@ -17723,6 +18018,11 @@ void numericSliderPreviewsWatermarkWithoutSaving() {
     require(canvas.setCanvasTool(SnowCanvasTool::Watermark) &&
                 canvas.setCanvasWatermarkConfig(config),
             "initialize a rendered watermark");
+    require(runtime.reorientDocument(QTransform().rotate(90), [] { return true; }),
+            "rotate the canvas with a watermark");
+    const auto rotatedConfig = canvas.canvasWatermarkConfig();
+    require(rotatedConfig.angle == config.angle && rotatedConfig.canvasQuarterTurns == 1,
+            "canvas rotation leaves the authored watermark angle available to the editor");
 
     ScreenshotToolPalette::Options options;
     options.showWatermarkTool = true;
@@ -17741,6 +18041,8 @@ void numericSliderPreviewsWatermarkWithoutSaving() {
 
     auto* trigger = dynamic_cast<IconNumericValuePreviewButton*>(
         numericControlWithLabel(palette, "Watermark angle"));
+    require(trigger && trigger->value() == config.angle,
+            "the angle control displays the authored angle after rotation");
     auto* popup = hoverNumericTrigger(trigger);
     auto* slider = numericSlider(popup->contentWidget());
     require(slider != nullptr, "watermark angle offers a slider");
@@ -17759,6 +18061,16 @@ void numericSliderPreviewsWatermarkWithoutSaving() {
                 runtime.documentCheckpoint() == before,
             "watermark slider saves once and one undo restores the original angle");
     popup->hide();
+
+    palette.setWatermarkConfig(canvas.canvasWatermarkConfig());
+    const QPoint position = trigger->rect().center();
+    QWheelEvent wheel(QPointF(position), trigger->mapToGlobal(position), {}, QPoint(0, 120),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    require(palette.handleToolbarWheel(&wheel, trigger) && wheel.isAccepted(),
+            "the rotated watermark accepts one angle wheel step");
+    const auto steppedConfig = canvas.canvasWatermarkConfig();
+    require(steppedConfig.angle == config.angle + 1 && steppedConfig.canvasQuarterTurns == 1,
+            "one wheel step edits the local angle and keeps canvas rotation");
 }
 
 void angleNumericSliderOwnsItsWheelInput() {
@@ -22908,12 +23220,18 @@ int main(int argc, char** argv) {
         selectionAlignmentActionsFollowSelectionUnitCount();
         return 0;
     }
+    if (application.arguments().contains(QStringLiteral("--recording-format-width-only"))) {
+        recordingExportFormatFitsTranslatedTextAtEachScale();
+        return 0;
+    }
     if (application.arguments().contains(QStringLiteral("--recording-controls-only"))) {
+        recordingExportFormatFitsTranslatedTextAtEachScale();
         recordingExportOptionsCloseAfterPointerEditing();
         recordingSessionStatusMakesInvalidCombinationsUnrepresentable();
         recordingCursorOptionsAreIndependentAndLazy();
         recordingKeyboardOptionsAreIndependentAndLazy();
         recordingFollowMouseOptionsAreIndependentAndLazy();
+        recordingWebcamShapeOptionsBindState();
         recordingPostProcessingOptionsBindState();
         recordingEffectSettingsModal();
         recordingControlsRemainLaidOutAcrossStateChanges();
@@ -23194,6 +23512,7 @@ int main(int argc, char** argv) {
     recordingPostProcessingOptionsBindState();
     recordingControlsRemainLaidOutAcrossStateChanges();
     translucentColorSwatchesShowCheckerboardUnderlay();
+    recordingExportFormatFitsTranslatedTextAtEachScale();
     recordingExportSettingsAndDrawingAvailabilityFollowSessionState();
     dynamicToolbarLabelsUseEveryTranslationCatalog();
     numericStrokeWidthPreviewUsesLineWithinPreviewBounds();

@@ -1,3 +1,4 @@
+#include <tuple>
 #include "snow_shot/presentation/screenshotcanvastoolstyles.h"
 #ifdef Q_OS_MACOS
 #include "snow_shot/presentation/apppermissionservice.h"
@@ -55,6 +56,7 @@
 #include "antd_icons.h"
 #include "../src/presentation/recording/recordingaudiogainpopover.h"
 #include "widgets/popover.h"
+#include "widgets/radio.h"
 #include "widgets/popup_surface_guard.h"
 #include "widgets/dpi_stable_window_controller.h"
 #include "widgets/message.h"
@@ -103,8 +105,8 @@
 #ifdef Q_OS_MACOS
 #include "macos_capture_exclusion_probe.h"
 #include "macos_recording_modal_probe.h"
-#include <QtCore/qtestsupport_core.h>
 #endif
+#include <QtCore/qtestsupport_core.h>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <dwmapi.h>
@@ -132,6 +134,7 @@ void setRecordingToolbarAutoHideTestCursor(ScreenRecordingToolbarWindow& toolbar
 
 struct SnowRecordingClipImpl {
     bool audioOnly = false;
+    bool hasAudio = false;
     quint64 revision = 0;
     quint64 position = 0;
     bool playing = false;
@@ -141,6 +144,34 @@ struct SnowRecordingClipFrameImpl {
     QByteArray rgba{32 * 24 * 4, '\x7f'};
 };
 struct SnowRecordingClipExportImpl {};
+struct SnowRecordingClipExportPlanImpl {
+    const SnowRecordingClip* clip;
+    uint64_t first;
+    uint64_t end;
+    SnowRecordingClipExportOptions edits;
+    uint32_t width;
+    uint32_t height;
+    uint32_t gain;
+    bool reuse;
+
+    auto key() const {
+        return std::tuple{clip,
+                          first,
+                          end,
+                          edits.speed_percent,
+                          gain,
+                          edits.target.format,
+                          edits.target.fps,
+                          edits.target.quality,
+                          edits.target.codec,
+                          edits.target.preset,
+                          edits.target.hardware,
+                          edits.target.loop,
+                          edits.audio_bitrate_kbps,
+                          width,
+                          height};
+    }
+};
 struct SnowRecordingSessionImpl {
     SnowRecordingFollowSnapshot follow{};
     QString stagingFile;
@@ -178,6 +209,8 @@ std::atomic<uint32_t> clipExportState = SNOW_RECORDING_RENDER_STATE_SUCCEEDED;
 std::atomic<int> clipAutoplays = 0;
 std::atomic<int> clipSpeedChanges = 0;
 std::atomic<uint32_t> clipPreviewSpeed = 100, clipExportSpeed = 100;
+SnowRecordingClipExportOptions lastClipExport{};
+quint32 clipPreviewVolume = 100;
 bool failClipSpeed = false;
 bool clipPreviewEnabled = false, failClipSeek = false;
 int clipPreviewReads = 0, clipSeekCalls = 0;
@@ -1516,6 +1549,60 @@ void recordingToolbarPlacementAcrossDisplays() {
     }
 }
 
+#ifdef Q_OS_WIN
+void recordingToolbarAvoidsTaskbar() {
+    constexpr int taskbarExtent = 200;
+    for (QScreen* screen : QGuiApplication::screens()) {
+        const QRect nativeBounds = screen->handle()->geometry();
+        const auto setWorkArea = [screen, nativeBounds](const QRect& workArea) {
+            QWindowSystemInterface::handleScreenGeometryChange(screen, nativeBounds, workArea);
+            QWindowSystemInterface::flushWindowSystemEvents();
+        };
+        const QRect originalWorkArea = screen->handle()->availableGeometry();
+        const auto restoreWorkArea = qScopeGuard([&] { setWorkArea(originalWorkArea); });
+
+        ScreenRecordingToolbarWindow toolbar;
+        const QRect bounds = ScreenshotGeometryMapper::physicalRectForScreen(*screen);
+        const auto occupied = [&] {
+            return toolbar.occupiedContentRect().translated(toolbar.contentPosition());
+        };
+        struct Scenario {
+            QMargins taskbar;
+            QRect region;
+        };
+        const Scenario scenarios[] = {
+            {{0, 0, 0, taskbarExtent}, QRect(bounds.center().x(), bounds.bottom() - 320, 160, 200)},
+            {{0, taskbarExtent, 0, 0}, QRect(bounds.center().x(), bounds.top() + 20, 160, 80)},
+            {{taskbarExtent, 0, 0, 0}, QRect(bounds.left() + 20, bounds.center().y(), 160, 80)},
+            {{0, 0, taskbarExtent, 0}, QRect(bounds.right() - 180, bounds.center().y(), 160, 80)},
+        };
+        for (const auto& [taskbar, region] : scenarios) {
+            setWorkArea(nativeBounds.marginsRemoved(taskbar));
+            const QRect workArea = screen->availableGeometry();
+            require(workArea != screen->geometry(),
+                    "the taskbar must reduce the display work area");
+            toolbar.placeForRecordingRegion(region);
+            toolbar.showWithoutActivating();
+            QCoreApplication::processEvents();
+            require(workArea.contains(occupied()), "recording controls must avoid the taskbar");
+            if (taskbar.bottom() > 0) {
+                const QRect logicalRegion =
+                    ScreenshotGeometryMapper::logicalRectForPhysicalRect(region, screen);
+                require(occupied().bottom() < logicalRegion.top(),
+                        "a bottom taskbar must move the toolbar to the top anchor when it fits");
+            }
+
+            toolbar.placeForRecordingRegion(bounds);
+            toolbar.palette()->setActiveTool(ScreenshotToolPalette::Tool::Shape);
+            QCoreApplication::processEvents();
+            require(workArea.contains(occupied()),
+                    "full-display placement must fit the recording and drawing controls");
+            toolbar.palette()->clearActiveTool();
+        }
+    }
+}
+#endif
+
 void recordingSecondaryPanelsStayOnScreen() {
     ScreenRecordingToolbarWindow toolbar;
     auto* exportButton = toolbar.palette()->findChild<adqt::widgets::AdButton*>(
@@ -1870,10 +1957,10 @@ void playbackPreviewAtZero() {
     preview.reportError = [&](const QString& error) { previewError = error; };
     area.show();
     pumpPreview();
-    const auto configure = [&](uint32_t overlay, const QSize& output) {
+    const auto configure = [&](uint32_t overlay, const QSize& output, int size = 12) {
         preview.configure(area.recordingRegion(), output, Qt::transparent, Qt::transparent, false,
                           500, QColor(0, 0, 0, 204), Qt::white, 64, Qt::transparent, false, 41,
-                          overlay);
+                          overlay, QColor(22, 119, 255), size);
         preview.setEligible(true);
         pumpPreview();
         require(previewError.isEmpty(),
@@ -1898,6 +1985,11 @@ void playbackPreviewAtZero() {
                     bounds |= QRect(x, y, 1, 1);
         return bounds;
     };
+    for (int height : {3, 32, 12}) {
+        configure(SNOW_RECORDING_PLAYBACK_OVERLAY_PROGRESS_BAR, QSize(320, 240), height);
+        require(qAbs(visibleBounds(render()).height() - height) <= 1,
+                "changing the configured height redraws the preview in display pixels");
+    }
     QImage referenceProgress;
     QImage referenceTime;
     for (const QSize output :
@@ -2310,8 +2402,9 @@ void m4aRecordingLifecycle() {
     require(format && format->currentValue() == QStringLiteral("m4a"),
             "the recording toolbar opens with the saved format");
     const auto formatOptions = format->options();
-    require(!formatOptions.isEmpty() && formatOptions.constLast().value == QStringLiteral("m4a"),
-            "M4A is the last recording format option");
+    require(formatOptions.size() == 6 && formatOptions[4].value == QStringLiteral("m4a") &&
+                formatOptions.constLast().value == QStringLiteral("choose_at_export"),
+            "M4A and choosing at export are available alongside the video and image formats");
     auto* prompt = area->findChild<QWidget*>(QStringLiteral("screenRecordingStatusPrompt"));
     require(prompt, "the M4A recording region owns the status prompt");
     const auto checkPrompt = [&](bool microphone, bool systemAudio) {
@@ -4071,6 +4164,8 @@ SnowRecordingClip* snow_recording_clip_open(const char* path,
     clipPreviewSpeed = 100;
     auto* clip = new SnowRecordingClip;
     clip->audioOnly = options && options->format == SNOW_RECORDING_OUTPUT_FORMAT_M4A;
+    clip->hasAudio = clip->audioOnly || lastDirectConfig.enable_microphone ||
+                     lastDirectConfig.enable_system_audio;
     return clip;
 }
 void snow_recording_clip_destroy(SnowRecordingClip* clip) {
@@ -4108,6 +4203,12 @@ uint64_t snow_recording_clip_set_speed(SnowRecordingClip* clip, uint32_t percent
         return 0;
     clip->speedPercent = percent;
     clipPreviewSpeed = percent;
+    return ++clip->revision;
+}
+uint64_t snow_recording_clip_set_presentation(SnowRecordingClip* clip, uint32_t format,
+                                              uint32_t volume) {
+    clip->audioOnly = format == SNOW_RECORDING_OUTPUT_FORMAT_M4A;
+    clipPreviewVolume = volume;
     return ++clip->revision;
 }
 SnowRecordingClipFrame* snow_recording_clip_acquire(const SnowRecordingClip* clip,
@@ -4157,6 +4258,35 @@ SnowRecordingClipExport* snow_recording_clip_export_start_with_speed(const SnowR
 uint32_t snow_recording_clip_export_poll(const SnowRecordingClipExport*, float* percent) {
     *percent = clipExportState == SNOW_RECORDING_RENDER_STATE_RUNNING ? 41.75f : 100;
     return clipExportState;
+}
+SnowRecordingClipExportPlan*
+snow_recording_clip_prepare_export(const SnowRecordingClip* clip, uint64_t first, uint64_t end,
+                                   const SnowRecordingClipExportOptions* options) {
+    uint32_t width = 0, height = 0;
+    if (options->target.version && options->target.format != SNOW_RECORDING_OUTPUT_FORMAT_M4A)
+        snow_recording_output_dimensions(32, 24, options->maximum_width, options->maximum_height,
+                                         options->target.format, &width, &height);
+    const auto gain = clip->hasAudio ? options->volume_percent : 100u;
+    const bool reuse =
+        !clipDeferred && first == 0 && end == 30 && options->speed_percent == 100 && gain == 100 &&
+        (!options->target.version || options->target.format == SNOW_RECORDING_OUTPUT_FORMAT_MP4);
+    return new SnowRecordingClipExportPlan{clip, first, end, *options, width, height, gain, reuse};
+}
+uint8_t snow_recording_clip_export_plan_matches(const SnowRecordingClipExportPlan* a,
+                                                const SnowRecordingClipExportPlan* b) {
+    return a->key() == b->key();
+}
+uint8_t snow_recording_clip_export_plan_reuses_source(const SnowRecordingClipExportPlan* plan) {
+    return plan->reuse;
+}
+SnowRecordingClipExport*
+snow_recording_clip_export_plan_start(const SnowRecordingClipExportPlan* plan, const char* path) {
+    lastClipExport = plan->edits;
+    return snow_recording_clip_export_start_with_speed(plan->clip, plan->first, plan->end, path,
+                                                       plan->edits.speed_percent);
+}
+void snow_recording_clip_export_plan_destroy(SnowRecordingClipExportPlan* plan) {
+    delete plan;
 }
 size_t snow_recording_clip_export_error(const SnowRecordingClipExport*, char* buffer,
                                         size_t capacity) {
@@ -4329,7 +4459,7 @@ void webcamPreviewRetainsFramesAcrossLayoutUpdates() {
     const auto configure = [&](int size, const QPoint& offset, uint32_t shape, SnowWebcam* source) {
         preview.configure(area.recordingRegion(), QSize(640, 480), Qt::transparent, Qt::transparent,
                           false, 500, QColor(0, 0, 0, 204), Qt::white, 64, Qt::transparent, false,
-                          41, 0, QColor(22, 119, 255), source, size, shape, offset);
+                          41, 0, QColor(22, 119, 255), 12, source, size, shape, offset);
     };
     area.show();
     configure(150, QPoint(48, 48), 0, &camera);
@@ -4393,9 +4523,19 @@ void recordingWebcamPreviewLifecycle() {
         require(webcamCreates == created + 1 && preview->webcamSize == 150 &&
                     preview->webcamShape == 0,
                 "preview must share one camera with the saved style");
-        require(settings.setWebcamLayout(300, QPoint(80, 60)) &&
-                    settings.setWebcamShape(QStringLiteral("circle")),
-                "change idle webcam style");
+        require(settings.setWebcamLayout(300, QPoint(80, 60)), "change idle webcam layout");
+        auto* webcamPopover = palette()->findChild<adqt::widgets::AdPopover*>(
+            QStringLiteral("screenRecordingWebcamPopover"));
+        require(webcamPopover != nullptr, "webcam shape is editable from the recording toolbar");
+        webcamPopover->show();
+        require(webcamPopover->contentWidget() != nullptr, "open the webcam shape options");
+        auto* circle = webcamPopover->contentWidget()->findChild<adqt::widgets::AdRadio*>(
+            QStringLiteral("screenRecordingWebcamCircle"));
+        require(circle != nullptr, "the webcam shape popover offers a circle radio");
+        circle->click();
+        require(settings.webcamShape() == QStringLiteral("circle"),
+                "choosing webcam shape persists the recording preference");
+        webcamPopover->hide();
         waitForWebcam(
             [&] {
                 return preview->webcamSize == 300 && preview->webcamShape == 1 &&
@@ -4991,16 +5131,23 @@ void recordingSettingsDialog() {
     }
     const auto items = form->items();
     auto* videoRow = form->field(QStringLiteral("screen-recording.video-quality"));
+    auto* encoderRow = form->field(QStringLiteral("screen-recording.encoder"));
+    auto* presetRow = form->field(QStringLiteral("screen-recording.encoding-preset"));
     auto* audioRow = form->field(QStringLiteral("screen-recording.audio-quality"));
     auto* tracksRow = form->field(QStringLiteral("screen-recording.separate-audio-tracks"));
-    require(items.indexOf(audioRow) == items.indexOf(videoRow) + 1 &&
+    require(items.indexOf(encoderRow) == items.indexOf(videoRow) + 1 &&
+                items.indexOf(presetRow) == items.indexOf(encoderRow) + 1 &&
+                items.indexOf(audioRow) == items.indexOf(presetRow) + 1 &&
                 items.indexOf(tracksRow) == items.indexOf(audioRow) + 1 &&
-                videoRow->geometry().bottom() < audioRow->geometry().top() &&
-                videoRow->geometry().left() == audioRow->geometry().left() &&
-                videoRow->geometry().right() == audioRow->geometry().right() &&
+                videoRow->geometry().bottom() < encoderRow->geometry().top() &&
+                videoRow->geometry().left() == encoderRow->geometry().left() &&
+                videoRow->geometry().right() == encoderRow->geometry().right() &&
+                encoderRow->geometry().right() < presetRow->geometry().left() &&
+                encoderRow->geometry().top() == presetRow->geometry().top() &&
+                encoderRow->geometry().bottom() < audioRow->geometry().top() &&
                 audioRow->geometry().right() < tracksRow->geometry().left() &&
                 audioRow->geometry().top() == tracksRow->geometry().top(),
-            "video quality aligns with the left column above audio quality and separate tracks");
+            "encoder and preset share the row after video quality, followed by the audio row");
     for (int index = 0; index < items.size(); ++index) {
         require(items[index] == videoRow || items[index]->y() != videoRow->y(),
                 "video quality has its own row");
@@ -5012,6 +5159,13 @@ void recordingSettingsDialog() {
     }
     auto* captureToolbar =
         form->findChild<AdSwitch*>(QStringLiteral("screen-recording.capture-toolbar"));
+    if (auto* apiRow = form->field(QStringLiteral("screen-recording.api-mode"))) {
+        auto* captureToolbarRow = form->field(QStringLiteral("screen-recording.capture-toolbar"));
+        require(items.indexOf(captureToolbarRow) == items.indexOf(apiRow) + 1 &&
+                    apiRow->geometry().top() == captureToolbarRow->geometry().top() &&
+                    apiRow->geometry().right() < captureToolbarRow->geometry().left(),
+                "capture toolbar is immediately to the right of the recording capture API");
+    }
     require(captureToolbar != nullptr &&
                 modal->contentWidget()->rect().contains(captureToolbar->mapTo(
                     modal->contentWidget(), captureToolbar->rect().center())) &&
@@ -5067,6 +5221,7 @@ void recordingSettingsDialog() {
                         ->currentValue()
                         .toString() == QStringLiteral("medium"),
             "an open recording form must follow settings changed elsewhere");
+    const int preferencesWidth = modal->contentWidget()->window()->width();
     QPointer<AdModal> retired(modal);
     require(saved.setAutoHideToolbar(true),
             "enable auto-hide before closing recording preferences");
@@ -5088,6 +5243,9 @@ void recordingSettingsDialog() {
                 recordingArea->testAttribute(Qt::WA_TransparentForMouseEvents) &&
                 !moveHandle->isVisible(),
             "effect settings must suspend the same recording input and region controls");
+    require(effects->contentWidget()->window()->width() == preferencesWidth &&
+                !effects->windowPreferredSize().isValid(),
+            "effect settings share the preferences width and choose their height independently");
     require(saved.setAutoHideToolbar(true), "enable auto-hide while effect settings are open");
     setRecordingToolbarAutoHideTestCursor(*recordingToolbar, outside);
     require(recordingToolbar->isVisible() && !retreat->isActive(),
@@ -5650,16 +5808,20 @@ void recordingPostProcessingLifecycle() {
         require(withTime != withoutPlayback &&
                     withTime.pixelColor(trackPoint) == withoutPlayback.pixelColor(trackPoint),
                 "selecting play time must immediately replace the track with the zero timer");
+        controls->recordingProgressBarSizeChanged(25);
         controls->recordingProgressBarColorChanged(QColor(20, 100, 200, 128));
         require(settings.postProcessingEnabled() &&
                     settings.postProcessingEffect() == QStringLiteral("playback_time") &&
+                    settings.progressBarSize() == 25 &&
                     settings.progressBarColor() == QColor(20, 100, 200, 128),
                 "controller must persist every post-processing control");
         require(settings.setPostProcessingEnabled(false) &&
                     settings.setPostProcessingEffect(QStringLiteral("progress_bar")) &&
+                    settings.setProgressBarSize(12) &&
                     settings.setProgressBarColor(QColor(22, 119, 255)) &&
                     !controls->recordingPostProcessingEnabled() &&
                     controls->recordingPostProcessingEffect() == QStringLiteral("progress_bar") &&
+                    controls->recordingProgressBarSize() == 12 &&
                     controls->recordingProgressBarColor() == QColor(22, 119, 255),
                 "an open toolbar follows externally reset post-processing preferences");
         pumpPreview();
@@ -5667,11 +5829,13 @@ void recordingPostProcessingLifecycle() {
                 "disabling post processing through settings must clear the preview overlay");
         controls->recordingPostProcessingEnabledChanged(true);
         controls->recordingPostProcessingEffectChanged(QStringLiteral("playback_time"));
+        controls->recordingProgressBarSizeChanged(25);
         controls->recordingProgressBarColorChanged(QColor(20, 100, 200, 128));
         const int oldStarts = renderStarts.load();
         controller.startRecording();
         waitForRecording(controller);
         require(lastDeferredOptions.overlay == SNOW_RECORDING_PLAYBACK_OVERLAY_PLAYBACK_TIME &&
+                    lastDeferredOptions.progress_bar_size == 25 &&
                     lastDeferredOptions.progress_bar_rgba == 0x1464c880 &&
                     !controls->recordingBusy(),
                 "automatic mode snapshots playback effect and RGBA color");
@@ -5940,11 +6104,18 @@ void recordingPostProcessingLifecycle() {
                     QRect(80, 80, 320, 240),
                     {{QStringLiteral("post_processing"), true},
                      {QStringLiteral("post_processing_effect"), QStringLiteral("progress_bar")},
+                     {QStringLiteral("progress_bar_size"), 31},
                      {QStringLiteral("progress_bar_color"), QStringLiteral("#1464C880")}},
                     &error),
                 "automation supports isolated post-processing options");
         waitForRecording(controller);
-        require(lastDeferredOptions.progress_bar_rgba == 0x1464c880 &&
+        require(lastDeferredOptions.progress_bar_size == 31 &&
+                    controller.automationState()
+                            .value(QStringLiteral("options"))
+                            .toObject()
+                            .value(QStringLiteral("progress_bar_size"))
+                            .toInt() == 31 &&
+                    lastDeferredOptions.progress_bar_rgba == 0x1464c880 &&
                     controller.automationState()
                             .value(QStringLiteral("options"))
                             .toObject()
@@ -7083,6 +7254,310 @@ void recordingTrimPlaybackTests(const QString& directory) {
     }
 }
 
+void recordingChooseAtExportTests(const QString& directory) {
+    using namespace adqt::widgets;
+    const snow_shot::storage::RecordingSettings settings;
+    require(settings.lastTrimExportFormat() == u"mp4" && settings.setStartDelaySeconds(0) &&
+                settings.setShowStatusPrompts(true) &&
+                settings.setScreenRecordingClarity(QStringLiteral("720p")) &&
+                settings.setAnimatedImageClarity(QStringLiteral("480p")) &&
+                settings.setAnimatedImageFrameRate(10) &&
+                settings.setAudioQuality(QStringLiteral("highest")) &&
+                settings.setMicrophoneEnabled(false) && settings.setSystemAudioEnabled(false) &&
+                settings.setDeleteFilesOnRecordingClose(false),
+            "prepare a silent recording with different video and animation profiles");
+    const QRect region(80, 80, 640, 360);
+    const QDir output(directory);
+    const QString bundle = output.filePath(QStringLiteral("source.snowrec"));
+    QFile source(bundle);
+    require(source.open(QIODevice::WriteOnly), "create the deferred source fixture");
+    source.close();
+    renderSourcePath = bundle.toUtf8();
+    recordingFileFixture = true;
+    clipPreviewEnabled = true;
+    const auto reset = qScopeGuard([] { recordingFileFixture = clipPreviewEnabled = false; });
+    const auto saveDialog = []() -> QFileDialog* {
+        for (auto* widget : QApplication::topLevelWidgets())
+            if (auto* dialog = qobject_cast<QFileDialog*>(widget); dialog && dialog->isVisible())
+                return dialog;
+        return nullptr;
+    };
+    const auto copiedPath = [] {
+        return QApplication::clipboard()->mimeData()->urls().value(0).toLocalFile();
+    };
+    const auto choose = QStringLiteral("choose_at_export");
+    const QPoint previousCursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
+    for (const auto* action : {"Stop recording", "Copy recording", "Save to file"}) {
+        const bool stop = QLatin1String(action) == u"Stop recording";
+        const bool deferred = QLatin1String(action) == u"Save to file";
+        require(settings.setPostProcessingEnabled(deferred), "select the capture pipeline");
+        ScreenRecordingController controller(testEffectsSource);
+        controller.open(region);
+        auto* controls = palette();
+        auto* area = recordingAreaWindow();
+        auto* captureFormat =
+            controls->findChild<AdSelect*>(QStringLiteral("screenRecordingOutputFormat"));
+        auto* prompt = area->findChild<QWidget*>(QStringLiteral("screenRecordingStatusPrompt"));
+        captureFormat->setCurrentValue(choose);
+        require(captureFormat->currentText() == u"Choose at export" &&
+                    settings.outputFormat() == choose && prompt && prompt->isVisible() &&
+                    prompt->accessibleName().contains(u"Choose at export"),
+                "the capture toolbar and recording-area indicator display the saved mode");
+        controller.startRecording();
+        waitForRecording(controller);
+        require(lastDirectConfig.output_format == SNOW_RECORDING_OUTPUT_FORMAT_MP4 &&
+                    lastDirectConfig.width == 640 && lastDirectConfig.height == 360 &&
+                    lastDirectConfig.maximum_width == 1280 &&
+                    lastDirectConfig.maximum_height == 720 && !lastDirectConfig.enable_microphone &&
+                    !lastDirectConfig.enable_system_audio,
+                "capture uses MP4 video clarity and the entire selected area");
+        if (!stop && !deferred)
+            controls->recordingPauseRequested();
+        const int beforeExports = clipExports, beforeRenders = renderStarts;
+        QApplication::clipboard()->setText(QStringLiteral("before editing"));
+        recordingToolbarButton(action)->click();
+        require(recordingStopRequested, "each recording action finalizes capture immediately");
+        auto* copy = recordingToolbarButton("Copy recording");
+        auto* save = recordingToolbarButton("Save to file");
+        require(QTest::qWaitFor([&] {
+                    return controller.automationState().value(QStringLiteral("state")) ==
+                               QStringLiteral("trimming") &&
+                           copy->isEnabled();
+                }) &&
+                    !saveDialog() && clipExports == beforeExports &&
+                    renderStarts == beforeRenders &&
+                    QApplication::clipboard()->text() == u"before editing" &&
+                    clipDeferred == deferred &&
+                    (deferred ? clipPath == bundle : clipPath.endsWith(u".mp4")),
+                "the first action opens the finalized source in trim without exporting");
+        auto* panel = controls->recordingTrimPanel();
+        auto* format = panel->findChild<AdSelect*>(QStringLiteral("screenRecordingTrimFormat"));
+        auto* speed = panel->findChild<AdSelect*>(QStringLiteral("screenRecordingTrimSpeed"));
+        auto* volume = panel->findChild<AdButton*>(QStringLiteral("screenRecordingTrimVolume"));
+        auto* replay = panel->findChild<AdButton*>(QStringLiteral("screenRecordingReplay"));
+        auto* popover =
+            panel->findChild<AdPopover*>(QStringLiteral("screenRecordingTrimVolumePopover"));
+        require(format && speed && volume && replay && popover && format->isVisible() &&
+                    format->geometry().right() < replay->x() &&
+                    speed->geometry().right() < volume->x() &&
+                    volume->accessibleDescription() == u"100%" && clipPreviewVolume == 100 &&
+                    format->currentValue().toString() == (stop ? u"mp4" : u"webp"),
+                "the editor restores its format, places its controls in order and resets volume");
+        require(adqt::icons::describeIcon(volume->iconRef()).key.name == u"recording-volume",
+                "the trim volume button uses the speaker and fader icon");
+        QStringList values;
+        for (const auto& option : format->options())
+            values.append(option.value.toString());
+        require(values == QStringList({"mp4", "gif", "apng", "webp", "m4a"}),
+                "only concrete export formats are offered");
+        const auto pressKey = [](QWidget* target, QWidget* releaseTarget, int key) {
+            PhysicalKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+            QApplication::sendEvent(target, &press);
+            PhysicalKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier);
+            QApplication::sendEvent(releaseTarget, &release);
+        };
+        format->setFocus(Qt::TabFocusReason);
+        format->showPopup();
+        pressKey(format->view(), format->lineEdit(), Qt::Key_Escape);
+        require(!format->popupVisible() && controller.isOpen(),
+                "Escape dismisses the export selector and keeps editing");
+        if (stop) {
+            for (const auto* animation : {"gif", "apng", "webp"}) {
+                format->setCurrentValue(QString::fromLatin1(animation));
+                require(!volume->isEnabled() && !area->audioOnly(),
+                        "animations disable audio controls and keep video visible");
+            }
+            const QString original = clipPath;
+            recordingToolbarButton("Close recording")->click();
+            require(!controller.isOpen() && QFileInfo::exists(original) &&
+                        clipExports == beforeExports && settings.lastTrimExportFormat() == u"webp",
+                    "leaving trim retains the finalized MP4 and format preference");
+        } else {
+            format->setCurrentValue(QStringLiteral("m4a"));
+            require(area->audioOnly() && prompt->isVisible() &&
+                        prompt->accessibleName().startsWith(u"Format: M4A") && volume->isEnabled(),
+                    "M4A presents the audio-only trim message even for silent captures");
+            const QPoint point = volume->rect().center();
+            const QPoint global = volume->mapToGlobal(point);
+            QCursor::setPos(global);
+            QApplication::processEvents();
+            QEnterEvent enter(point, volume->mapTo(volume->window(), point), global);
+            QApplication::sendEvent(volume, &enter);
+            require(
+                QTest::qWaitFor([&] { return popover->isVisible() && popover->contentWidget(); }),
+                "hovering over volume opens the slider");
+            replay->window()->activateWindow();
+            replay->setFocus(Qt::TabFocusReason);
+            QCoreApplication::processEvents();
+            require(replay->hasFocus() && popover->isVisible(),
+                    "hovered volume remains open with focus on Replay");
+            pressKey(replay, replay, Qt::Key_Escape);
+            require(controller.isOpen() && !popover->isVisible() && replay->hasFocus(),
+                    "Escape dismisses hovered volume and keeps the trim editor open");
+            volume->click();
+            require(popover->isVisible(), "reopen volume for slider interaction");
+            const auto volumeSlider = [popover] {
+                auto* content = popover->contentWidget();
+                return content ? content->findChild<AdSlider*>(
+                                     QStringLiteral("screenRecordingTrimVolumeSlider"))
+                               : nullptr;
+            };
+            auto* content = popover->contentWidget();
+            const auto* label =
+                content->findChild<QLabel*>(QStringLiteral("screenshotNumericSliderLabel"));
+            auto* slider = volumeSlider();
+            require(content->objectName() == u"screenshotNumericSliderRow" && label &&
+                        label->text() == u"Audio volume" &&
+                        popover->placement() == AdPopover::Placement::Bottom &&
+                        !popover->arrowVisible() && slider && slider->minimum() == 0 &&
+                        slider->maximum() == 200 && slider->value() == 100,
+                    "volume uses the toolbar's labeled numeric slider with the full audio range");
+            const auto sendSliderPointer = [](AdSlider* target, QEvent::Type type,
+                                              const QPoint& pos) {
+                const auto buttons =
+                    type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton;
+                QMouseEvent event(type, pos, target->mapToGlobal(pos), Qt::LeftButton, buttons,
+                                  Qt::NoModifier);
+                QApplication::sendEvent(target, &event);
+            };
+            const QPoint louder(slider->width() - 1, slider->height() / 2);
+            sendSliderPointer(slider, QEvent::MouseButtonPress, louder);
+            require(clipPreviewVolume > 100 && volume->accessibleDescription() == u"100%",
+                    "dragging previews the louder audio before committing");
+            pressKey(slider, volume, Qt::Key_Escape);
+            require(!popover->isVisible() && controller.isOpen() && clipPreviewVolume == 100,
+                    "Escape dismisses volume and restores the committed audio");
+            pressKey(volume, volume, Qt::Key_Space);
+            slider = volumeSlider();
+            require(popover->isVisible() && slider && slider->value() == 100,
+                    "Space opens the volume slider at the committed value");
+            for (int step = 0; step < 5; ++step)
+                pressKey(slider, slider, Qt::Key_PageUp);
+            require(slider->value() == 150 && volume->accessibleDescription() == u"150%",
+                    "keyboard adjustment commits in percentage steps");
+            pressKey(slider, volume, Qt::Key_Escape);
+            require(!popover->isVisible() && controller.isOpen() && clipPreviewVolume == 150,
+                    "Escape after a keyboard edit keeps the committed audio");
+            speed->setCurrentValue(125u);
+            panel->findChild<QSlider*>(QStringLiteral("screenRecordingTrimStart"))->setValue(3);
+            panel->findChild<QSlider*>(QStringLiteral("screenRecordingTrimEnd"))->setValue(21);
+            copy->click();
+            require(QTest::qWaitFor(
+                        [&] { return copy->isEnabled() && copiedPath().endsWith(u".m4a"); }) &&
+                        QFileInfo::exists(copiedPath()) &&
+                        lastClipExport.target.format == SNOW_RECORDING_OUTPUT_FORMAT_M4A &&
+                        lastClipExport.speed_percent == 125 &&
+                        lastClipExport.volume_percent == 150 &&
+                        lastClipExport.audio_bitrate_kbps == 192 && clipPreviewVolume == 150 &&
+                        clipFirst == 3 && clipEnd == 21,
+                    "Copy supplies the trim range, playback speed, gain and audio profile and "
+                    "publishes an M4A file");
+            const int firstExport = clipExports;
+            copy->click();
+            require(clipExports == firstExport, "identical edits reuse the published file");
+            volume->click();
+            slider = volumeSlider();
+            require(popover->isVisible() && slider, "click reopens the volume control");
+            const QPoint mute(1, slider->height() / 2);
+            sendSliderPointer(slider, QEvent::MouseButtonPress, mute);
+            sendSliderPointer(slider, QEvent::MouseButtonRelease, mute);
+            require(volume->accessibleDescription() == u"0%", "releasing commits the new volume");
+            copy->click();
+            require(QTest::qWaitFor([&] { return copy->isEnabled(); }) &&
+                        clipExports == firstExport && clipPreviewVolume == 0,
+                    "changing gain on a silent source updates preview and reuses the audio export");
+            format->setCurrentValue(QStringLiteral("webp"));
+            require(!volume->isEnabled() && !area->audioOnly() && !prompt->isVisible(),
+                    "switching back to animation restores video preview");
+            save->click();
+            require(QTest::qWaitFor([&] { return saveDialog() != nullptr; }),
+                    "Save opens the format-specific chooser");
+            auto* dialog = saveDialog();
+            require(dialog->defaultSuffix() == u"webp" &&
+                        dialog->selectedNameFilter().contains(u"*.webp"),
+                    "Save suggests the selected file extension and filter");
+            const QString saved = output.filePath(deferred ? QStringLiteral("deferred.webp")
+                                                           : QStringLiteral("direct.webp"));
+            require(settings.setAnimatedImageFrameRate(24),
+                    "change the profile while the Save chooser is open");
+            dialog->selectFile(saved);
+            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
+            require(
+                QTest::qWaitFor([&] { return copy->isEnabled() && QFileInfo::exists(saved); }) &&
+                    lastClipExport.target.format == SNOW_RECORDING_OUTPUT_FORMAT_WEBP &&
+                    lastClipExport.target.fps == 10 && lastClipExport.maximum_width == 854 &&
+                    lastClipExport.maximum_height == 480 && lastClipExport.target.loop &&
+                    lastClipExport.volume_percent == 100,
+                "Save publishes an animation using the current animation profile");
+            const int savedExports = clipExports;
+            copy->click();
+            require(QTest::qWaitFor(
+                        [&] { return copy->isEnabled() && copiedPath().endsWith(u".webp"); }) &&
+                        clipExports == savedExports + 1 && lastClipExport.target.fps == 24,
+                    "a changed format profile invalidates the cached export");
+            require(settings.setAnimatedImageClarity(QStringLiteral("720p")),
+                    "increase the animation size limit");
+            copy->click();
+            require(QTest::qWaitFor([&] { return copy->isEnabled(); }) &&
+                        clipExports == savedExports + 1,
+                    "a size limit above the source canvas reuses the cached export");
+            require(settings.setAnimatedImageFrameRate(10) &&
+                        settings.setAnimatedImageClarity(QStringLiteral("480p")),
+                    "restore the animation profile");
+            recordingToolbarButton("Close recording")->click();
+        }
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    ScreenRecordingController automation(testEffectsSource);
+    QString error;
+    const int oldOpens = clipOpens;
+    const QString path = output.filePath(QStringLiteral("automated.mp4"));
+    require(automation.startAutomation(
+                region,
+                {{QStringLiteral("path"), path}, {QStringLiteral("post_processing"), false}},
+                &error),
+            "automation may omit its format when choose at export is saved");
+    waitForRecording(automation);
+    require(automation.controlAutomation(QStringLiteral("stop"), {}, &error),
+            "stop the automated recording");
+    waitForIdle(automation);
+    require(clipOpens == oldOpens && QFileInfo::exists(path) && settings.outputFormat() == choose,
+            "automation finalizes an MP4 directly and preserves the interactive preference");
+}
+
+void recordingChooseAtExportRetriesAfterFailedStop() {
+    const snow_shot::storage::RecordingSettings settings;
+    require(settings.setOutputFormat(QStringLiteral("choose_at_export")) &&
+                settings.setPostProcessingEnabled(false) && settings.setStartDelaySeconds(0),
+            "prepare a direct recording for the failed Stop");
+    ScreenRecordingController controller(testEffectsSource);
+    ErrorObserver errors(&controller);
+    qApp->installEventFilter(&errors);
+    controller.open(QRect(80, 80, 320, 240));
+    auto* startButton = recordingToolbarButton("Start recording");
+    require(startButton && startButton->isEnabled(), "Start is initially enabled");
+    startButton->click();
+    waitForRecording(controller);
+    {
+        const auto clearFailure = qScopeGuard([] { failExport = false; });
+        failExport = true;
+        recordingToolbarButton("Stop recording")->click();
+        require(QTest::qWaitFor([&] { return errors.shown == 1; }),
+                "a failed Stop reports one error");
+    }
+    require(QTest::qWaitFor([&] { return !errors.lastModal || !errors.lastModal->isOpen(); }),
+            "dismiss the failed Stop error before retrying");
+    require(controller.isOpen() && startButton->isVisible() && startButton->isEnabled() &&
+                !palette()->recordingTrimPanel(),
+            "a failed Stop restores the capture controls in the same window");
+    startButton->click();
+    waitForRecording(controller);
+    recordingToolbarButton("Close recording")->click();
+    waitForIdle(controller);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
 void recoveredVideoTrimsWithM4aSelected(const QString& directory) {
     using snow_shot::presentation::recording::saveRecovery;
     const snow_shot::storage::RecordingSettings settings;
@@ -7552,6 +8027,21 @@ void recordingTrimmingTests(const QString& directory, bool uiOnly = false) {
             }
         }
     }
+    auto* format =
+        range.findChild<adqt::widgets::AdSelect*>(QStringLiteral("screenRecordingTrimFormat"));
+    require(format, "the trim row has an export format selector");
+    format->setSizeAdjustPolicy(adqt::widgets::AdSelect::SizeAdjustPolicy::AdjustToCurrentText);
+    for (qreal scale : {1.0, 1.25, 1.5, 2.0}) {
+        adqt::widgets::AdControlScaleContext context;
+        context.logicalScale = scale;
+        range.commitControlScale(context);
+        for (const auto& option : format->options()) {
+            range.setExportFormat(option.value.toString(), true);
+            require(format->width() >= format->sizeHint().width(),
+                    "each export format label fits the trim selector at every toolbar scale");
+        }
+    }
+    range.setExportFormat(QStringLiteral("mp4"), false);
     visualHost.hide();
     range.commitControlScale({});
     ThemeManager::instance().setThemeMode(previousTheme);
@@ -9654,6 +10144,12 @@ template <typename Application> int runRecordingControllerTests(Application& app
         recordingSessionEndPreservation();
         return 0;
     }
+    if (app.arguments().contains(QStringLiteral("--choose-at-export-only"))) {
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        recordingChooseAtExportTests(temporary.path());
+        recordingChooseAtExportRetriesAfterFailedStop();
+        return 0;
+    }
     const bool trimUiOnly = app.arguments().contains(QStringLiteral("--trim-ui-only"));
 #ifdef Q_OS_MACOS
     if (app.arguments().contains(QStringLiteral("--native-save-panel-only"))) {
@@ -10300,6 +10796,12 @@ template <typename Application> int runRecordingControllerTests(Application& app
         recordingPanelSwitchesPublishOnlyFinalLayout();
         return 0;
     }
+#ifdef Q_OS_WIN
+    if (app.arguments().contains(QStringLiteral("--taskbar-placement-only"))) {
+        recordingToolbarAvoidsTaskbar();
+        return 0;
+    }
+#endif
     recordingExpandsSmallSelectionsOnOpenAndReopen();
     recordingInputOwnerKeepsFocusAcrossPresentation();
     recordingToolbarReconcilesFrameBeforeShowing();

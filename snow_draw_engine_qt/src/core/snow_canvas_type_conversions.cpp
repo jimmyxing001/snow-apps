@@ -625,7 +625,8 @@ SnowCanvasMagnifierStyle toCanvasMagnifierStyle(const SnowMagnifierStyle& style)
             style.source_outline != 0,
             toCanvasArrowhead(style.leader_arrowhead),
             toCanvasCornerRadii(style.corner_radii),
-            style.arrow_ratio};
+            style.arrow_ratio,
+            style.sharp_magnification != 0};
 }
 
 SnowMagnifierStyle toEngineMagnifierStyle(const SnowCanvasMagnifierStyle& style) {
@@ -636,6 +637,7 @@ SnowMagnifierStyle toEngineMagnifierStyle(const SnowCanvasMagnifierStyle& style)
     result.factor = style.factor;
     result.connection_type = static_cast<SnowMagnifierConnectionType>(style.connectionType);
     result.source_outline = style.sourceOutline ? 1 : 0;
+    result.sharp_magnification = style.sharpMagnification ? 1 : 0;
     result.leader_arrowhead = toEngineArrowhead(style.leaderArrowhead);
     result.arrow_ratio = style.arrowRatio;
     result.corner_radii = toEngineCornerRadii(style.cornerRadii);
@@ -881,6 +883,9 @@ SnowCanvasWatermarkConfig toCanvasWatermarkConfig(const SnowWatermarkConfig& con
     canvasConfig.fontFamily = snow_canvas_utf8::stringFromField(
         config.font_family_utf8, config.font_family_utf8_len, sizeof(config.font_family_utf8));
     canvasConfig.angle = config.angle;
+    canvasConfig.mirrored = config.mirrored != 0;
+    canvasConfig.canvasQuarterTurns = config.canvas_quarter_turns;
+    canvasConfig.canvasMirrored = fromFlag(config.canvas_mirrored);
     canvasConfig.gap = config.gap;
     canvasConfig.opacity = config.opacity;
     canvasConfig.bold = fromFlag(config.bold);
@@ -913,6 +918,9 @@ SnowWatermarkConfig toEngineWatermarkConfig(const SnowCanvasWatermarkConfig& con
                            engineConfig.font_family_utf8_len, truncated,
                            sizeof(engineConfig.font_family_utf8));
     engineConfig.angle = config.angle;
+    engineConfig.mirrored = config.mirrored;
+    engineConfig.canvas_quarter_turns = config.canvasQuarterTurns;
+    engineConfig.canvas_mirrored = toFlag(config.canvasMirrored);
     engineConfig.gap = config.gap;
     engineConfig.opacity = config.opacity;
     engineConfig.bold = toFlag(config.bold);

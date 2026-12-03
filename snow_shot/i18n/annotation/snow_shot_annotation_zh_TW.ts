@@ -503,10 +503,6 @@
             <translation>距離描邊寬度 %1</translation>
         </message>
         <message>
-            <source>Distance unit</source>
-            <translation>距離單位</translation>
-        </message>
-        <message>
             <source>Distribute horizontally</source>
             <translation>水平分佈</translation>
         </message>
@@ -847,10 +843,6 @@
             <translation>小寫字母</translation>
         </message>
         <message>
-            <source>M4A</source>
-            <translation>M4A</translation>
-        </message>
-        <message>
             <source>Magnification factor</source>
             <translation>放大倍率</translation>
         </message>
@@ -897,10 +889,6 @@
         <message>
             <source>Mixed</source>
             <translation>混合</translation>
-        </message>
-        <message>
-            <source>More distance units</source>
-            <translation>更多距離單位</translation>
         </message>
         <message>
             <source>Mosaic</source>
@@ -1065,6 +1053,10 @@
         <message>
             <source>Progress bar color</source>
             <translation>進度條顏色</translation>
+        </message>
+        <message>
+            <source>Progress bar size</source>
+            <translation>進度條大小</translation>
         </message>
         <message>
             <source>Punctuation</source>
@@ -1269,6 +1261,10 @@
         <message>
             <source>Shape</source>
             <translation>圖形</translation>
+        </message>
+        <message>
+            <source>Sharp magnification</source>
+            <translation>銳利放大</translation>
         </message>
         <message>
             <source>Show QR code</source>
@@ -1689,10 +1685,6 @@
         <message>
             <source>Watermark text</source>
             <translation>浮水印文字</translation>
-        </message>
-        <message>
-            <source>Webcam shape</source>
-            <translation>攝影機形狀</translation>
         </message>
         <message>
             <source>Webcam size</source>

@@ -503,10 +503,6 @@
             <translation>Distance stroke width %1</translation>
         </message>
         <message>
-            <source>Distance unit</source>
-            <translation>Distance unit</translation>
-        </message>
-        <message>
             <source>Distribute horizontally</source>
             <translation>Distribute horizontally</translation>
         </message>
@@ -847,10 +843,6 @@
             <translation>Lowercase letters</translation>
         </message>
         <message>
-            <source>M4A</source>
-            <translation>M4A</translation>
-        </message>
-        <message>
             <source>Magnification factor</source>
             <translation>Magnification factor</translation>
         </message>
@@ -897,10 +889,6 @@
         <message>
             <source>Mixed</source>
             <translation>Mixed</translation>
-        </message>
-        <message>
-            <source>More distance units</source>
-            <translation>More distance units</translation>
         </message>
         <message>
             <source>Mosaic</source>
@@ -1065,6 +1053,10 @@
         <message>
             <source>Progress bar color</source>
             <translation>Progress bar color</translation>
+        </message>
+        <message>
+            <source>Progress bar size</source>
+            <translation>Progress bar size</translation>
         </message>
         <message>
             <source>Punctuation</source>
@@ -1269,6 +1261,10 @@
         <message>
             <source>Shape</source>
             <translation>Shape</translation>
+        </message>
+        <message>
+            <source>Sharp magnification</source>
+            <translation>Sharp magnification</translation>
         </message>
         <message>
             <source>Show QR code</source>
@@ -1689,10 +1685,6 @@
         <message>
             <source>Watermark text</source>
             <translation>Watermark text</translation>
-        </message>
-        <message>
-            <source>Webcam shape</source>
-            <translation>Webcam shape</translation>
         </message>
         <message>
             <source>Webcam size</source>

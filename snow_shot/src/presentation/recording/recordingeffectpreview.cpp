@@ -1,4 +1,5 @@
 #include "recordingeffectpreview.h"
+#include "snow_shot/presentation/recordinginputs.h"
 #include "widgets/detail/window_modality.h"
 #include "recordingeffectstyle.h"
 #include "recordingeffectgeometry.h"
@@ -87,11 +88,7 @@ class RecordingStatusPrompt final : public QWidget {
 
   private:
     void refresh() {
-        m_text = m_format == QStringLiteral("m4a")    ? tr("M4A")
-                 : m_format == QStringLiteral("gif")  ? tr("GIF")
-                 : m_format == QStringLiteral("apng") ? tr("APNG")
-                 : m_format == QStringLiteral("webp") ? tr("WebP")
-                                                      : tr("MP4");
+        m_text = snow_shot::presentation::recordingFormatLabel(m_format);
         setAccessibleName(
             tr("Format: %1; %2; %3")
                 .arg(m_text, m_microphone ? tr("Microphone enabled") : tr("Microphone disabled"),
@@ -169,10 +166,10 @@ void RecordingEffectPreview::configure(
     bool keyboard, int trailDurationMs, const QColor& keyboardBackground,
     const QColor& keyboardForeground, int keyboardSize, const QColor& highlight,
     bool recordMouseClicks, int highlightRadius, uint32_t playbackOverlay,
-    const QColor& progressBarColor, SnowWebcam* webcam, int webcamSize, uint32_t webcamShape,
-    const QPoint& webcamOffset, bool recordMouseScrolling, uint32_t webcamOrientation,
-    bool recordNumberKeys, bool recordLettersAndSymbols, bool recordControlKeys,
-    bool preserveKeyboardShortcuts) {
+    const QColor& progressBarColor, int progressBarSize, SnowWebcam* webcam, int webcamSize,
+    uint32_t webcamShape, const QPoint& webcamOffset, bool recordMouseScrolling,
+    uint32_t webcamOrientation, bool recordNumberKeys, bool recordLettersAndSymbols,
+    bool recordControlKeys, bool preserveKeyboardShortcuts) {
     if (m_sessionEnding)
         return;
     const bool sameScene =
@@ -183,7 +180,8 @@ void RecordingEffectPreview::configure(
         m_recordMouseClicks == recordMouseClicks &&
         m_recordMouseScrolling == recordMouseScrolling && m_highlightRadius == highlightRadius &&
         m_playbackOverlay == playbackOverlay && m_progressBarColor == progressBarColor &&
-        m_webcam == webcam && m_recordNumberKeys == recordNumberKeys &&
+        m_progressBarSize == progressBarSize && m_webcam == webcam &&
+        m_recordNumberKeys == recordNumberKeys &&
         m_recordLettersAndSymbols == recordLettersAndSymbols &&
         m_recordControlKeys == recordControlKeys &&
         m_preserveKeyboardShortcuts == preserveKeyboardShortcuts;
@@ -203,6 +201,7 @@ void RecordingEffectPreview::configure(
         m_configurationDirty = true;
     }
     m_playbackOverlay = playbackOverlay;
+    m_progressBarSize = progressBarSize;
     m_progressBarColor = progressBarColor;
     m_capture = capture;
     m_output = output;
@@ -284,10 +283,12 @@ void RecordingEffectPreview::synchronize() {
         m_playbackDirty = false;
         if (m_playbackOverlay != 0) {
             const RecordingKeyboardFont font;
-            m_playbackFrame = takeRecordingEffectsFrame(snow_recording_effects_playback_preview(
-                static_cast<uint32_t>(m_capture.width()), static_cast<uint32_t>(m_capture.height()),
-                canvasScale, m_playbackOverlay, rgba(m_progressBarColor), font.family.constData(),
-                font.cjkFamily.constData(), font.weight));
+            m_playbackFrame =
+                takeRecordingEffectsFrame(snow_recording_effects_playback_preview_with_size(
+                    static_cast<uint32_t>(m_capture.width()),
+                    static_cast<uint32_t>(m_capture.height()), canvasScale, m_playbackOverlay,
+                    rgba(m_progressBarColor), static_cast<uint32_t>(m_progressBarSize),
+                    font.family.constData(), font.cjkFamily.constData(), font.weight));
             if (m_playbackFrame) {
                 m_area.canvas()->update(frameRegion(*m_playbackFrame));
             } else {

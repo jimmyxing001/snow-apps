@@ -509,7 +509,10 @@ typedef struct SnowWatermarkConfig {
     double font_size;
     uint32_t font_family_utf8_len;
     char font_family_utf8[128];
-    double angle;
+    uint8_t mirrored;
+    uint8_t canvas_quarter_turns;
+    uint8_t canvas_mirrored;
+    double angle; /* Degrees in the watermark's local axes. */
     double gap;
     double opacity;
     uint32_t template_value_utf8_len;
@@ -771,7 +774,8 @@ typedef struct SnowMagnifierStyle {
     double factor;
     SnowMagnifierConnectionType connection_type;
     uint8_t source_outline;
-    uint8_t reserved[3];
+    uint8_t sharp_magnification;
+    uint8_t reserved[2];
     SnowArrowhead leader_arrowhead;
     SnowCornerRadii corner_radii;
     double arrow_ratio;
@@ -785,7 +789,8 @@ typedef struct SnowMagnifierStyle {
 #define SNOW_MAGNIFIER_STYLE_PROPERTY_CORNER_RADII (1u << 6)
 #define SNOW_MAGNIFIER_STYLE_PROPERTY_ARROW_RATIO (1u << 7)
 #define SNOW_MAGNIFIER_STYLE_PROPERTY_SOURCE_OUTLINE (1u << 8)
-#define SNOW_MAGNIFIER_STYLE_PROPERTY_ALL ((1u << 9) - 1u)
+#define SNOW_MAGNIFIER_STYLE_PROPERTY_SHARP_MAGNIFICATION (1u << 9)
+#define SNOW_MAGNIFIER_STYLE_PROPERTY_ALL ((1u << 10) - 1u)
 
 typedef struct SnowStyleToolbarState {
     SnowStyleToolbarSource source;
@@ -1331,7 +1336,8 @@ typedef struct SnowPatchInfo {
     uint8_t watermark_bold;
     uint8_t watermark_italic;
     uint8_t watermark_horizontal_align; /* SnowWatermarkHorizontalAlign */
-    uint8_t reserved1[4];
+    uint8_t watermark_mirrored;
+    uint8_t reserved1[3];
 } SnowPatchInfo;
 
 typedef struct SnowDirtyRect {
@@ -1448,7 +1454,8 @@ typedef struct SnowMagnifierGeometry {
     double magnification_factor;
     SnowMagnifierConnectionType connection_type;
     uint8_t source_outline;
-    uint8_t reserved[3];
+    uint8_t sharp_magnification;
+    uint8_t reserved[2];
 } SnowMagnifierGeometry;
 
 typedef struct SnowSceneDisplayItem {
@@ -1508,6 +1515,7 @@ typedef struct SnowSceneDisplayItem {
     SnowFilterRenderSpec filter;
     const char* text_utf8;
     uint32_t font_family_utf8_len;
+    uint8_t text_mirrored;
     const char* font_family_utf8;
     SnowMagnifierGeometry magnifier;
     double text_ink_reserve;
@@ -1776,6 +1784,10 @@ uint64_t snow_runtime_document_revision(SnowRuntime runtime);
 uint64_t snow_runtime_angle_adjustment_target_revision(SnowRuntime runtime);
 // Returns nonzero for invalid handles, elements (including hidden ones), or watermark content.
 uint8_t snow_runtime_has_document_content(SnowRuntime runtime);
+uint8_t snow_runtime_uses_image_sampling(SnowRuntime runtime);
+SnowError snow_runtime_reoriented_document_session(SnowRuntime source, uint8_t turns,
+                                                   uint8_t mirror, double dx, double dy,
+                                                   SnowRuntime* out_runtime);
 
 SnowError
 snow_runtime_clear_document_preserving_viewports(SnowRuntime runtime,

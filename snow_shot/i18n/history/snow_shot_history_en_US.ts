@@ -13,6 +13,41 @@
         </message>
     </context>
     <context>
+        <name>HistoryBatchExport</name>
+        <message>
+            <source>Batch export finished</source>
+            <translation>Batch export finished</translation>
+        </message>
+        <message>
+            <source>Copy files to clipboard</source>
+            <translation>Copy files to clipboard</translation>
+        </message>
+        <message>
+            <source>Exporting selected images…</source>
+            <translation>Exporting selected images…</translation>
+        </message>
+        <message>
+            <source>Save as file</source>
+            <translation>Save as file</translation>
+        </message>
+        <message>
+            <source>Save selected images</source>
+            <translation>Save selected images</translation>
+        </message>
+        <message>
+            <source>Succeeded %1. Failed %2.</source>
+            <translation>Succeeded %1. Failed %2.</translation>
+        </message>
+        <message>
+            <source>The clipboard changed before the files could be copied</source>
+            <translation>The clipboard changed before the files could be copied</translation>
+        </message>
+        <message>
+            <source>The image could not be loaded</source>
+            <translation>The image could not be loaded</translation>
+        </message>
+    </context>
+    <context>
         <name>HistoryEntryWidget</name>
         <message>
             <source>%1 x %2 px</source>
@@ -152,6 +187,29 @@
         <message>
             <source>Unable to open this entry's file location</source>
             <translation>Unable to open this entry's file location</translation>
+        </message>
+    </context>
+    <context>
+        <name>HistoryView</name>
+        <message>
+            <source>Grid</source>
+            <translation>Grid</translation>
+        </message>
+        <message>
+            <source>List</source>
+            <translation>List</translation>
+        </message>
+        <message>
+            <source>Preview</source>
+            <translation>Preview</translation>
+        </message>
+        <message>
+            <source>Select entry from %1</source>
+            <translation>Select entry from %1</translation>
+        </message>
+        <message>
+            <source>View mode</source>
+            <translation>View mode</translation>
         </message>
     </context>
     <context>
@@ -1908,6 +1966,10 @@ Files:
             <translation>Screenshot history</translation>
         </message>
         <message>
+            <source>Screenshot preview</source>
+            <translation>Screenshot preview</translation>
+        </message>
+        <message>
             <source>Select all</source>
             <translation>Select all</translation>
         </message>
@@ -2375,10 +2437,6 @@ Files:
         <message>
             <source>The new content could not be loaded</source>
             <translation>The new content could not be loaded</translation>
-        </message>
-        <message>
-            <source>The output directory could not be created</source>
-            <translation>The output directory could not be created</translation>
         </message>
         <message>
             <source>The pinned image copy could not be started</source>
