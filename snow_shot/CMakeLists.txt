@@ -1029,6 +1029,8 @@ set(SNOW_SHOT_SETTINGS_SOURCES
     src/presentation/components/screenshothistorypagewidget.cpp
     include/snow_shot/presentation/components/historyentrycard.h
     src/presentation/components/historyentrycard.cpp
+    include/snow_shot/presentation/components/historyentrydragframe.h
+    src/presentation/components/historyentrydragframe.cpp
     include/snow_shot/presentation/components/historyentrygrid.h
     src/presentation/components/historyentrygrid.cpp
     include/snow_shot/presentation/components/historyentrylayout.h
@@ -3110,7 +3112,10 @@ if(SNOW_SHOT_BUILD_TESTS)
         COMMAND snow-shot-screenshot-history-page-tests --grid-only -platform offscreen)
     add_test(NAME snow-shot-pinned-management-grid-tests
         COMMAND snow-shot-pinned-window-management-page-tests --grid-only -platform offscreen)
+    add_test(NAME snow-shot-pinned-management-list-drag-tests
+        COMMAND snow-shot-pinned-window-management-page-tests --list-drag-only -platform offscreen)
     set_tests_properties(snow-shot-screenshot-history-grid-tests snow-shot-pinned-management-grid-tests
+        snow-shot-pinned-management-list-drag-tests
         PROPERTIES LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 45
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -3496,6 +3501,10 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-pinned-batch-shortcut-catalog-tests PROPERTIES LABELS "unit")
     add_test(NAME snow-shot-settings-catalog-tests
              COMMAND snow-shot-settings-catalog-tests)
+    add_test(NAME snow-shot-export-task-catalog-tests
+        COMMAND snow-shot-settings-catalog-tests --export-tasks-only)
+    set_tests_properties(snow-shot-export-task-catalog-tests PROPERTIES LABELS unit TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_test(NAME snow-shot-capture-api-catalog-tests
         COMMAND snow-shot-settings-catalog-tests --capture-api-only)
     set_tests_properties(snow-shot-capture-api-catalog-tests PROPERTIES LABELS "unit" TIMEOUT 30
@@ -5975,6 +5984,11 @@ if(SNOW_SHOT_BUILD_TESTS)
         COMMAND snow-shot-pinned-window-tests --copy-ordering-only -platform offscreen)
     set_tests_properties(snow-shot-pinned-copy-ordering-tests PROPERTIES
         LABELS "unit" RUN_SERIAL TRUE TIMEOUT 90)
+    add_test(NAME snow-shot-pinned-export-close-tests
+        COMMAND snow-shot-pinned-window-tests --export-close-only -platform offscreen)
+    set_tests_properties(snow-shot-pinned-export-close-tests PROPERTIES
+        LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE RUN_SERIAL TRUE TIMEOUT 60
+        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
     add_test(NAME snow-shot-pinned-hide-to-top-tests
         COMMAND snow-shot-pinned-window-tests --hide-to-top-only -platform offscreen)
     set_tests_properties(snow-shot-pinned-hide-to-top-tests PROPERTIES LABELS "unit"
@@ -13918,6 +13932,13 @@ if(SNOW_SHOT_BUILD_TESTS)
         add_test(NAME ${_schema_test} COMMAND ${_schema_test})
         set_tests_properties(${_schema_test} PROPERTIES LABELS unit TIMEOUT 30
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        if(WIN32)
+            add_test(NAME snow-shot-${_schema_edition}-export-task-schema-tests
+                COMMAND ${_schema_test} --export-tasks-only)
+            set_tests_properties(snow-shot-${_schema_edition}-export-task-schema-tests PROPERTIES
+                LABELS unit TIMEOUT 30
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        endif()
     endforeach()
     if(TARGET snow_shot_microtex)
         get_target_property(_snow_microtex_upstream snow_shot_microtex SNOW_MICROTEX_UPSTREAM_SOURCE)
@@ -15015,6 +15036,9 @@ get_property(_pinned_render_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_target IN LISTS _pinned_render_targets)
     get_target_property(_sources ${_target} SOURCES)
     set(_pinned_render_sources)
+    if("src/presentation/imageediting/imageeditingsource.cpp" IN_LIST _sources)
+        list(APPEND _pinned_render_sources src/presentation/services/imageimportsourcereader_p.cpp)
+    endif()
     if("src/presentation/services/imageimportsourcereader_p.cpp" IN_LIST _sources OR
             "src/presentation/imageediting/imageeditingsource.cpp" IN_LIST _sources)
         list(APPEND _pinned_render_sources

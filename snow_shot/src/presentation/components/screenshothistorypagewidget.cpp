@@ -707,8 +707,6 @@ class HistoryEntryWidget final : public HistoryEntryCard {
         m_carousel->setDraggable(true);
 
         auto* imageLoader = createScreenshotHistoryImageLoader(record, dataSource, this);
-        if (record.result && assets && assets->result)
-            setDragImage(imageLoader, assets->result->localFileUrl);
         adqt::widgets::AdImageItems previewItems;
         if (assets.has_value()) {
             previewItems.reserve(assets->displays.size() + (assets->result.has_value() ? 1 : 0));
@@ -1155,6 +1153,8 @@ ScreenshotHistoryPageWidget::ScreenshotHistoryPageWidget(
         QStringLiteral("screenshotHistory"),
         [this](QWidget* tile, const QString& id) { return createGridMenu(tile, id); },
         [this](const QString& id, bool selected) { handleEntrySelectionChanged(id, selected); });
+    connect(m_entryGrid, &HistoryEntryGrid::imageDragRequested, this,
+            &ScreenshotHistoryPageWidget::requestImageDrag);
     contentLayout->addWidget(m_entriesHost, 1);
 
     m_emptyIcon = new QLabel(m_entriesHost);
@@ -1650,8 +1650,9 @@ void ScreenshotHistoryPageWidget::rebuildEntries(bool updateRetained) {
                         runEntryAction(action, id, anchor);
                     },
                     m_entriesHost);
-                connect(entry, &HistoryEntryCard::imageDragRequested, this,
-                        &ScreenshotHistoryPageWidget::imageDragRequested);
+                connect(
+                    entry, &HistoryEntryCard::imageDragRequested, this,
+                    [this, id = record.id](QObject* gesture) { requestImageDrag(gesture, id); });
                 entry->applyTheme(m_colorScheme);
             } else {
                 entry->setSelected(selected);
@@ -1776,6 +1777,16 @@ void ScreenshotHistoryPageWidget::selectCurrentPage() {
         m_selectedRecordIds.insert(id);
     updateEntrySelection();
     updateSelectionBar();
+}
+
+void ScreenshotHistoryPageWidget::requestImageDrag(QObject* gesture, const QString& recordId) {
+    const auto* record = filteredRecord(recordId);
+    if (!record)
+        return;
+    if (m_selectedRecordIds.contains(recordId))
+        emit imageDragRequested(gesture, selectedRecords());
+    else if (record->result)
+        emit imageDragRequested(gesture, QVector<storage::CaptureHistoryRecord>{*record});
 }
 
 QVector<storage::CaptureHistoryRecord> ScreenshotHistoryPageWidget::selectedRecords() const {

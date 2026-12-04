@@ -440,6 +440,53 @@ void screenshotInteractionCatalog() {
             "smart selection modes must preserve their order, labels, and default");
 }
 
+void exportTasksCatalog(const settings::SettingsSectionDefinition& taskSection) {
+    qsizetype visibleRows = 0;
+    for (const auto& row : storage::exportTaskRows) {
+#ifndef Q_OS_MACOS
+        if (row.trigger == storage::ExportTrigger::ScreenshotAirDrop ||
+            row.trigger == storage::ExportTrigger::PinnedAirDrop)
+            continue;
+#endif
+        const auto& item = taskSection.items.at(visibleRows++);
+        const auto& multi = std::get<settings::SettingsMultiSelectDefinition>(item.payload);
+        QStringList ids;
+        for (const auto& option : multi.options)
+            ids << option.value.toString();
+        QStringList expectedIds;
+        for (const auto& option : storage::exportTaskOptions(row.trigger))
+            expectedIds.append(option.id.toString());
+        const auto close = ids.indexOf(QStringLiteral("close"));
+        require((close >= 0) == row.key.startsWith(u"export_tasks/pinned_") &&
+                    (close < 0 ||
+                     (close == ids.size() - 1 &&
+                      multi.options.at(close).label.translated() == QStringLiteral("Close"))),
+                "Close is the last option for each visible pinned export trigger");
+        if (row.trigger == storage::ExportTrigger::ScreenshotCopy) {
+            const QStringList types{
+                QStringLiteral("Normal"), QStringLiteral("Scrolling screenshot"),
+                QStringLiteral("Focused window"), QStringLiteral("Current monitor")};
+            QStringList labels;
+            for (const auto& option : multi.options)
+                labels.append(option.label.translated());
+            QStringList expected;
+            for (const auto& action : {QStringLiteral("Auto-save"), QStringLiteral("Pin to screen"),
+                                       QStringLiteral("Upload to cloud")}) {
+                expected.append(action);
+                for (const auto& type : types)
+                    expected.append(QStringLiteral("%1 (%2)").arg(action, type));
+            }
+            require(labels == expected, "copy task labels identify all four types in action order");
+        }
+        require(item.configurationKey == row.key &&
+                    multi.binding == settings::exportTaskBinding(row.trigger) && ids == expectedIds,
+                "each action exposes its own ordered task selection");
+    }
+    require(visibleRows == taskSection.items.size() &&
+                taskSection.reset == settings::SettingsSectionReset::ExportTasks,
+            "the export tasks section has its own reset");
+}
+
 void builtInCatalogIsCompleteAndValid() {
     const settings::SettingsCatalog& catalog = settings::builtInSettingsRegistry().catalog();
     require(catalog.validationErrors().isEmpty(), "built-in settings catalog must validate");
@@ -1196,7 +1243,8 @@ void builtInCatalogIsCompleteAndValid() {
                                             QStringLiteral("translation-settings"),
                                             QStringLiteral("translation.original-image")});
     require(translation != nullptr &&
-                translation->title.translated() == QStringLiteral("Original image translation") &&
+                translation->title.translated() ==
+                    QStringLiteral("Show translation on the original image by default") &&
                 translation->configurationKey ==
                     QStringLiteral("screenshot_translation/original_image_translation") &&
                 std::get<settings::SettingsSwitchDefinition>(translation->payload).binding ==
@@ -1481,45 +1529,7 @@ void builtInCatalogIsCompleteAndValid() {
                 tiffFormat->label.translated() == QStringLiteral("TIFF"),
             "automatic image output must offer the canonical TIFF format");
 
-    const auto& taskSection = storagePage->sections.at(1);
-    qsizetype visibleRows = 0;
-    for (const auto& row : storage::exportTaskRows) {
-#ifndef Q_OS_MACOS
-        if (row.trigger == storage::ExportTrigger::ScreenshotAirDrop ||
-            row.trigger == storage::ExportTrigger::PinnedAirDrop)
-            continue;
-#endif
-        const auto& item = taskSection.items.at(visibleRows++);
-        const auto& multi = std::get<settings::SettingsMultiSelectDefinition>(item.payload);
-        QStringList ids;
-        for (const auto& option : multi.options)
-            ids << option.value.toString();
-        QStringList expectedIds;
-        for (const auto& option : storage::exportTaskOptions(row.trigger))
-            expectedIds.append(option.id.toString());
-        if (row.trigger == storage::ExportTrigger::ScreenshotCopy) {
-            const QStringList types{
-                QStringLiteral("Normal"), QStringLiteral("Scrolling screenshot"),
-                QStringLiteral("Focused window"), QStringLiteral("Current monitor")};
-            QStringList labels;
-            for (const auto& option : multi.options)
-                labels.append(option.label.translated());
-            QStringList expected;
-            for (const auto& action : {QStringLiteral("Auto-save"), QStringLiteral("Pin to screen"),
-                                       QStringLiteral("Upload to cloud")}) {
-                expected.append(action);
-                for (const auto& type : types)
-                    expected.append(QStringLiteral("%1 (%2)").arg(action, type));
-            }
-            require(labels == expected, "copy task labels identify all four types in action order");
-        }
-        require(item.configurationKey == row.key &&
-                    multi.binding == settings::exportTaskBinding(row.trigger) && ids == expectedIds,
-                "each action exposes its own ordered task selection");
-    }
-    require(visibleRows == taskSection.items.size() &&
-                taskSection.reset == settings::SettingsSectionReset::ExportTasks,
-            "the export tasks section has its own reset");
+    exportTasksCatalog(storagePage->sections.at(1));
 
     const auto* configurationSection =
         catalog.section(QStringLiteral("files-history"), QStringLiteral("storage-status"));
@@ -3407,7 +3417,8 @@ void searchIndexIsGeneratedAndRanked() {
                             }),
                 "search finds the pinned mouse action by name");
     }
-    const auto translation = index.search(QStringLiteral("original image translation"));
+    const auto translation =
+        index.search(QStringLiteral("Show translation on the original image by default"));
     require(!translation.isEmpty() && translation.constFirst().location.itemId ==
                                           QStringLiteral("translation.original-image"),
             "search should navigate directly to the original image translation toggle");
@@ -4279,6 +4290,14 @@ void captureApiCatalog() {
 
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
+    if (application.arguments().contains(QStringLiteral("--export-tasks-only"))) {
+        const auto& catalog = settings::builtInSettingsRegistry().catalog();
+        const auto* section =
+            catalog.section(QStringLiteral("files-history"), QStringLiteral("export-tasks"));
+        require(section, "the settings catalog exposes the Export tasks section");
+        exportTasksCatalog(*section);
+        return 0;
+    }
     if (application.arguments().contains(QStringLiteral("--capture-api-only"))) {
         captureApiCatalog();
         return 0;

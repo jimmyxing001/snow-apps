@@ -3141,17 +3141,8 @@ void ScreenshotController::Impl::setShowOriginalImage(bool show) {
 }
 
 void ScreenshotController::Impl::toggleTextEditing() {
-    if (m_ocrController == nullptr) {
-        return;
-    }
-    if (m_ocrController->translating()) {
-        m_ocrController->endTextEditing();
-        m_ocrController->beginTextEditing();
-    } else if (m_ocrController->editing()) {
-        m_ocrController->endTextEditing();
-    } else {
-        m_ocrController->beginTextEditing();
-    }
+    if (m_ocrController != nullptr)
+        m_ocrController->toggleTextEditing();
 }
 
 void ScreenshotController::Impl::toggleTextTranslation() {
@@ -3160,7 +3151,7 @@ void ScreenshotController::Impl::toggleTextTranslation() {
         return;
     }
     if (m_ocrController->translating()) {
-        m_ocrController->endTextEditing();
+        m_ocrController->endTextTranslation();
     } else {
         m_ocrController->beginTextTranslation();
     }
@@ -4757,10 +4748,7 @@ void ScreenshotController::Impl::uploadSelectionToCloud() {
                     if (!receiver || receiver->m_impl->m_captureEpoch != epoch ||
                         receiver->m_impl->m_cloudUploadGeneration != generation)
                         return;
-                    impl.m_messages->success(
-                        QStringLiteral("cloud-upload"),
-                        QCoreApplication::translate("ScreenshotController",
-                                                    "Uploaded to cloud. Link copied to clipboard"));
+                    impl.cancelCapture();
                 } else if (result.status == ScreenshotCloudUploadResult::Status::Failed) {
                     impl.m_messages->error(QStringLiteral("cloud-upload"), result.error);
                 }

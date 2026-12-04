@@ -24,6 +24,8 @@ namespace snow_shot::presentation::components {
 class HistoryEntryViewport;
 
 class HistoryEntryGrid final : public QObject {
+    Q_OBJECT
+
   public:
     struct Cover {
         adqt::widgets::AdImageItem image;
@@ -46,6 +48,9 @@ class HistoryEntryGrid final : public QObject {
     void applyTheme(const styles::ThemeColorScheme& scheme);
     void setSelection(const QSet<QString>& selected);
     [[nodiscard]] adqt::widgets::AdContextMenu* menu(const QString& id) const;
+
+  signals:
+    void imageDragRequested(QObject* gesture, const QString& recordId);
 
   private:
     void recordCoverSize(const QString& id, const QSize& size);
