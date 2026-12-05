@@ -1956,9 +1956,9 @@ QVector<SettingsOptionDefinition> drawingSelectableToolOptions() {
         {QStringLiteral("magnifier"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Magnifier"))},
         {QStringLiteral("rectangle-filter"),
-         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Rectangle filter"))},
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Rectangle mosaic"))},
         {QStringLiteral("pen-filter"),
-         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Brush filter"))},
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Brush mosaic"))},
         {QStringLiteral("text"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Text"))},
         {QStringLiteral("serial-number"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Sequence number"))},
@@ -2998,7 +2998,7 @@ QVector<SettingsItemDefinition> drawingShortcutItems() {
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Sequence number"),
                           []() { return custom_outlined_icons::ToolSerialNumber(); }),
         localShortcutItem(SettingsLocalShortcutScope::Drawing, QStringLiteral("filter"),
-                          QT_TRANSLATE_NOOP("SettingsCatalog", "Filter"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Mosaic"),
                           []() { return custom_outlined_icons::ToolFilter(); }),
         localShortcutItem(SettingsLocalShortcutScope::Drawing, QStringLiteral("eraser"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Eraser"),
@@ -3266,6 +3266,10 @@ SettingsItemDefinition ocrModelTypeItem() {
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Ultra small V6"))},
         {QStringLiteral("small"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Small V6"))},
         {QStringLiteral("medium"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Medium V6"))},
+        {QStringLiteral("russian_v5"),
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Russian V5"))},
+        {QStringLiteral("korean_v5"),
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Korean V5"))},
     };
     payload.binding = SettingsSelectBinding::OcrModelType;
     return {

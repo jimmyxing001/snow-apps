@@ -67,8 +67,8 @@
             <translation>新增範本</translation>
         </message>
         <message>
-            <source>Adjust filter intensity</source>
-            <translation>調整濾鏡強度</translation>
+            <source>Adjust mosaic intensity</source>
+            <translation>調整馬賽克強度</translation>
         </message>
         <message>
             <source>Adjust opacity</source>
@@ -203,8 +203,8 @@
             <translation>藝術家</translation>
         </message>
         <message>
-            <source>Auto filter</source>
-            <translation>自動濾鏡</translation>
+            <source>Auto mosaic</source>
+            <translation>自動馬賽克</translation>
         </message>
         <message>
             <source>Auto-scroll</source>
@@ -267,18 +267,6 @@
             <translation>畫筆橡皮擦寬度 %1（%2 像素）</translation>
         </message>
         <message>
-            <source>Brush filter</source>
-            <translation>畫筆濾鏡</translation>
-        </message>
-        <message>
-            <source>Brush filter width</source>
-            <translation>畫筆濾鏡寬度</translation>
-        </message>
-        <message>
-            <source>Brush filter width %1 (%2px)</source>
-            <translation>畫筆濾鏡寬度 %1（%2 像素）</translation>
-        </message>
-        <message>
             <source>Brush highlight</source>
             <translation>畫筆醒目提示</translation>
         </message>
@@ -297,6 +285,18 @@
         <message>
             <source>Brush highlight width %1 (%2px)</source>
             <translation>畫筆醒目提示寬度 %1（%2 像素）</translation>
+        </message>
+        <message>
+            <source>Brush mosaic</source>
+            <translation>畫筆馬賽克</translation>
+        </message>
+        <message>
+            <source>Brush mosaic width</source>
+            <translation>畫筆馬賽克寬度</translation>
+        </message>
+        <message>
+            <source>Brush mosaic width %1 (%2px)</source>
+            <translation>畫筆馬賽克寬度 %1（%2 像素）</translation>
         </message>
         <message>
             <source>Cancel</source>
@@ -655,18 +655,6 @@
             <translation>填滿區域</translation>
         </message>
         <message>
-            <source>Filter</source>
-            <translation>濾鏡</translation>
-        </message>
-        <message>
-            <source>Filter intensity</source>
-            <translation>濾鏡強度</translation>
-        </message>
-        <message>
-            <source>Filter type</source>
-            <translation>濾鏡類型</translation>
-        </message>
-        <message>
             <source>Follow mouse</source>
             <translation>跟隨滑鼠</translation>
         </message>
@@ -795,6 +783,10 @@
             <translation>鍵盤大小</translation>
         </message>
         <message>
+            <source>Korean</source>
+            <translation>韓語</translation>
+        </message>
+        <message>
             <source>LaTeX formula recognition</source>
             <translation>LaTeX 公式辨識</translation>
         </message>
@@ -895,6 +887,14 @@
             <translation>馬賽克</translation>
         </message>
         <message>
+            <source>Mosaic intensity</source>
+            <translation>馬賽克強度</translation>
+        </message>
+        <message>
+            <source>Mosaic type</source>
+            <translation>馬賽克類型</translation>
+        </message>
+        <message>
             <source>Mouse click color</source>
             <translation>滑鼠點擊顏色</translation>
         </message>
@@ -945,6 +945,18 @@
         <message>
             <source>Move selection vertically (press and hold to drag)</source>
             <translation>垂直移動選取範圍（按住並拖曳）</translation>
+        </message>
+        <message>
+            <source>Multilingual</source>
+            <translation>多語言</translation>
+        </message>
+        <message>
+            <source>Multilingual (Accurate)</source>
+            <translation>多語言（精準）</translation>
+        </message>
+        <message>
+            <source>Multilingual (Fast)</source>
+            <translation>多語言（快速）</translation>
         </message>
         <message>
             <source>No fill</source>
@@ -1079,6 +1091,10 @@
             <translation>辨識模型</translation>
         </message>
         <message>
+            <source>Recognition: %1</source>
+            <translation>辨識：%1</translation>
+        </message>
+        <message>
             <source>Record microphone</source>
             <translation>錄製麥克風</translation>
         </message>
@@ -1123,12 +1139,12 @@
             <translation>矩形橡皮擦</translation>
         </message>
         <message>
-            <source>Rectangle filter</source>
-            <translation>矩形濾鏡</translation>
-        </message>
-        <message>
             <source>Rectangle highlight</source>
             <translation>矩形醒目提示</translation>
+        </message>
+        <message>
+            <source>Rectangle mosaic</source>
+            <translation>矩形馬賽克</translation>
         </message>
         <message>
             <source>Rectangle region</source>
@@ -1165,6 +1181,10 @@
         <message>
             <source>Roman numerals</source>
             <translation>羅馬數字</translation>
+        </message>
+        <message>
+            <source>Russian</source>
+            <translation>俄語</translation>
         </message>
         <message>
             <source>Save as file</source>

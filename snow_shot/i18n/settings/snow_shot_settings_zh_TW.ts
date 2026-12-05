@@ -900,10 +900,6 @@
             <translation>橡皮擦</translation>
         </message>
         <message>
-            <source>Filter</source>
-            <translation>濾鏡</translation>
-        </message>
-        <message>
             <source>Hidden annotation toolbar tools</source>
             <translation>隱藏的標註工具列工具</translation>
         </message>
@@ -922,6 +918,10 @@
         <message>
             <source>Magnifier</source>
             <translation>放大鏡</translation>
+        </message>
+        <message>
+            <source>Mosaic</source>
+            <translation>馬賽克</translation>
         </message>
         <message>
             <source>No hidden tools</source>
@@ -2222,12 +2222,12 @@
             <translation>畫筆</translation>
         </message>
         <message>
-            <source>Brush filter</source>
-            <translation>畫筆濾鏡</translation>
-        </message>
-        <message>
             <source>Brush highlight</source>
             <translation>畫筆醒目提示</translation>
+        </message>
+        <message>
+            <source>Brush mosaic</source>
+            <translation>畫筆馬賽克</translation>
         </message>
         <message>
             <source>Cancel</source>
@@ -3198,10 +3198,6 @@
             <translation>填滿樣式</translation>
         </message>
         <message>
-            <source>Filter</source>
-            <translation>濾鏡</translation>
-        </message>
-        <message>
             <source>Fix bottom-left corner</source>
             <translation>固定左下角</translation>
         </message>
@@ -3626,6 +3622,10 @@
             <translation>Snow Shot 工具內使用的鍵盤快速鍵</translation>
         </message>
         <message>
+            <source>Korean V5</source>
+            <translation>韓語 V5</translation>
+        </message>
+        <message>
             <source>Landscape A4</source>
             <translation>橫向 A4</translation>
         </message>
@@ -3836,6 +3836,10 @@
         <message>
             <source>Monitor center guide line color</source>
             <translation>顯示器中央輔助線顏色</translation>
+        </message>
+        <message>
+            <source>Mosaic</source>
+            <translation>馬賽克</translation>
         </message>
         <message>
             <source>Mouse actions for the current selection or smart selection preview</source>
@@ -4414,12 +4418,12 @@
             <translation>螢幕錄製工具列</translation>
         </message>
         <message>
-            <source>Rectangle filter</source>
-            <translation>矩形濾鏡</translation>
-        </message>
-        <message>
             <source>Rectangle highlight</source>
             <translation>矩形醒目提示</translation>
+        </message>
+        <message>
+            <source>Rectangle mosaic</source>
+            <translation>矩形馬賽克</translation>
         </message>
         <message>
             <source>Redo</source>
@@ -4616,6 +4620,10 @@
         <message>
             <source>Runs when AirDrop confirms sharing</source>
             <translation>在 AirDrop 確認分享成功後執行</translation>
+        </message>
+        <message>
+            <source>Russian V5</source>
+            <translation>俄語 V5</translation>
         </message>
         <message>
             <source>Save as file</source>

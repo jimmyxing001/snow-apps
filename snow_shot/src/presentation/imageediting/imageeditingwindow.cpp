@@ -955,9 +955,9 @@ struct ImageEditingWindow::Impl {
     }
     void showStripError(SnowCanvasStripResult result = SnowCanvasStripResult::Failed) {
         if (result == SnowCanvasStripResult::IntersectsFilter) {
-            sourceError(
-                QT_TRANSLATE_NOOP("ImageEditingWindow",
-                                  "Choose a strip that does not cross a pen or rotated filter"));
+            sourceError(QT_TRANSLATE_NOOP(
+                "ImageEditingWindow",
+                "Choose a strip that does not cross a brush mosaic or a rotated mosaic"));
             return;
         }
         sourceError(QT_TRANSLATE_NOOP("ImageEditingWindow", "The strip edit could not be applied"));
@@ -1270,6 +1270,9 @@ Session* ImageEditingWindow::Impl::ensureSession() {
     actions.setTextTransformState = [this](const QString& a, const QString& b) {
         palette->setTextTransformSelections(a, b);
     };
+    actions.setTextRecognitionModelAvailable = [this](bool available) {
+        palette->setTextRecognitionModelAvailable(available);
+    };
     actions.setTextTargetLanguage = [this](const QString& text) {
         palette->setTextTargetLanguage(text);
     };
@@ -1458,6 +1461,11 @@ void ImageEditingWindow::Impl::bindRecognition() {
     SESSION_VALUE(textTranslationServiceRequested, applyTextTranslationService);
     SESSION_VALUE(recognitionModelChanged, setRecognitionModel);
 #undef SESSION_VALUE
+    QObject::connect(palette, &ScreenshotToolPalette::textRecognitionModelRequested, &q,
+                     [this](const QString& value, bool translate) {
+                         if (session)
+                             session->applyTextRecognitionModel(value, translate);
+                     });
     palette->setOriginalImageToggleEnabled(false);
 }
 
