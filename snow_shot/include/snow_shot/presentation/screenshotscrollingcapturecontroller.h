@@ -41,7 +41,10 @@ class ScreenshotScrollingCaptureController final : public QObject {
 
     [[nodiscard]] bool
     start(const QRect& canvasSelection,
-          ScreenshotScrollingRecognitionMode mode = ScreenshotScrollingRecognitionMode::Vertical);
+          ScreenshotScrollingRecognitionMode mode = ScreenshotScrollingRecognitionMode::Vertical,
+          bool presentationJustHidden = false);
+    [[nodiscard]] bool initialUiOverlapsSelection(const QRect& canvasSelection,
+                                                  ScreenshotScrollingRecognitionMode mode) const;
     [[nodiscard]] bool restart();
     [[nodiscard]] bool setRecognitionMode(ScreenshotScrollingRecognitionMode mode);
     [[nodiscard]] ScreenshotScrollingRecognitionMode recognitionMode() const;
@@ -58,8 +61,9 @@ class ScreenshotScrollingCaptureController final : public QObject {
     // Acknowledges native input dispatch; capture continues asynchronously.
     [[nodiscard]] QJsonObject scrollOnce(const QString& direction, QString* error);
     [[nodiscard]] bool beginSelectionMove(ScreenshotScrollingRecognitionMode axis,
-                                          QPoint physicalPointer);
-    void updateSelectionMove(QPoint physicalPointer);
+                                          QPointF canvasPointer);
+    [[nodiscard]] bool updateSelectionMove(QPointF canvasPointer);
+    void refreshToolbarExclusion();
     void endSelectionMove();
     [[nodiscard]] bool movingSelection() const;
     [[nodiscard]] QSize trimmedSize() const;
