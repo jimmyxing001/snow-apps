@@ -3174,6 +3174,10 @@
             <translation>Экспорт конфигурации</translation>
         </message>
         <message>
+            <source>Export encoding preset</source>
+            <translation>Предустановка кодирования при экспорте</translation>
+        </message>
+        <message>
             <source>Export logs</source>
             <translation>Экспорт журналов</translation>
         </message>
@@ -4356,6 +4360,10 @@
         <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
             <translation>Быстро двигать закреплённое окно туда-сюда, чтобы показать скрытые закреплённые окна текущей группы или скрыть остальные, если скрытых нет</translation>
+        </message>
+        <message>
+            <source>Re-encode MP4 video to save space. For full SDR recordings, Maximum compression can try several bitrates to find a smaller file that preserves detail</source>
+            <translation>Перекодировать видео MP4 для экономии места. При экспорте полной записи в SDR режим «Максимальное сжатие» может попробовать несколько значений битрейта, чтобы уменьшить размер файла и сохранить детали изображения</translation>
         </message>
         <message>
             <source>Real-time</source>

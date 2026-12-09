@@ -3174,6 +3174,10 @@
             <translation>导出配置</translation>
         </message>
         <message>
+            <source>Export encoding preset</source>
+            <translation>导出编码预设</translation>
+        </message>
+        <message>
             <source>Export logs</source>
             <translation>导出日志</translation>
         </message>
@@ -4356,6 +4360,10 @@
         <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
             <translation>快速来回拖动固定到屏幕的窗口，以显示当前分组中已隐藏的固定到屏幕窗口；如果没有隐藏的窗口，则隐藏其他固定到屏幕窗口</translation>
+        </message>
+        <message>
+            <source>Re-encode MP4 video to save space. For full SDR recordings, Maximum compression can try several bitrates to find a smaller file that preserves detail</source>
+            <translation>重新编码 MP4 视频以节省空间。导出完整的 SDR 录屏时，“极致压缩”可以尝试多种码率，在保留画面细节的同时缩小文件</translation>
         </message>
         <message>
             <source>Real-time</source>
