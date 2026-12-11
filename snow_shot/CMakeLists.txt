@@ -9381,10 +9381,17 @@ if(SNOW_SHOT_BUILD_TESTS)
         LABELS "unit" TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     if(WIN32)
         add_test(NAME snow-shot-recording-toolbar-taskbar-placement-tests
-            COMMAND snow-shot-screen-recording-controller-tests --taskbar-placement-only
+            COMMAND snow-shot-screen-recording-controller-tests --work-area-placement-only
                 -platform offscreen:configfile=recording_toolbar_screens.json)
         set_tests_properties(snow-shot-recording-toolbar-taskbar-placement-tests PROPERTIES
             LABELS "unit" TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    elseif(APPLE)
+        add_test(NAME snow-shot-macos-recording-toolbar-dock-placement-tests
+            COMMAND snow-shot-screen-recording-controller-tests --work-area-placement-only
+                -platform offscreen:configfile=macos_recording_screens.json)
+        set_tests_properties(snow-shot-macos-recording-toolbar-dock-placement-tests PROPERTIES
+            LABELS "unit;macos" TIMEOUT 60 SNOW_TEST_CROSS_PLATFORM TRUE
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     endif()
     add_test(NAME snow-shot-recording-eraser-tests
         COMMAND snow-shot-screen-recording-controller-tests --eraser-only -platform offscreen)
@@ -9448,6 +9455,12 @@ if(SNOW_SHOT_BUILD_TESTS)
         COMMAND snow-shot-screen-recording-controller-tests --area-history-only -platform offscreen)
     set_tests_properties(snow-shot-recording-area-history-tests PROPERTIES
         LABELS "unit" TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_test(NAME snow-shot-recording-monitor-selection-tests
+        COMMAND snow-shot-screen-recording-controller-tests --monitor-selection-only
+            -platform offscreen:configfile=recording_toolbar_screens.json)
+    set_tests_properties(snow-shot-recording-monitor-selection-tests PROPERTIES
+        LABELS "unit" TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     if(APPLE)
         add_test(NAME snow-shot-macos-recording-region-placement-tests

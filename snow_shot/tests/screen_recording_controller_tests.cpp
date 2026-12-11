@@ -64,6 +64,7 @@
 #include <QApplication>
 #include <QAbstractEventDispatcher>
 #include <QClipboard>
+#include <QCursor>
 #include <QMimeData>
 #include <QtMath>
 #include <QDir>
@@ -1569,9 +1570,9 @@ void recordingToolbarPlacementAcrossDisplays() {
     }
 }
 
-#ifdef Q_OS_WIN
-void recordingToolbarAvoidsTaskbar() {
-    constexpr int taskbarExtent = 200;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+void recordingToolbarAvoidsReservedScreenEdges() {
+    constexpr int reservedExtent = 200;
     for (QScreen* screen : QGuiApplication::screens()) {
         const QRect nativeBounds = screen->handle()->geometry();
         const auto setWorkArea = [screen, nativeBounds](const QRect& workArea) {
@@ -1582,34 +1583,43 @@ void recordingToolbarAvoidsTaskbar() {
         const auto restoreWorkArea = qScopeGuard([&] { setWorkArea(originalWorkArea); });
 
         ScreenRecordingToolbarWindow toolbar;
+#ifdef Q_OS_MACOS
+        const QRect bounds = screen->geometry();
+#else
         const QRect bounds = ScreenshotGeometryMapper::physicalRectForScreen(*screen);
+#endif
         const auto occupied = [&] {
             return toolbar.occupiedContentRect().translated(toolbar.contentPosition());
         };
         struct Scenario {
-            QMargins taskbar;
+            QMargins reservedEdges;
             QRect region;
         };
         const Scenario scenarios[] = {
-            {{0, 0, 0, taskbarExtent}, QRect(bounds.center().x(), bounds.bottom() - 320, 160, 200)},
-            {{0, taskbarExtent, 0, 0}, QRect(bounds.center().x(), bounds.top() + 20, 160, 80)},
-            {{taskbarExtent, 0, 0, 0}, QRect(bounds.left() + 20, bounds.center().y(), 160, 80)},
-            {{0, 0, taskbarExtent, 0}, QRect(bounds.right() - 180, bounds.center().y(), 160, 80)},
+            {{0, 0, 0, reservedExtent},
+             QRect(bounds.center().x(), bounds.bottom() - 320, 160, 200)},
+            {{0, reservedExtent, 0, 0}, QRect(bounds.center().x(), bounds.top() + 20, 160, 80)},
+            {{reservedExtent, 0, 0, 0}, QRect(bounds.left() + 20, bounds.center().y(), 160, 80)},
+            {{0, 0, reservedExtent, 0}, QRect(bounds.right() - 180, bounds.center().y(), 160, 80)},
         };
-        for (const auto& [taskbar, region] : scenarios) {
-            setWorkArea(nativeBounds.marginsRemoved(taskbar));
+        for (const auto& [reservedEdges, region] : scenarios) {
+            setWorkArea(nativeBounds.marginsRemoved(reservedEdges));
             const QRect workArea = screen->availableGeometry();
             require(workArea != screen->geometry(),
-                    "the taskbar must reduce the display work area");
+                    "the reserved edge must reduce the display work area");
             toolbar.placeForRecordingRegion(region);
             toolbar.showWithoutActivating();
             QCoreApplication::processEvents();
-            require(workArea.contains(occupied()), "recording controls must avoid the taskbar");
-            if (taskbar.bottom() > 0) {
+            require(workArea.contains(occupied()), "recording controls must fit the work area");
+            if (reservedEdges.bottom() > 0) {
+#ifdef Q_OS_MACOS
+                const QRect logicalRegion = region;
+#else
                 const QRect logicalRegion =
                     ScreenshotGeometryMapper::logicalRectForPhysicalRect(region, screen);
+#endif
                 require(occupied().bottom() < logicalRegion.top(),
-                        "a bottom taskbar must move the toolbar to the top anchor when it fits");
+                        "a reserved bottom edge must move the toolbar above the selection");
             }
 
             toolbar.placeForRecordingRegion(bounds);
@@ -9723,12 +9733,61 @@ void recordingFollowAreaExclusionTests() {
     }
 }
 
-QRect followTestDisplayBounds(const QScreen& screen) {
+QRect recordingTestDisplayBounds(const QScreen& screen) {
 #ifdef Q_OS_MACOS
     return screen.geometry();
 #else
     return ScreenshotGeometryMapper::physicalRectForScreen(screen);
 #endif
+}
+
+void recordingMonitorSelectionShortcuts() {
+    const snow_shot::storage::RecordingSettings settings;
+    require(settings.setStartDelaySeconds(0) && settings.setFollowMouse(false) &&
+                settings.setAutoHideToolbar(false) && settings.setPostProcessingEnabled(false),
+            "prepare a fixed region recording");
+    const auto screens = QGuiApplication::screens();
+    require(screens.size() == 2, "monitor selection requires two offscreen displays");
+    const QScreen& first = *screens.front();
+    const QScreen& second = *screens.back();
+    const QRect firstBounds = recordingTestDisplayBounds(first);
+    const QRect secondBounds = recordingTestDisplayBounds(second);
+    const QRect desktop = firstBounds.united(secondBounds);
+    const QPoint savedCursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
+
+    ScreenRecordingController controller(testEffectsSource);
+    controller.open(QRect(firstBounds.topLeft() + QPoint(40, 40), QSize(320, 240)));
+    auto* area = recordingAreaWindow();
+    auto* toolbar = palette()->window();
+    const auto select = [](QWidget* receiver) {
+        PhysicalKeyEvent press(QEvent::KeyPress, Qt::Key_A, Qt::ControlModifier);
+        PhysicalKeyEvent release(QEvent::KeyRelease, Qt::Key_A, Qt::ControlModifier);
+        QApplication::sendEvent(receiver, &press);
+        QApplication::sendEvent(receiver, &release);
+    };
+    QCursor::setPos(second.geometry().center());
+    select(area);
+    require(area->recordingRegion() == secondBounds,
+            "Ctrl+A selects the monitor under the pointer");
+    QCursor::setPos(first.geometry().center());
+    select(toolbar);
+    require(area->recordingRegion() == firstBounds,
+            "Ctrl+A switches to the monitor under the pointer from the toolbar");
+    select(area);
+    require(area->recordingRegion() == desktop,
+            "Ctrl+A expands the selected monitor to the whole desktop");
+    select(area);
+    require(area->recordingRegion() == desktop, "Ctrl+A retains a whole desktop selection");
+
+    controller.startRecording();
+    waitForRecording(controller);
+    const QRect capture(lastDirectConfig.x, lastDirectConfig.y,
+                        static_cast<int>(lastDirectConfig.width),
+                        static_cast<int>(lastDirectConfig.height));
+    require(capture == desktop, "recording uses the keyboard-selected desktop rectangle");
+    controller.stopRecordingAndCopy();
+    waitForIdle(controller);
 }
 
 void submitFollowCrop(uint64_t sequence, const QRectF& crop,
@@ -9739,7 +9798,7 @@ void submitFollowCrop(uint64_t sequence, const QRectF& crop,
     lastCreatedSession->follow = {sequence,
                                   sequence * 1000,
                                   ScreenshotGeometryMapper::nativeDisplayIdForScreen(*screen),
-                                  rect(followTestDisplayBounds(*screen)),
+                                  rect(recordingTestDisplayBounds(*screen)),
                                   rect(crop),
                                   crop.x(),
                                   crop.y()};
@@ -10027,7 +10086,8 @@ void recordingFollowMouseTests() {
                     !previewTileVisible(*area, *preview),
                 "following keeps its area and countdown visible while retiring the preview "
                 "before native startup");
-        require(settings.setFollowMouseReduceJitter(false),
+        require(settings.setFollowMouseReduceJitter(false) &&
+                    settings.setFollowMouseOptimizeFullScreen(false),
                 "save a different jitter preference for the next start during countdown");
         wait(
             [&] {
@@ -10057,7 +10117,8 @@ void recordingFollowMouseTests() {
         require(!countdown->isVisible() && area->isVisible() && area->windowOpacity() == 1.0 &&
                     !preview->active && lastDirectConfig.follow_mouse == 1 &&
                     lastDirectConfig.follow_mouse_smooth_movement == 0 &&
-                    lastDirectConfig.follow_mouse_reduce_jitter == 1,
+                    lastDirectConfig.follow_mouse_reduce_jitter == 1 &&
+                    lastDirectConfig.follow_mouse_optimize_full_screen == 1,
                 "recording preserves both accepted motion flags through countdown");
         const QRect toolbarBeforeFollow = toolbar->geometry();
         const QRect canvasBeforeFollow = canvas->geometry();
@@ -10134,7 +10195,8 @@ void recordingFollowMouseTests() {
         require(tools->recordingFollowMouseEnabled() && area->isVisible() &&
                     area->windowOpacity() == 1.0 && lastDirectConfig.follow_mouse == 1 &&
                     lastDirectConfig.follow_mouse_smooth_movement == 0 &&
-                    lastDirectConfig.follow_mouse_reduce_jitter == 0,
+                    lastDirectConfig.follow_mouse_reduce_jitter == 0 &&
+                    lastDirectConfig.follow_mouse_optimize_full_screen == 0,
                 "active recording retains the accepted follow snapshot");
         PhysicalKeyEvent closePress(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QApplication::sendEvent(toolbar, &closePress);
@@ -10247,8 +10309,9 @@ void recordingFollowMouseTests() {
     }
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     require(settings.setFollowMouse(false) && settings.setFollowMouseSmoothMovement(true) &&
-                settings.setFollowMouseReduceJitter(true) && settings.setStartDelaySeconds(0) &&
-                settings.setWebcamEnabled(false),
+                settings.setFollowMouseReduceJitter(true) &&
+                settings.setFollowMouseOptimizeFullScreen(true) &&
+                settings.setStartDelaySeconds(0) && settings.setWebcamEnabled(false),
             "restore follow fixture defaults");
 }
 
@@ -10383,8 +10446,8 @@ void recordingFollowDisplayHandoff() {
         std::swap(first, second);
     require(first->devicePixelRatio() != second->devicePixelRatio(),
             "follow handoff requires different display scales");
-    const QRect firstBounds = followTestDisplayBounds(*first);
-    const QRect secondBounds = followTestDisplayBounds(*second);
+    const QRect firstBounds = recordingTestDisplayBounds(*first);
+    const QRect secondBounds = recordingTestDisplayBounds(*second);
     require(secondBounds.x() < firstBounds.x(), "the second display is left of the first");
     const auto guideInset = [](const QScreen& screen) {
 #ifdef Q_OS_WIN
@@ -10437,7 +10500,7 @@ void recordingFollowDisplayHandoff() {
         QRect narrowerBounds = originalBounds;
         narrowerBounds.setWidth(originalBounds.width() * 2 / 3);
         resizeDisplay(narrowerBounds, narrowerBounds);
-        const QRect resizedBounds = followTestDisplayBounds(*first);
+        const QRect resizedBounds = recordingTestDisplayBounds(*first);
         require(resizedBounds.width() < firstBounds.width() &&
                     resizedBounds.contains(firstBounds.center()),
                 "the display shrinks around the same accepted capture viewport");
@@ -10507,6 +10570,45 @@ void recordingFollowDisplayHandoff() {
     require(area->captureViewport() == QRectF(selected) && area->recordingRegion() == selected,
             "trim finalization restores the original selection before preview");
     tools->recordingCloseRequested();
+
+    controller.open(firstBounds);
+    controller.startRecording();
+    waitForRecording(controller);
+    area = recordingAreaWindow();
+    const auto guideForDisplay = [&](const QRect& bounds, QScreen* screen) {
+        const int inset = guideInset(*screen);
+        return QRectF(bounds).adjusted(inset, inset, -inset, -inset);
+    };
+    const auto requirePaintedEdges = [&](QScreen* screen) {
+        const QImage image = previewImage(*area);
+        const QRect display(area->mapFromGlobal(screen->geometry().topLeft()),
+                            screen->geometry().size());
+        require(image.rect().contains(display), "the guide window covers the display edges");
+        const auto center = display.center();
+        for (const auto& pixel :
+             {QPoint(display.left(), center.y()), QPoint(display.right(), center.y()),
+              QPoint(center.x(), display.top()), QPoint(center.x(), display.bottom())}) {
+            require(image.pixelColor(pixel) == QColor(0xf5, 0x22, 0x2d),
+                    "all four outer screen edges paint the recording red");
+        }
+    };
+    require(area->captureViewport() == guideForDisplay(firstBounds, first),
+            "the initial full-screen guide fits all four sides before the first snapshot");
+    requirePaintedEdges(first);
+    submitFollowCrop(1, secondBounds, second);
+    controller.pollCaptureViewportForTests();
+    require(
+        area->captureViewport() == guideForDisplay(secondBounds, second) &&
+            area->recordingRegion() == firstBounds,
+        "a full-screen handoff immediately fits the destination guide and preserves the selection");
+    requirePaintedEdges(second);
+    submitFollowCrop(2, firstBounds, first);
+    controller.pollCaptureViewportForTests();
+    require(area->captureViewport() == guideForDisplay(firstBounds, first),
+            "a return handoff immediately restores the guide at the original DPI");
+    requirePaintedEdges(first);
+    palette()->recordingCloseRequested();
+    waitForIdle(controller);
 }
 
 template <typename Application> int runRecordingControllerTests(Application& app) {
@@ -10618,6 +10720,10 @@ template <typename Application> int runRecordingControllerTests(Application& app
     }
     if (app.arguments().contains(QStringLiteral("--area-history-only"))) {
         recordingAreaHistoryTests();
+        return 0;
+    }
+    if (app.arguments().contains(QStringLiteral("--monitor-selection-only"))) {
+        recordingMonitorSelectionShortcuts();
         return 0;
     }
 #ifdef Q_OS_MACOS
@@ -11303,9 +11409,9 @@ template <typename Application> int runRecordingControllerTests(Application& app
         recordingPanelSwitchesPublishOnlyFinalLayout();
         return 0;
     }
-#ifdef Q_OS_WIN
-    if (app.arguments().contains(QStringLiteral("--taskbar-placement-only"))) {
-        recordingToolbarAvoidsTaskbar();
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    if (app.arguments().contains(QStringLiteral("--work-area-placement-only"))) {
+        recordingToolbarAvoidsReservedScreenEdges();
         return 0;
     }
 #endif
