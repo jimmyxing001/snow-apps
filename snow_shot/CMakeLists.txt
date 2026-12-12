@@ -1915,6 +1915,7 @@ set(PROJECT_HEADERS
     include/snow_shot/presentation/screenshotocrvisuals.h
     include/snow_shot/presentation/screenshotocrtextlayer.h
     include/snow_shot/presentation/screenshotrecognitionwindow.h
+    include/snow_shot/presentation/screenshotrecognitionmode.h
     include/snow_shot/presentation/screenshotrecognitionsessioncontroller.h
     include/snow_shot/presentation/screenshotpinnededitcontroller.h
     include/snow_shot/presentation/screenshotpinnedwindow.h
@@ -2247,6 +2248,9 @@ set(PROJECT_CXX_SOURCES
     src/presentation/recording/recordingtrimtoolbar.cpp
     src/presentation/recording/recordingexportprofile.cpp
     src/presentation/recording/recordingtrimsession.cpp
+    src/presentation/recording/recordingclipexportjob.cpp
+    src/presentation/recording/recordingexportcoordinator.cpp
+    src/presentation/recording/recordingexporttask.cpp
     src/presentation/recording/recordingrenderdialog.cpp
     src/presentation/recording/recordingrenderdialog.h
     src/presentation/recording/recordingrenderjob.cpp
@@ -4021,6 +4025,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         snow_ui_selector_service_refine
         snow_ui_selector_service_refresh
         snow_ui_selector_service_refresh_with_displays
+        snow_ui_selector_service_refresh_macos
         snow_ui_selector_service_release_cache)
     target_include_directories(snow-shot-window-element-api-tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src/image"
@@ -6723,10 +6728,17 @@ if(SNOW_SHOT_BUILD_TESTS)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_test(NAME snow-shot-pinned-pointer-presence-fractional-dpi-tests
         COMMAND snow-shot-pinned-window-tests --pointer-presence-only -platform offscreen)
-    set_tests_properties(snow-shot-pinned-pointer-presence-fractional-dpi-tests PROPERTIES
+    add_test(NAME snow-shot-pinned-pointer-presence-160-dpi-tests
+        COMMAND snow-shot-pinned-window-tests --pointer-presence-only -platform offscreen)
+    set_tests_properties(snow-shot-pinned-pointer-presence-fractional-dpi-tests
+        snow-shot-pinned-pointer-presence-160-dpi-tests PROPERTIES
         LABELS "unit" TIMEOUT 30
-        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT};QT_SCALE_FACTOR=1.5"
+        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    set_property(TEST snow-shot-pinned-pointer-presence-fractional-dpi-tests
+        APPEND PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=1.5")
+    set_property(TEST snow-shot-pinned-pointer-presence-160-dpi-tests
+        APPEND PROPERTY ENVIRONMENT "QT_SCALE_FACTOR=1.6666666666666667")
     set_tests_properties(snow-shot-pinned-passive-geometry-tests PROPERTIES
         LABELS "unit"
         RUN_SERIAL TRUE
@@ -9225,6 +9237,9 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/recording/recordingtrimtoolbar.cpp
         src/presentation/recording/recordingexportprofile.cpp
         src/presentation/recording/recordingtrimsession.cpp
+        src/presentation/recording/recordingclipexportjob.cpp
+        src/presentation/recording/recordingexportcoordinator.cpp
+        src/presentation/recording/recordingexporttask.cpp
         src/presentation/recording/recordingrenderdialog.cpp
         src/presentation/recording/recordingrenderdialog.h
         src/presentation/recording/recordingrenderjob.cpp
@@ -9416,6 +9431,9 @@ if(SNOW_SHOT_BUILD_TESTS)
         set_tests_properties(snow-shot-macos-recording-save-panel-tests PROPERTIES
             LABELS "interactive;macos" RUN_SERIAL TRUE TIMEOUT 30)
     endif()
+    add_test(NAME snow-shot-recording-background-exports-tests
+        COMMAND snow-shot-screen-recording-controller-tests --background-exports-only -platform offscreen)
+    set_tests_properties(snow-shot-recording-background-exports-tests PROPERTIES LABELS "unit" TIMEOUT 60)
     add_test(NAME snow-shot-recording-export-naming-tests
         COMMAND snow-shot-screen-recording-controller-tests --export-naming-only -platform offscreen)
     set_tests_properties(snow-shot-recording-export-naming-tests PROPERTIES LABELS "unit" TIMEOUT 60)
@@ -10249,9 +10267,10 @@ if(SNOW_SHOT_BUILD_TESTS)
     endif()
     add_test(NAME snow-shot-mcp-history-transient-tests
         COMMAND snow-shot-screenshot-history-tests --mcp-transient-only -platform offscreen)
+    add_test(NAME snow-shot-mcp-recording-artifact-tests COMMAND snow-shot-mcp-document-tests --recording-artifact-only)
     add_test(NAME snow-shot-mcp-recording-tests COMMAND snow-shot-screen-recording-controller-tests --automation-only)
     add_test(NAME snow-shot-mcp-pinned-tests COMMAND snow-shot-pinned-window-tests --automation-only)
-    set_tests_properties(snow-shot-mcp-document-tests snow-shot-mcp-application-tests snow-shot-mcp-recording-tests
+    set_tests_properties(snow-shot-mcp-document-tests snow-shot-mcp-application-tests snow-shot-mcp-recording-tests snow-shot-mcp-recording-artifact-tests
         snow-shot-mcp-pinned-tests snow-shot-mcp-history-transient-tests PROPERTIES TIMEOUT 120 LABELS unit
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -12536,10 +12555,11 @@ if(SNOW_SHOT_BUILD_TESTS)
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
     add_test(NAME snow-shot-screenshot-controller-lifetime-tests
         COMMAND snow_shot --controller-lifetime-tests)
+    snow_shot_offscreen_qpa_environment(_snow_controller_clipboard_qpa_environment)
     add_test(NAME snow-shot-scrolling-interface-tests COMMAND snow_shot --scrolling-interface-tests)
     set_tests_properties(snow-shot-scrolling-interface-tests PROPERTIES
         LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 30
-        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
+        ENVIRONMENT "${_snow_controller_clipboard_qpa_environment}")
     add_test(NAME snow-shot-recording-shortcut-launch-tests COMMAND snow_shot --recording-shortcut-launch-tests)
     set_tests_properties(snow-shot-screenshot-controller-lifetime-tests snow-shot-recording-shortcut-launch-tests PROPERTIES
         LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 30
@@ -12548,7 +12568,6 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-ocr-proxy-startup-tests PROPERTIES
         LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 30
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
-    snow_shot_offscreen_qpa_environment(_snow_controller_clipboard_qpa_environment)
     add_test(NAME snow-shot-screenshot-shutter-sound-export-tests
         COMMAND snow_shot --clipboard-pin-tests --shutter-sound-export-only -platform offscreen)
     set_tests_properties(snow-shot-screenshot-shutter-sound-export-tests PROPERTIES
