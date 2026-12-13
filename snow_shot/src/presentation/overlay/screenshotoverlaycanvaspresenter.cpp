@@ -4,11 +4,11 @@
 #include "snow_shot/platform/screenshotnative.h"
 #include "snow_shot/presentation/screenshotcanvastoolstyles.h"
 #include "snow_shot/presentation/screenshotcanvasrenderer.h"
-#include "snow_draw_engine_qt/snow_canvas_widget.h"
+#include "snow_draw_qt/snow_canvas_widget.h"
 #include "snow_shot/presentation/screenshotdisplaysession.h"
 #include "snow_shot/presentation/screenshotgeometry.h"
 #include "snow_shot/presentation/screenshotoverlaywindow.h"
-#include "snow_draw_engine_qt/snow_canvas_cursor.h"
+#include "snow_draw_qt/snow_canvas_cursor.h"
 #include "snow_shot/presentation/components/icons/snowshoticons.h"
 #include "icon_renderer.h"
 
@@ -354,6 +354,9 @@ void updateOverlayStateForDisplaySession(const ScreenshotDisplaySession& display
     const bool hasSelection = selection.isValid() && !selection.isEmpty();
     const ScreenshotHalfOpenRect selectionRect =
         hasSelection ? ScreenshotHalfOpenRect::fromRectF(selection) : ScreenshotHalfOpenRect();
+    const auto visibleRect = selectionState.showsEffectsPreview()
+                                 ? ScreenshotHalfOpenRect::fromRectF(selectionState.previewBounds())
+                                 : selectionRect;
     const auto renderSpec =
         screenshotSelectionRenderSpec(displaySession, selectionRect.toAlignedQRect());
     const qreal pixelScale = renderSpec.isValid() ? renderSpec.scale : 1.0;
@@ -366,8 +369,7 @@ void updateOverlayStateForDisplaySession(const ScreenshotDisplaySession& display
         static_cast<void>(canvas->setDistanceCreationPixelScale(QSizeF(pixelScale, pixelScale)));
         const ScreenshotHalfOpenRect displayRect =
             ScreenshotHalfOpenRect::fromRectF(ScreenshotGeometryMapper::displayCanvasRect(display));
-        const bool selectionIntersectsDisplay =
-            hasSelection && selectionRect.intersects(displayRect);
+        const bool selectionIntersectsDisplay = hasSelection && visibleRect.intersects(displayRect);
         overlay->setScreenshotMaskVisible(!displaySession.minimalMode);
         if (selectionIntersectsDisplay) {
             overlay->setScreenshotSelectionState(selectionState);

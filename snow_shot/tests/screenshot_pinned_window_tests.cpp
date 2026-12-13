@@ -19,12 +19,11 @@
 #include "eraser_toolbar_test_support.h"
 #include "physical_key_test_support.h"
 #include "window_close_shortcut_test_support.h"
-#include "snow_draw_engine_qt/snow_canvas_path_geometry.h"
-#include "snow_draw_engine_qt/snow_canvas_image.h"
+#include "snow_draw_qt/snow_canvas_path_geometry.h"
+#include "snow_draw_qt/snow_canvas_image.h"
 #include "../../test-support/virtualmemory.h"
 #include "../../test-support/memorysnapshot.h"
 #include "snow_shot/presentation/screenshotselectionpin.h"
-#include "snow_shot/presentation/screenshothistorytypes.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 #include "snow_shot/presentation/pinnedgeometry.h"
 #include "snow_shot/platform/physicalcursor.h"
@@ -123,8 +122,8 @@ int macPinnedContentDragTests(
 #include "snow_shot/presentation/components/icons/snowshoticons.h"
 #include "snowimageqtcodec.h"
 
-#include "snow_draw_engine_qt/snow_canvas_runtime.h"
-#include "snow_draw_engine_qt/snow_canvas_widget.h"
+#include "snow_draw_qt/snow_canvas_runtime.h"
+#include "snow_draw_qt/snow_canvas_widget.h"
 #include "theme/theme_manager.h"
 #include "widgets/checkerboard.h"
 #include "widgets/button.h"
@@ -649,7 +648,7 @@ class ScreenshotPinnedWindowTestAccess {
     }
     static bool resizePressPending(const ScreenshotPinnedWindow& window) {
         return window.m_mouseStroke && window.m_mouseStroke->resizeHandle &&
-               !window.m_mouseStroke->press.crossed;
+               !window.m_mouseStroke->press.dragConfirmed();
     }
     static bool exportGesture(const ScreenshotPinnedWindow& window) {
         return window.m_exportDragOrigin.has_value() ||
@@ -660,7 +659,7 @@ class ScreenshotPinnedWindowTestAccess {
         window.invalidatePendingCopy();
     }
     static bool exportEligible(const ScreenshotPinnedWindow& window, QPointF position) {
-        return window.exportDragEnabledAt(position);
+        return window.exportDragEnabledAt(position, Qt::LeftButton);
     }
     static bool acceptExportDrop(const ScreenshotPinnedWindow& window, const QDropEvent& event) {
         return window.acceptsDrop(event);
@@ -1030,14 +1029,15 @@ class ScreenshotPinnedWindowTestAccess {
         return window.m_windowDragActive;
     }
     static void previewNativeMessage(ScreenshotPinnedWindow& window, UINT message,
-                                     LPARAM parameter = 0) {
+                                     LPARAM parameter = 0,
+                                     Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
         MSG nativeMessage{};
         nativeMessage.hwnd = reinterpret_cast<HWND>(window.winId());
         nativeMessage.message = message;
         nativeMessage.lParam = parameter;
         qintptr result = 0;
         static_cast<void>(PinnedWindowWindowsEvents::handle(
-            window, QByteArrayLiteral("windows_generic_MSG"), &nativeMessage, &result));
+            window, QByteArrayLiteral("windows_generic_MSG"), &nativeMessage, &result, modifiers));
     }
     static bool beginNoMotionNativeMove(ScreenshotPinnedWindow& window) {
         POINT cursor{};
@@ -1143,8 +1143,6 @@ class ScreenshotPinnedWindowTestAccess {
         window.m_canvas->setGeometry(window.rect());
         window.m_canvasSourceRect = config.canvasSourceRect;
         window.m_backgroundCanvasRect = config.canvasSourceRect;
-        window.m_resultSurfaceCanvasRect = config.canvasSourceRect;
-        window.m_resultStyle = ScreenshotResultCompositor::normalizedStyle(config.resultStyle);
         window.m_initialWindowSize = config.initialWindowSize;
         window.m_mouseWheelZoomMode = config.mouseWheelZoomMode;
         window.m_originalImage = config.imageSource.materializedImage;
@@ -1161,8 +1159,7 @@ class ScreenshotPinnedWindowTestAccess {
         window.m_persistenceWriter = config.persistenceWriter;
         window.m_persistenceRemover = config.persistenceRemover;
         window.m_screenshotRenderer->setImageSource(config.imageSource);
-        window.m_screenshotRenderer->setPinnedResultSurface(
-            config.canvasSourceRect, config.canvasSourceRect, config.resultStyle);
+        window.m_screenshotRenderer->setPinnedResultSurface(config.canvasSourceRect);
         window.restorePersistentState(config);
         static_cast<void>(window.m_nativeGeometryController->initialize(outer));
         window.winId();
@@ -1237,6 +1234,14 @@ class ScreenshotPinnedWindowTestAccess {
     }
     static bool hiddenSelection(const ScreenshotPinnedWindow& window) {
         return window.m_hiddenTextSelection;
+    }
+    static QPoint recognitionPoint(const ScreenshotPinnedWindow& window,
+                                   const ScreenshotRecognitionWindow& content, int x, int y) {
+        const QPointF canvas = window.m_canvasSourceRect.topLeft() + QPointF(x, y);
+        const auto* view = window.m_canvas;
+        return content
+            .mapFrom(&window, view->mapTo(&window, view->canvasToViewTransform().map(canvas)))
+            .toPoint();
     }
     static void toggleTextResults(ScreenshotPinnedWindow& window) {
         window.toggleTextRecognitionResults();
@@ -1406,7 +1411,7 @@ class ScreenshotPinnedWindowTestAccess {
         return window.m_viewportZoom;
     }
     static void setTextWrapSurface(ScreenshotPinnedWindow& window, const QRectF& surface) {
-        window.m_resultSurfaceCanvasRect = surface;
+        window.m_backgroundCanvasRect = surface;
         window.updateCanvasViewport();
     }
 
@@ -2530,6 +2535,24 @@ void pinnedSelectionRendersCachedOcrInCanvasCoordinates(bool restoreFromStorage 
     }
 }
 
+// Match the pin handoff: pixels contain the effects while annotations stay in canvas units.
+void composePinBackground(ScreenshotPinnedWindow::Config& config,
+                          const ScreenshotResultStyle& style) {
+    const auto& source = config.imageSource.materializedImage;
+    const auto content = config.canvasSourceRect;
+    const auto scale = source.width() / content.width();
+    const auto image = ScreenshotResultCompositor::compose(
+        source, ScreenshotResultCompositor::scaledStyle(style, scale));
+    require(!image.isNull(), "compose the pin background");
+    const auto appearance = screenshotSelectionBorderAppearance(content.size().toSize(), style);
+    config.canvasSourceRect =
+        QRectF(content.topLeft() - appearance.contentRect.topLeft(), appearance.sourceSize);
+    config.initialWindowSize = appearance.sourceSize;
+    config.borderAppearance = appearance;
+    config.checkerboardEnabled = screenshotSelectionNeedsCheckerboard(appearance);
+    config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
+}
+
 ScreenshotPinnedWindow::Config cachedOcrPinConfig(ScreenshotOcrRecognitionPort* recognition,
                                                   int shadowWidth = 0) {
     QScreen* screen = QGuiApplication::primaryScreen();
@@ -2539,17 +2562,19 @@ ScreenshotPinnedWindow::Config cachedOcrPinConfig(ScreenshotOcrRecognitionPort* 
     ScreenshotPinnedWindow::Config config;
     config.canvasSourceRect = QRectF(640, 360, 320, 180);
     config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
-    config.contentCanvasRect = config.canvasSourceRect;
-    config.surfaceCanvasRect =
-        config.canvasSourceRect.adjusted(-shadowWidth, -shadowWidth, shadowWidth, shadowWidth);
-    config.resultStyle.shadowWidth = shadowWidth;
-    config.initialWindowSize = config.surfaceCanvasRect.size().toSize();
+    config.initialWindowSize = image.size();
+    const auto selection = config.canvasSourceRect.toRect();
+    if (shadowWidth > 0) {
+        ScreenshotResultStyle style;
+        style.shadowWidth = shadowWidth;
+        composePinBackground(config, style);
+    }
     config.nativeGeometry = physicalPinGeometry(*screen, QPoint(40, 40), config.initialWindowSize);
     config.screen = screen;
     config.recognition = recognition;
     config.automaticTextRecognition = false;
     auto presentation = std::make_shared<ScreenshotOcrPresentation>();
-    presentation->selection = config.canvasSourceRect.toRect();
+    presentation->selection = selection;
     ScreenshotOcrLine line;
     line.text = QStringLiteral("Saved OCR");
     line.confidence = 0.95;
@@ -3219,14 +3244,20 @@ void pinnedRecognitionCopyPreservesSelection() {
     session->activate(Mode::Table);
     auto* tableView = window.findChild<QTableView*>(QStringLiteral("snowShotRecognizedTable"));
     require(tableView && tableView->isVisible(), "cached table recognition is visible");
-    tableView->selectionModel()->select(tableView->model()->index(0, 1),
-                                        QItemSelectionModel::ClearAndSelect);
-    verifyCopy(window, *tableView, QStringLiteral("Second"), true);
-    tableView->selectionModel()->select(tableView->model()->index(0, 2),
-                                        QItemSelectionModel::ClearAndSelect);
-    verifyCopy(window, *tableView, QString(), true);
+    const auto fullTable = QStringLiteral("First\tSecond\t");
+    const auto verifyCellCopy = [&](int column, const QString& expected) {
+        tableView->selectionModel()->select(tableView->model()->index(0, column),
+                                            QItemSelectionModel::ClearAndSelect);
+        verifyCopy(window, *tableView, fullTable, true);
+        require(session->copyToClipboard(ScreenshotRecognitionCopy::TableSelection) &&
+                    QApplication::clipboard()->text() == expected &&
+                    QApplication::clipboard()->mimeData()->hasHtml(),
+                "copying the full table preserves the range for Copy selected cells");
+    };
+    verifyCellCopy(1, QStringLiteral("Second"));
+    verifyCellCopy(2, QString());
     tableView->clearSelection();
-    verifyCopy(window, *tableView, QStringLiteral("First\tSecond\t"), true);
+    verifyCopy(window, *tableView, fullTable, true);
 
     session->activate(Mode::Latex);
     auto* editor = window.findChild<QTextEdit*>(QStringLiteral("screenshotOcrEditor"));
@@ -5874,8 +5905,6 @@ void pinnedCopyIncludesSourceCanvasDrawing() {
     ScreenshotPinnedWindow::Config config;
     config.nativeGeometry = physicalPinGeometry(*screen, QPoint(40, 40), background.size());
     config.canvasSourceRect = QRectF(QPointF(0.0, 0.0), QSizeF(bakedImage.size()));
-    config.contentCanvasRect = config.canvasSourceRect;
-    config.surfaceCanvasRect = config.canvasSourceRect;
     config.imageSource = ScreenshotImageSource::fromImage(bakedImage, config.canvasSourceRect);
     config.initialWindowSize = bakedImage.size();
     config.screen = screen;
@@ -6529,8 +6558,6 @@ void pinnedDeferredPresentationSurvivesGroupSwitch(SnowCanvasRuntime&) {
     ScreenshotPinnedWindow::Config config;
     config.nativeGeometry = physicalPinGeometry(*screen, QPoint(60, 60), materializedImage.size());
     config.canvasSourceRect = QRectF(QPointF(), QSizeF(materializedImage.size()));
-    config.contentCanvasRect = config.canvasSourceRect;
-    config.surfaceCanvasRect = config.canvasSourceRect;
     config.initialWindowSize = materializedImage.size();
     config.screen = screen;
     config.enableEditing = true;
@@ -9267,8 +9294,6 @@ void pinnedOcrDoubleClickUsesDragRegion(bool middleClick = false) {
     ScreenshotPinnedWindow::Config config;
     config.nativeGeometry = physicalPinGeometry(*screen, QPoint(40, 40), image.size());
     config.canvasSourceRect = image.rect();
-    config.contentCanvasRect = image.rect();
-    config.surfaceCanvasRect = image.rect();
     config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
     config.screen = screen;
     config.automaticTextRecognition = false;
@@ -9666,33 +9691,25 @@ void pinnedControlsHideBelowMinimumLogicalSize() {
     const qreal scale = snow_shot::presentation::pinnedGeometryScale(screen->devicePixelRatio());
     const int nativeMinimum = qCeil(183 * scale);
 
-    enum class Shadow { None, Composited, Document };
     const auto verifyControls = [screen, scale](const QSize& imageSize, bool expectedVisible,
-                                                Shadow shadow) {
+                                                bool shadow) {
         // Display at half size to distinguish source pixels from the on-screen margins.
-        const int margin = shadow == Shadow::None ? 0 : 24;
+        const int margin = shadow ? 24 : 0;
         QImage background(imageSize * 2, QImage::Format_ARGB32_Premultiplied);
         background.fill(QColor(42, 84, 126));
 
         auto* pinnedWindow = new ScreenshotPinnedWindow();
         QPointer<ScreenshotPinnedWindow> guardedWindow(pinnedWindow);
         ScreenshotPinnedWindow::Config config;
-        if (shadow != Shadow::None) {
+        if (shadow) {
             ScreenshotResultStyle style;
             style.shadowWidth = 2 * margin;
             config.borderAppearance = screenshotSelectionBorderAppearance(background.size(), style);
-            if (shadow == Shadow::Composited) {
-                background = ScreenshotResultCompositor::compose(background, style);
-            } else {
-                config.resultStyle = style;
-                config.contentCanvasRect = config.borderAppearance->contentRect;
-                config.surfaceCanvasRect = QRectF(QPointF(), config.borderAppearance->sourceSize);
-            }
+            background = ScreenshotResultCompositor::compose(background, style);
         }
         config.nativeGeometry =
             physicalPinGeometry(*screen, QPoint(40, 40), imageSize + QSize(2 * margin, 2 * margin));
-        config.canvasSourceRect = config.contentCanvasRect.isValid() ? config.contentCanvasRect
-                                                                     : QRectF(background.rect());
+        config.canvasSourceRect = background.rect();
         config.imageSource = ScreenshotImageSource::fromImage(background, config.canvasSourceRect);
         config.screen = screen;
         config.enableEditing = true;
@@ -9720,7 +9737,7 @@ void pinnedControlsHideBelowMinimumLogicalSize() {
                 "minimum-size controls test pin was not deleted");
     };
 
-    for (const auto shadow : {Shadow::None, Shadow::Composited, Shadow::Document}) {
+    for (const bool shadow : {false, true}) {
         verifyControls(QSize(nativeMinimum, nativeMinimum), true, shadow);
         verifyControls(QSize(nativeMinimum - 1, nativeMinimum), false, shadow);
         verifyControls(QSize(nativeMinimum, nativeMinimum - 1), false, shadow);
@@ -9742,37 +9759,30 @@ void pinnedShadowPlacementIgnoresCanvasOrigin() {
     const auto appearance = screenshotSelectionBorderAppearance(image.size(), style);
     const QImage composited = ScreenshotResultCompositor::compose(image, style);
     for (const QPoint origin : {QPoint(), QPoint(400, 400)}) {
-        for (const bool document : {false, true}) {
-            ScreenshotPinnedWindow::Config config;
-            config.screen = screen;
-            config.nativeGeometry = physicalPinGeometry(*screen, {40, 40}, {extent, extent});
-            config.initialWindowSize = appearance.sourceSize;
-            config.surfaceCanvasRect = QRectF(origin, appearance.sourceSize);
-            config.canvasSourceRect =
-                document ? appearance.contentRect.translated(origin) : config.surfaceCanvasRect;
-            config.borderAppearance = appearance;
-            if (document)
-                config.resultStyle = style;
-            config.imageSource = ScreenshotImageSource::fromImage(document ? image : composited,
-                                                                  config.canvasSourceRect);
-            config.enableEditing = true;
-            QPointer<ScreenshotPinnedWindow> window(new ScreenshotPinnedWindow());
-            require(window->present(config), "present a scaled shadowed pin");
-            QApplication::processEvents();
-            setPinnedWindowHovered(*window, true);
-            const auto* controls =
-                window->findChild<QFrame*>(QStringLiteral("screenshotPinnedControlsPanel"));
-            require(controls && controls->isVisible(),
-                    "a translated image at the minimum logical size must retain its buttons");
-            const int start = qRound(extent / 8.);
-            const int end = qRound(7. * extent / 8.);
-            const QRect expected(start, start, end - start, end - start);
-            require(Access::toolbarAnchor(*window) ==
-                        expected.translated(Access::contentGeometry(*window).topLeft()),
-                    "the canvas origin must not affect the toolbar's native edges");
-            window->close();
-            require(processUntilDeleted(window, 2000), "scaled shadowed pin must close");
-        }
+        ScreenshotPinnedWindow::Config config;
+        config.screen = screen;
+        config.nativeGeometry = physicalPinGeometry(*screen, {40, 40}, {extent, extent});
+        config.initialWindowSize = appearance.sourceSize;
+        config.canvasSourceRect = QRectF(origin, appearance.sourceSize);
+        config.borderAppearance = appearance;
+        config.imageSource = ScreenshotImageSource::fromImage(composited, config.canvasSourceRect);
+        config.enableEditing = true;
+        QPointer<ScreenshotPinnedWindow> window(new ScreenshotPinnedWindow());
+        require(window->present(config), "present a scaled shadowed pin");
+        QApplication::processEvents();
+        setPinnedWindowHovered(*window, true);
+        const auto* controls =
+            window->findChild<QFrame*>(QStringLiteral("screenshotPinnedControlsPanel"));
+        require(controls && controls->isVisible(),
+                "a translated image at the minimum logical size must retain its buttons");
+        const int start = qRound(extent / 8.);
+        const int end = qRound(7. * extent / 8.);
+        const QRect expected(start, start, end - start, end - start);
+        require(Access::toolbarAnchor(*window) ==
+                    expected.translated(Access::contentGeometry(*window).topLeft()),
+                "the canvas origin must not affect the toolbar's native edges");
+        window->close();
+        require(processUntilDeleted(window, 2000), "scaled shadowed pin must close");
     }
 }
 
@@ -11449,10 +11459,11 @@ void pinnedNativeCaptureReleaseEndsGeometry() {
     std::array<BYTE, 256> originalKeys{};
     require(GetKeyboardState(originalKeys.data()) != FALSE, "read native thread button state");
     const auto restoreKeys = qScopeGuard([&] { SetKeyboardState(originalKeys.data()); });
-    const auto setLeftDown = [&](bool down) {
-        auto keys = originalKeys;
-        keys[VK_LBUTTON] = down ? 0x80 : 0;
-        require(SetKeyboardState(keys.data()) != FALSE, "set native thread button state");
+    const auto setPressedKeys = [](std::initializer_list<int> pressed) {
+        BYTE keys[256]{};
+        for (int key : pressed)
+            keys[key] = 0x80;
+        require(SetKeyboardState(keys) != FALSE, "set native thread key state");
     };
     for (const bool moved : {false, true}) {
         for (const UINT completion :
@@ -11471,21 +11482,27 @@ void pinnedNativeCaptureReleaseEndsGeometry() {
             config.automaticTextRecognition = false;
             Access::restoreOffscreen(window, config);
             const QRect initial = window.currentNativeGeometry();
-            require(Access::beginPreviewNativeMove(window), "start native move transaction");
+            QPoint pointer = initial.center();
+            Access::trackPhysicalCursor(window, pointer);
+            platform->acceptSystemMove = true;
+            require(Access::startNativeMove(window) &&
+                        window.cursor().shape() == Qt::ClosedHandCursor,
+                    "start native move with closed-hand feedback");
 
-            setLeftDown(true);
+            setPressedKeys({VK_LBUTTON});
             Access::previewNativeMessage(window, WM_CAPTURECHANGED);
             require(Access::nativeController(window).hasInteractiveTransaction() &&
                         Access::previewNativeMoveActive(window),
                     "capture handoff while held must preserve the pending move");
             if (moved) {
                 Access::previewNativeMessage(window, WM_ENTERSIZEMOVE);
-                platform->observed = Access::nativeController(window).updateMove(
-                    initial.translated(12, 6), QPoint(12, 6));
+                pointer += QPoint(12, 6);
+                platform->observed =
+                    Access::nativeController(window).updateMove(initial.translated(12, 6), pointer);
             }
             // USER32 can consume a plain click before WM_ENTERSIZEMOVE and
             // report only capture loss, with no button-up or WM_EXITSIZEMOVE.
-            setLeftDown(false);
+            setPressedKeys({});
             Access::previewNativeMessage(window, completion);
             require(Access::geometrySettled(window) && !Access::previewNativeMoveActive(window) &&
                         !Access::auxiliaryInteractionActive(window),
@@ -11493,6 +11510,45 @@ void pinnedNativeCaptureReleaseEndsGeometry() {
             require(window.currentNativeGeometry() == (moved ? initial.translated(12, 6) : initial),
                     "completion must preserve the accepted move or the original click geometry");
             auto* canvas = window.findChild<SnowCanvasWidget*>();
+            require(canvas->cursor().shape() == Qt::OpenHandCursor &&
+                        window.windowHandle()->cursor().shape() == Qt::OpenHandCursor,
+                    "native completion restores the open hand at the physical pointer");
+            QEvent leave(QEvent::Leave);
+            QCoreApplication::sendEvent(canvas, &leave);
+            require(canvas->cursor().shape() == Qt::OpenHandCursor,
+                    "a stale canvas leave must preserve the cursor inside the final frame");
+            pointer = window.currentNativeGeometry().bottomRight() + QPoint(5, 5);
+            QCoreApplication::sendEvent(canvas, &leave);
+            QCoreApplication::sendEvent(&window, &leave);
+            require(canvas->cursor().shape() == Qt::ArrowCursor &&
+                        window.windowHandle()->cursor().shape() == Qt::ArrowCursor,
+                    "a genuine pointer exit releases the window and canvas cursor");
+
+            pointer = window.currentNativeGeometry().center();
+            require(Access::startNativeMove(window), "start a second native move");
+            Access::previewNativeMessage(window, WM_ENTERSIZEMOVE);
+            Access::previewNativeMessage(window, completion, 0, Qt::ControlModifier);
+            require(!Access::previewNativeMoveActive(window) &&
+                        canvas->cursor().shape() == Qt::ArrowCursor &&
+                        window.windowHandle()->cursor().shape() == Qt::ArrowCursor,
+                    "native completion honors Ctrl even without a Qt key event");
+
+            // Shift is read with GetKeyState, so we can exercise the production message
+            // handler with thread-local state without changing the user's physical keyboard.
+            require(Access::startNativeMove(window), "start a move for native modifier sampling");
+            Access::previewNativeMessage(window, WM_ENTERSIZEMOVE);
+            MSG release{};
+            release.hwnd = toNativeHwnd(window.winId());
+            release.message = completion;
+            qintptr result = 0;
+            setPressedKeys({VK_SHIFT});
+            static_cast<void>(PinnedWindowWindowsEvents::handle(
+                window, QByteArrayLiteral("windows_generic_MSG"), &release, &result));
+            setPressedKeys({});
+            require(!Access::previewNativeMoveActive(window) &&
+                        canvas->cursor().shape() == Qt::ArrowCursor &&
+                        window.windowHandle()->cursor().shape() == Qt::ArrowCursor,
+                    "native completion samples Shift without a Qt key event");
             const QPointF local = canvas->rect().center();
             const double before = Access::scale(window);
             QWheelEvent wheel(local, canvas->mapToGlobal(local), {}, QPoint(0, 120), Qt::NoButton,
@@ -11505,6 +11561,67 @@ void pinnedNativeCaptureReleaseEndsGeometry() {
                     "other geometry commands must remain available after native completion");
         }
     }
+}
+
+void pinnedNativeMoveWithHiddenTextSelection() {
+    using Access = ScreenshotPinnedWindowTestAccess;
+    const snow_shot::storage::PinToScreenSettings settings;
+    require(settings.setTextSelectionOnRecognitionResults(QStringLiteral("always")),
+            "enable selection over a normal pin");
+    ScreenshotPinnedWindow window;
+    auto* platform = Access::installObservedPlatform(window);
+    Access::hiddenSelectionOffscreen(window, cachedOcrPinConfig(nullptr));
+    auto* content = window.findChild<ScreenshotRecognitionWindow*>();
+    require(content && content->isVisible() && Access::hiddenSelection(window),
+            "cached text enables the transparent selection layer");
+    QPoint pointer = window.currentNativeGeometry().center();
+    Access::trackPhysicalCursor(window, pointer);
+    platform->acceptSystemMove = true;
+    require(Access::startNativeMove(window) && content->cursor().shape() == Qt::ClosedHandCursor,
+            "native move closes the hand on the text layer");
+    Access::previewNativeMessage(window, WM_ENTERSIZEMOVE);
+    Access::previewNativeMessage(window, WM_EXITSIZEMOVE);
+    const auto openHand = [&] {
+        return content->cursor().shape() == Qt::OpenHandCursor &&
+               window.windowHandle()->cursor().shape() == Qt::OpenHandCursor;
+    };
+    require(openHand(), "native exit restores the hand on the text layer and window");
+
+    // Qt delivers the final move with LeftButton still set, then the synthetic release.
+    const auto send = [&](QEvent::Type type, QPoint local, Qt::MouseButton button,
+                          Qt::MouseButtons buttons) {
+        QMouseEvent event(type, local, content->mapToGlobal(local), button, buttons,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(content, &event);
+    };
+    const QPoint blank = content->rect().center();
+    require(content->isOcrBackgroundAt(blank), "release is over movable background");
+    send(QEvent::MouseMove, blank, Qt::NoButton, Qt::LeftButton);
+    require(openHand(), "the final move must not flash the text layer's default arrow");
+    send(QEvent::MouseButtonRelease, blank, Qt::LeftButton, Qt::NoButton);
+    require(openHand(), "Qt's trailing mouse events must preserve the restored hand");
+    send(QEvent::MouseMove, blank + QPoint(1, 1), Qt::NoButton, Qt::NoButton);
+    require(openHand(), "moving within the blank area keeps the hand");
+    content->setCursor(Qt::ArrowCursor);
+    send(QEvent::MouseMove, blank + QPoint(2, 2), Qt::NoButton, Qt::NoButton);
+    require(openHand(), "a stale text cursor cannot mask the host's hand on the next hover");
+
+    class DragReceiver final : public QWidget {
+      public:
+        bool received = false;
+        void mouseMoveEvent(QMouseEvent* event) override {
+            received = true;
+            event->accept();
+        }
+    } child;
+    child.setParent(content);
+    child.move(blank);
+    child.show();
+    QMouseEvent drag(QEvent::MouseMove, QPointF(), child.mapToGlobal(QPoint()), Qt::NoButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&child, &drag);
+    require(child.received && openHand(),
+            "embedded controls receive held-button moves without idle OCR cursor changes");
 }
 
 void pinnedClickThenWheelNative() {
@@ -12046,18 +12163,18 @@ void restoredDocumentPreservesShadowPlacement() {
     const QSize imageSize(400, 300);
     const auto appearance = screenshotSelectionBorderAppearance(imageSize, style);
     auto record = savedPinnedRecord(*screen, 1.0, appearance.sourceSize, 100.0, {40, 40});
-    record.image = record.image.copy(QRect(QPoint(), imageSize));
+    record.image =
+        ScreenshotResultCompositor::compose(record.image.copy(QRect(QPoint(), imageSize)), style);
     record.surfaceCanvasRect = QRectF(QPointF(400, -80), appearance.sourceSize);
-    record.canvasSourceRect = appearance.contentRect.translated(record.surfaceCanvasRect.topLeft());
+    record.canvasSourceRect = record.surfaceCanvasRect;
     record.contentCanvasRect = record.canvasSourceRect;
-    record.resultStyle = encodeScreenshotResultStyle(style);
     record.borderAppearance = appearance;
     ScreenshotSelectionExportUiServices services;
     auto* window = restoreSeededPinnedWindow(services, record);
     const auto restored = window->persistenceSnapshot();
     require(restored.surfaceCanvasRect == record.surfaceCanvasRect &&
                 restored.contentCanvasRect == record.contentCanvasRect,
-            "restoring an unrotated document must preserve the external shadow surface");
+            "restoring a composed shadow must keep its surface");
     const QRect content = Access::contentGeometry(*window);
     require(Access::toolbarAnchor(*window) == content.adjusted(20, 20, -20, -20),
             "the toolbar must exclude the restored document shadow exactly once");
@@ -12266,7 +12383,7 @@ void restoredSelectionPreservesShapeAndCreationSource() {
         if (scenario != 0) {
             style.region = QRegion(0, 0, 160, 100).subtracted(QRect(40, 30, 40, 30));
         }
-        record.resultStyle = encodeScreenshotResultStyle(style);
+        record.image = ScreenshotResultCompositor::compose(record.image, style);
         record.borderAppearance = screenshotSelectionBorderAppearance(QSize(160, 100), style);
         record.checkerboardEnabled =
             scenario == 2 ? std::optional<bool>{} : std::optional<bool>{scenario != 0};
@@ -12274,10 +12391,9 @@ void restoredSelectionPreservesShapeAndCreationSource() {
         ScreenshotSelectionExportUiServices services;
         auto* restored = restoreSeededPinnedWindow(services, record);
         const auto snapshot = restored->persistenceSnapshot();
-        const auto restoredStyle = decodeScreenshotResultStyle(snapshot.resultStyle);
-        require(restoredStyle && restoredStyle->region == style.region &&
-                    restoredStyle->cornerRadius == style.cornerRadius,
-                "asynchronous restore must preserve custom selection geometry and rounding");
+        require(snapshot.borderAppearance && snapshot.borderAppearance->region == style.region &&
+                    snapshot.borderAppearance->cornerRadius == style.cornerRadius,
+                "history pins retain the outline without applying the selection mask twice");
         require(snapshot.checkerboardEnabled == std::optional<bool>{scenario != 0} &&
                     ScreenshotPinnedWindowTestAccess::checkerboardEnabled(*restored) ==
                         (scenario != 0),
@@ -14218,7 +14334,7 @@ void pinnedCompoundSelectionOffscreen(bool curved = false) {
     window.close();
 }
 
-void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
+void compositedDocumentKeepsEditableAnnotationsAligned() {
     using Access = ScreenshotPinnedWindowTestAccess;
     IsolatedPinnedStorage storage;
     require(snow_shot::storage::PinToScreenSettings().setAutomaticTextRecognition(false),
@@ -14226,6 +14342,7 @@ void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
     QScreen* screen = QGuiApplication::primaryScreen();
     require(screen != nullptr, "document pin fixture needs a screen");
     ScreenshotSelectionExportUiServices services;
+    auto& repository = snow_shot::storage::ApplicationStorage::instance().pinnedWindows();
     for (const QPoint origin : {QPoint(100, -70), QPoint(-80, 25)}) {
         for (const bool curved : {false, true}) {
             SnowCanvasRuntime runtime;
@@ -14237,8 +14354,8 @@ void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
                     .toUtf8();
             require(!runtime.applyAnnotationTransaction(annotation).isEmpty(),
                     "create editable annotations in the selection gap");
-            ScreenshotHistoryEntry entry;
-            entry.selection.selection = QRect(origin, QSize(120, 80));
+            ScreenshotSelectionParams selection;
+            selection.selection = QRect(origin, QSize(120, 80));
             ScreenshotRegionGeometry local(QRegion(0, 0, 40, 80) + QRect(80, 0, 40, 80));
             if (curved) {
                 QPainterPath ellipse;
@@ -14246,18 +14363,25 @@ void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
                 local = ScreenshotRegionGeometry::fromPath(ellipse, ScreenshotRegionType::Curve)
                             .subtracted(QRect(40, 20, 40, 40));
             }
-            entry.selection.region = local.translated(origin);
-            entry.selection.borderType = ScreenshotSelectionBorderType::Border;
-            entry.selection.borderWidth = 4;
-            entry.selection.shadowWidth = 13;
-            entry.documentSession = runtime.serializeDocumentSession();
+            selection.region = local.translated(origin);
+            selection.borderType = curved ? ScreenshotSelectionBorderType::Shadow
+                                          : ScreenshotSelectionBorderType::Border;
+            selection.borderWidth = selection.shadowWidth = 4;
+            selection.borderOffset = selection.shadowOffset = {2, -2};
             QImage background(120, 80, QImage::Format_ARGB32_Premultiplied);
             background.fill(Qt::blue);
             bool completed = false;
-            require(services.presentPinnedDocument(
-                        background, screen,
-                        physicalPinGeometry(*screen, QPoint(100, 100), QSize(128, 88)), entry,
-                        [&](bool ok, QImage) {
+            const auto effects = selection.resultStyle();
+            const auto imageSize = background.size();
+            const auto layout = ScreenshotResultCompositor::layoutForContent(imageSize, effects);
+            const auto composed = ScreenshotResultCompositor::compose(background, effects);
+            auto pin = screenshotSelectionPinLayout(selection.selection, effects);
+            pin.canvasSession = runtime.serializeDocumentSession();
+            require(!services.presentSelectionOnScreen(pin, background, screen, false, {}),
+                    "an unpadded document capture cannot be presented as a finished pin");
+            require(services.presentSelectionOnScreen(
+                        std::move(pin), composed, screen, false,
+                        [&](bool ok) {
                             require(ok, "present an editable shaped document pin");
                             completed = true;
                         }),
@@ -14275,11 +14399,33 @@ void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
             require(windows.size() == 1, "document pin handoff creates one window");
             auto* window = windows.first();
             const auto snapshot = window->persistenceSnapshot();
-            const auto style = decodeScreenshotResultStyle(snapshot.resultStyle);
-            require(style && style->region == local && style->borderWidth == 4 &&
-                        style->shadowWidth == 13 && snapshot.borderAppearance &&
-                        snapshot.borderAppearance->hasBorder,
-                    "document pins persist crop-relative geometry and active effect metadata");
+            const auto inset = layout.contentRect.topLeft();
+            const QRectF surface(origin - inset, composed.size());
+            require(snapshot.sourceKind == snow_shot::storage::PinnedWindowSourceKind::ImageData &&
+                        snapshot.creationSource ==
+                            snow_shot::storage::PinnedWindowCreationSource::Screenshot &&
+                        snapshot.borderAppearance && snapshot.borderAppearance->region == local &&
+                        snapshot.borderAppearance->hasBorder == !curved &&
+                        snapshot.borderAppearance->hasShadow == curved &&
+                        snapshot.canvasSourceRect == surface &&
+                        snapshot.contentCanvasRect == surface &&
+                        snapshot.surfaceCanvasRect == surface && !snapshot.canvasSession.isEmpty(),
+                    "document pins persist one composed image and separate editable annotations");
+            translation_tests::waitUntil(
+                [&] {
+                    const auto summary = repository.summary(snapshot.id);
+                    return summary && !summary->pending;
+                },
+                "persist the composed document pin");
+            require(repository.flush().success, "commit the composed document pin");
+            const auto saved = repository.loadRecord(snapshot.id);
+            SnowCanvasRuntime restored;
+            require(
+                saved && saved->image.size() == composed.size() &&
+                    saved->image.pixelColor(inset + QPoint(60, 40)).alpha() == 0 &&
+                    saved->image.pixelColor(inset + QPoint(20, 50)) == Qt::blue &&
+                    restored.restoreDocumentSession(saved->canvasSession) && restored.canUndo(),
+                "reloading a document preserves its masked bitmap and editable drawing separately");
             for (const int scale : {100, 150}) {
                 Access::scaleBorderFixture(*window, scale);
                 auto* canvas = window->findChild<SnowCanvasWidget*>();
@@ -14306,10 +14452,11 @@ void pinnedDocumentSelectionUsesLocalCaptureGeometry() {
                 while (exported.isNull() && timer.elapsed() < 5000)
                     waitForUi(5);
                 require(
-                    !exported.isNull() &&
-                        exported.pixelColor(64 * scale / 100, 44 * scale / 100) ==
+                    !exported.isNull() && exported.size() == composed.size() * (scale / 100.0) &&
+                        exported.pixelColor((inset + QPoint(60, 40)) * (scale / 100.0)) ==
                             QColor(Qt::magenta) &&
-                        exported.pixelColor(24 * scale / 100, 54 * scale / 100) == QColor(Qt::blue),
+                        exported.pixelColor((inset + QPoint(20, 50)) * (scale / 100.0)) ==
+                            QColor(Qt::blue),
                     "viewport exports scale capture geometry and retain editable gap annotations");
             }
             window->close();
@@ -14473,9 +14620,10 @@ void pinnedCheckerboardTracksContentSource() {
         ScreenshotPinnedWindow window;
         auto config = clickThroughTestConfig(*screen);
         config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
-        config.resultStyle = style;
-        config.borderAppearance = screenshotSelectionBorderAppearance(image.size(), style);
-        config.checkerboardEnabled = sourceDecision;
+        if (style.requiresComposition())
+            composePinBackground(config, style);
+        if (sourceDecision)
+            config.checkerboardEnabled = sourceDecision;
         Access::restoreOffscreen(window, config);
         require(Access::checkerboardEnabled(window) == expected, message);
         window.close();
@@ -16842,8 +16990,10 @@ void pinnedHiddenTextSelectionOffscreen() {
     first.activateWindow();
     content->setFocus();
     QApplication::processEvents();
-    const QPoint textStart(48, 60);
-    const QPoint textEnd(205, 60);
+    const QPoint textStart =
+        ScreenshotPinnedWindowTestAccess::recognitionPoint(first, *content, 48, 60);
+    const QPoint textEnd =
+        ScreenshotPinnedWindowTestAccess::recognitionPoint(first, *content, 205, 60);
     const QPoint blank(12, 12);
     const auto pointer = [&](QEvent::Type type, QPoint point, Qt::MouseButton button,
                              Qt::MouseButtons buttons) {
@@ -16949,7 +17099,7 @@ void pinnedHiddenTextSelectionOffscreen() {
     require(!ScreenshotPinnedWindowTestAccess::hiddenSelection(first),
             "reused window cannot retain another target's hidden text");
     auto newResults = config.recognitionResults;
-    newResults.key = QStringLiteral("pinned:%1").arg(reinterpret_cast<quintptr>(&first));
+    newResults.key = session->cachedRecognitionResults().key;
     session->seedRecognitionResults(newResults);
     require(ScreenshotPinnedWindowTestAccess::hiddenSelection(first),
             "newly available cached OCR immediately installs selection");
@@ -17017,8 +17167,8 @@ void pinnedAltDragIgnoresTextSelectionOffscreen() {
             QStringLiteral("screenshotPinnedRecognitionContent"));
         require(content && content->isVisible(), "Alt-drag fixture has a text input surface");
         QWidget* target = content;
-        QPoint textStart(48, 60);
-        QPoint textEnd(205, 60);
+        QPoint textStart = Access::recognitionPoint(window, *content, 48, 60);
+        QPoint textEnd = Access::recognitionPoint(window, *content, 205, 60);
         QGraphicsTextItem* item = nullptr;
         if (scenario == 2) {
             auto* layer =
@@ -17079,6 +17229,9 @@ void pinnedAltDragIgnoresTextSelectionOffscreen() {
                     window.currentNativeGeometry() == geometry.translated(physicalDelta) &&
                     session->active() == (scenario == 1),
                 "releasing Alt before the mouse finishes movement without starting selection");
+        require(target->cursor().shape() == Qt::IBeamCursor &&
+                    window.windowHandle()->cursor().shape() == Qt::IBeamCursor,
+                "releasing over text restores the I-beam before the next hover");
 
         const QPoint selectionStart = target->mapToGlobal(textStart);
         const QPoint selectionEnd = target->mapToGlobal(textEnd);
@@ -17191,10 +17344,11 @@ void pinnedHiddenFormattedTextSelectionOffscreen() {
                     QPointF(line.cursorToX(character), line.y() + line.height() / 2)));
             };
             const auto pointer = [&](QEvent::Type type, QPoint position, Qt::MouseButton changed,
-                                     Qt::MouseButtons held) {
+                                     Qt::MouseButtons held,
+                                     Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
                 QMouseEvent event(type, QPointF(position),
                                   QPointF(layer->viewport()->mapToGlobal(position)), changed, held,
-                                  Qt::NoModifier);
+                                  modifiers);
                 QApplication::sendEvent(layer->viewport(), &event);
             };
             window.activateWindow();
@@ -17245,18 +17399,42 @@ void pinnedHiddenFormattedTextSelectionOffscreen() {
             const auto copied = Access::automationClipboard(window);
             require(copied && copied->text() == selected && copied->hasHtml(),
                     "automation preserves the selected formatted fragment");
-            const auto controlPointer = [&](QEvent::Type type, Qt::MouseButtons held) {
-                const QPoint position = point(1);
-                QMouseEvent event(type, QPointF(position),
-                                  QPointF(layer->viewport()->mapToGlobal(position)), Qt::LeftButton,
-                                  held, Qt::ControlModifier);
-                QApplication::sendEvent(layer->viewport(), &event);
-            };
-            controlPointer(QEvent::MouseButtonPress, Qt::LeftButton);
+            pointer(QEvent::MouseButtonPress, point(1), Qt::LeftButton, Qt::LeftButton,
+                    Qt::ControlModifier);
             require(!Access::exportGesture(window),
                     "selectable formatted text owns its modified left press");
-            controlPointer(QEvent::MouseButtonRelease, Qt::NoButton);
+            pointer(QEvent::MouseButtonRelease, point(1), Qt::LeftButton, Qt::NoButton,
+                    Qt::ControlModifier);
             require(!Access::exportGesture(window), "a click on formatted text does not export");
+
+            item->setTextCursor(QTextCursor(item->document()));
+            pointer(QEvent::MouseButtonPress, point(1), Qt::LeftButton, Qt::LeftButton,
+                    Qt::ControlModifier);
+            pointer(QEvent::MouseMove, point(7), Qt::NoButton, Qt::LeftButton, Qt::ControlModifier);
+            require(layer->scene()->mouseGrabberItem() == item && !Access::exportGesture(window),
+                    "Ctrl-drag hands the original press to the formatted text item");
+            pointer(QEvent::MouseButtonRelease, point(7), Qt::LeftButton, Qt::NoButton,
+                    Qt::ControlModifier);
+            require(item->textCursor().selectedText() == selected,
+                    "Ctrl-drag selects the same formatted text as an ordinary drag");
+
+            {
+                using namespace snow_shot::mouse;
+                auto& store = snow_shot::storage::ApplicationStorage::instance().configuration();
+                const auto key = definition(Action::Export).key();
+                const auto restoreExport =
+                    qScopeGuard([&, old = store.value(key)] { store.setValue(key, old); });
+                require(store.setValue(key, encode({Kind::Drag, Qt::MiddleButton})),
+                        "bind image export to middle-button drag");
+                pointer(QEvent::MouseButtonPress, point(1), Qt::MiddleButton, Qt::MiddleButton);
+                require(Access::exportGesture(window), "middle press on text reserves export");
+                pointer(QEvent::MouseMove, point(7), Qt::NoButton, Qt::MiddleButton);
+                require(Access::dragExport(window).busy(), "middle drag starts image export");
+                pointer(QEvent::MouseButtonRelease, point(7), Qt::MiddleButton, Qt::NoButton);
+                require(!Access::exportGesture(window) && layer->hasFocus() &&
+                            item->textCursor().selectedText() == selected,
+                        "releasing the export drag preserves formatted text focus and selection");
+            }
             sendShortcut(*layer, Qt::Key_A, Qt::ControlModifier);
             require(QTextDocumentFragment(item->textCursor()).toPlainText() == decoded->plainText,
                     "Ctrl+A selects the native formatted document");
@@ -17355,12 +17533,15 @@ void pinnedHiddenFormattedSelectionFollowsImageCoordinates() {
                         Access::rotateFormattedSelectionOffscreen(window);
                     QApplication::processEvents();
                     const auto state = window.persistenceSnapshot();
+                    // A quarter turn swaps the source axes, including their pixel scales.
+                    const auto displayedScale =
+                        quarterTurns % 2 == 0 ? canvasScale : canvasScale.transposed();
                     const auto imagePoint = [&](int character) {
                         const QPointF pixel =
                             state.imageTransform.map(documentPoint(character) * dpr);
                         return state.contentCanvasRect.topLeft() +
-                               QPointF(pixel.x() * canvasScale.width(),
-                                       pixel.y() * canvasScale.height());
+                               QPointF(pixel.x() * displayedScale.width(),
+                                       pixel.y() * displayedScale.height());
                     };
                     for (const int character : {1, 7})
                         require(QLineF(item->mapToScene(documentPoint(character)),
@@ -17858,12 +18039,13 @@ void pinnedRecognitionEffectsScaleOnce() {
             auto config = cachedOcrPinConfig(nullptr);
             config.imageSource = ScreenshotImageSource::fromImage(
                 config.imageSource.materializedImage.scaled(640, 360), config.canvasSourceRect);
-            config.resultStyle = {16, 48, Qt::black};
-            config.resultStyle.borderType = type;
-            config.resultStyle.borderWidth = 48;
+            ScreenshotResultStyle style{16, 48, Qt::black};
+            style.borderType = type;
+            style.borderWidth = 48;
             if (shaped)
-                config.resultStyle.region =
-                    QRegion(0, 0, 320, 180).subtracted(QRect(120, 70, 160, 100));
+                style.region = QRegion(0, 0, 320, 180).subtracted(QRect(120, 70, 160, 100));
+            composePinBackground(config, style);
+            config.nativeGeometry.setSize(config.initialWindowSize);
             ScreenshotPinnedWindow window;
             Access::restoreOffscreen(window, config);
             Access::recognitionOffscreen(window, config);
@@ -18939,9 +19121,6 @@ void compactedPinExportsOnceAndRefreshesRecognition(int opacity = 0) {
     require(dragged, "compacted drag reaches the executor");
     if (opacity > 0) {
         const auto record = window->persistenceSnapshot();
-        const auto savedStyle = decodeScreenshotResultStyle(record.resultStyle);
-        require(savedStyle && savedStyle->backgroundOpacityPercent == 0,
-                "a composed pin persists a neutral style to avoid applying opacity twice");
         window->close();
         require(processUntilDeleted(window, 2000), "close pin before reloading its pixels");
         window = restoreSeededPinnedWindow(services, record);
@@ -19588,7 +19767,10 @@ void pinnedOcrBoxSelectionOffscreen() {
     window.activateWindow();
     content->setFocus();
     QApplication::processEvents();
-    const QPoint blank(24, 28);
+    const auto imagePoint = [&](int x, int y) {
+        return Access::recognitionPoint(window, *content, x, y);
+    };
+    const QPoint blank = imagePoint(24, 28);
     const QPoint windowBlank = content->mapTo(&window, blank);
     require(
         !Access::pointerMoveEligible(window, windowBlank, Qt::NoModifier) &&
@@ -19613,16 +19795,16 @@ void pinnedOcrBoxSelectionOffscreen() {
                 "blank child press begins a pending box gesture");
         require(!Access::pointerMoveEligible(window, windowBlank, Qt::AltModifier),
                 "an active OCR gesture prevents a competing move");
-        pointer(QEvent::MouseMove, QPoint(240, 80), Qt::NoModifier);
-        pointer(QEvent::MouseButtonRelease, QPoint(240, 80), Qt::NoModifier);
+        pointer(QEvent::MouseMove, imagePoint(240, 80), Qt::NoModifier);
+        pointer(QEvent::MouseButtonRelease, imagePoint(240, 80), Qt::NoModifier);
         require(!content->lineBoxSelectionActive() &&
                     Access::displayedRecognition(window).selectedText() == source.lines[0].text,
                 "ordinary blank dragging selects the first complete OCR line");
     };
     selectFirst();
-    pointer(QEvent::MouseButtonPress, QPoint(24, 120), Qt::NoModifier, true);
-    pointer(QEvent::MouseMove, QPoint(240, 155), Qt::NoModifier);
-    pointer(QEvent::MouseButtonRelease, QPoint(240, 155), Qt::NoModifier);
+    pointer(QEvent::MouseButtonPress, imagePoint(24, 120), Qt::NoModifier, true);
+    pointer(QEvent::MouseMove, imagePoint(240, 155), Qt::NoModifier);
+    pointer(QEvent::MouseButtonRelease, imagePoint(240, 155), Qt::NoModifier);
     const QString sparseText = source.lines[0].text + QLatin1Char('\n') + source.lines[2].text;
     require(Access::displayedRecognition(window).selectedText() == sparseText &&
                 !Access::displayedRecognition(window).lineSelected(1),
@@ -19642,7 +19824,7 @@ void pinnedOcrBoxSelectionOffscreen() {
           Qt::KeyboardModifiers(Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier |
                                 Qt::MetaModifier)}) {
         pointer(QEvent::MouseButtonPress, blank, Qt::NoModifier, true);
-        pointer(QEvent::MouseMove, QPoint(240, 155), modifiers);
+        pointer(QEvent::MouseMove, imagePoint(240, 155), modifiers);
         require(content->lineBoxSelectionActive() && !selection.cancelPointerInteraction(&window),
                 "selected pins must leave ordinary OCR gestures out of pending group geometry");
         sendShortcut(*content, Qt::Key_Escape, modifiers);
@@ -19653,17 +19835,17 @@ void pinnedOcrBoxSelectionOffscreen() {
             window.isVisible() && session->active() && !content->lineBoxSelectionActive() &&
                 Access::displayedRecognition(window).selectedText() == sparseText,
             "Escape repeats and release cancel the box despite modifier changes on selected pins");
-        pointer(QEvent::MouseButtonRelease, QPoint(240, 155), Qt::NoModifier);
+        pointer(QEvent::MouseButtonRelease, imagePoint(240, 155), Qt::NoModifier);
     }
     pointer(QEvent::MouseButtonPress, blank, Qt::NoModifier, true);
-    pointer(QEvent::MouseMove, QPoint(240, 80), Qt::NoModifier);
+    pointer(QEvent::MouseMove, imagePoint(240, 80), Qt::NoModifier);
     sendShortcut(*content, Qt::Key_A, Qt::ControlModifier);
     require(!content->lineBoxSelectionActive() && QWidget::mouseGrabber() != content &&
                 Access::displayedRecognition(window).selectedText() ==
                     source.lines[0].text + QLatin1Char('\n') + source.lines[1].text +
                         QLatin1Char('\n') + source.lines[2].text,
             "pinned Select All must end box preview ownership and select every complete line");
-    pointer(QEvent::MouseButtonRelease, QPoint(240, 80), Qt::NoModifier);
+    pointer(QEvent::MouseButtonRelease, imagePoint(240, 80), Qt::NoModifier);
     selection.clearSelection();
     Access::detachSelection(window);
 
@@ -19730,8 +19912,8 @@ void pinnedOcrBoxSelectionOffscreen() {
     require(session->activateCachedTextTranslation(), "show the fixture's cached translation");
     content->clearOcrSelection();
     pointer(QEvent::MouseButtonPress, blank, Qt::NoModifier, true);
-    pointer(QEvent::MouseMove, QPoint(240, 80), Qt::NoModifier);
-    pointer(QEvent::MouseButtonRelease, QPoint(240, 80), Qt::NoModifier);
+    pointer(QEvent::MouseMove, imagePoint(240, 80), Qt::NoModifier);
+    pointer(QEvent::MouseButtonRelease, imagePoint(240, 80), Qt::NoModifier);
     require(Access::displayedRecognition(window).selectedText() ==
                     QStringLiteral("Translated first") &&
                 session->cachedRecognitionResults().text->presentation->lines[0].text ==
@@ -21692,11 +21874,6 @@ void pinnedImportedColorsMatchLiveRendering() {
             config.nativeGeometry = physicalPinGeometry(*screen, QPoint(40, 40), source.size());
             config.initialWindowSize = source.size();
             config.canvasSourceRect = sourceRect;
-            // Baked result images may extend beyond the editable content. Keep
-            // their source mapping while replacing only the rendering pixels.
-            config.contentCanvasRect =
-                deferred ? sourceRect : sourceRect.adjusted(20, 20, -20, -20);
-            config.surfaceCanvasRect = sourceRect;
             config.automaticTextRecognition = false;
             config.restorePersistentState = presentation == Presentation::Restored;
             if (presentation == Presentation::Prepared)
@@ -21840,7 +22017,7 @@ void pinnedSelectionContentMatchesScreenshotSelection() {
     const QImage exported = exportRuntime.renderToImage(QRectF(selection), spec.pixelSize, sources);
     requirePinnedPixels(exported, expected, 0, "export");
     const QRect selectionOnScreen(selection.topLeft() + geometry.canvasOrigin(), selection.size());
-    const auto placement = geometry.pinnedImagePlacement(session, selection, selection.size(), 0);
+    const auto placement = geometry.pinnedImagePlacement(session, selection, selection.size(), {});
     require(placement.valid && placement.geometry.nativeGeometry == selectionOnScreen,
             "pin placement must preserve the screenshot selection");
 
@@ -21850,8 +22027,6 @@ void pinnedSelectionContentMatchesScreenshotSelection() {
     ScreenshotPinnedWindow::Config config;
     config.nativeGeometry = placement.geometry.nativeGeometry;
     config.canvasSourceRect = QRectF(selection);
-    config.contentCanvasRect = QRectF(selection);
-    config.surfaceCanvasRect = QRectF(selection);
     config.initialWindowSize = selection.size();
     config.imageSource = ScreenshotImageSource::fromImage(exported, config.canvasSourceRect);
     config.screen = screen;
@@ -21930,7 +22105,7 @@ void transparentSurfaceClearReplacesEveryPixel() {
 }
 
 #if defined(Q_OS_WIN) || defined(_WIN32)
-void pinnedTransparentPhysicalEdges(bool liveSurface) {
+void pinnedTransparentPhysicalEdges() {
     require(QGuiApplication::platformName() == QStringLiteral("windows"),
             "native transparency regression requires the Windows platform");
     QScreen* screen = QGuiApplication::primaryScreen();
@@ -21958,13 +22133,8 @@ void pinnedTransparentPhysicalEdges(bool liveSurface) {
         config.nativeGeometry.translate(1, 0);
         config.initialWindowSize = extent;
         config.canvasSourceRect = QRectF(QPointF(1083, 759), QSizeF(extent));
-        config.contentCanvasRect = config.canvasSourceRect;
-        config.surfaceCanvasRect = config.canvasSourceRect;
-        if (liveSurface)
-            config.resultStyle = style;
         config.imageSource = ScreenshotImageSource::fromImage(
-            liveSurface ? source : ScreenshotResultCompositor::compose(source, style),
-            config.canvasSourceRect);
+            ScreenshotResultCompositor::compose(source, style), config.canvasSourceRect);
         config.borderAppearance = screenshotSelectionBorderAppearance(extent, style);
         config.checkerboardEnabled = false;
         config.initialBorderVisible = false;
@@ -21985,7 +22155,7 @@ void pinnedTransparentPhysicalEdges(bool liveSurface) {
                         if (desktop ? pixel != backdropColor : pixel.alpha() != 0) {
                             throw std::runtime_error(
                                 QStringLiteral("transparent edge at %1,%2: extent=%3x%4 "
-                                               "DPR=%5 rgba=%6 desktop=%7 live=%8")
+                                               "DPR=%5 rgba=%6 desktop=%7")
                                     .arg(point.x())
                                     .arg(point.y())
                                     .arg(extent.width())
@@ -21993,7 +22163,6 @@ void pinnedTransparentPhysicalEdges(bool liveSurface) {
                                     .arg(dpr)
                                     .arg(pixel.name(QColor::HexArgb))
                                     .arg(desktop)
-                                    .arg(liveSurface)
                                     .toStdString());
                         }
                     }
@@ -22572,10 +22741,42 @@ void pinnedInteractionsReleasePointerRouting() {
             sendPointer(pin, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
             require(ScreenshotPinnedWindowTestAccess::interactionActive(pin),
                     "motion beyond the threshold begins the controlled interaction");
-            sendPointer(pin, QEvent::MouseButtonRelease, end, Qt::LeftButton, Qt::NoButton);
+            auto* canvas = pin.findChild<SnowCanvasWidget*>();
+            require(canvas != nullptr, "a dragged pin has an image canvas");
+            class CursorWatch final : public QObject {
+              public:
+                bool sawArrow = false;
+                bool eventFilter(QObject* watched, QEvent* event) override {
+                    if (event->type() == QEvent::CursorChange &&
+                        static_cast<QWindow*>(watched)->cursor().shape() == Qt::ArrowCursor)
+                        sawArrow = true;
+                    return false;
+                }
+            } watch;
+            if (!editing && !resize) {
+                require(canvas->cursor().shape() == Qt::ClosedHandCursor,
+                        "dragging a pin closes the hand over its canvas");
+                pin.windowHandle()->installEventFilter(&watch);
+            }
+            // The last displacement can arrive with the release, outside the previous frame.
+            const QPointF release = resize ? end : end + QPointF(pin.width(), 0);
+            sendPointer(pin, QEvent::MouseButtonRelease, release, Qt::LeftButton, Qt::NoButton);
             require(!ScreenshotPinnedWindowTestAccess::interactionActive(pin) &&
                         QWidget::mouseGrabber() == nullptr,
                     "release must end the controlled interaction and explicit grab");
+            if (!editing && !resize) {
+                require(pin.cursor().shape() == Qt::OpenHandCursor &&
+                            canvas->cursor().shape() == Qt::OpenHandCursor &&
+                            pin.windowHandle()->cursor().shape() == Qt::OpenHandCursor &&
+                            !watch.sawArrow,
+                        "release over the moved pin switches directly to the open hand");
+                QEvent leave(QEvent::Leave);
+                QCoreApplication::sendEvent(&pin, &leave);
+                require(pin.cursor().shape() == Qt::ArrowCursor &&
+                            canvas->cursor().shape() == Qt::ArrowCursor &&
+                            pin.windowHandle()->cursor().shape() == Qt::ArrowCursor,
+                        "leaving the pin releases its hover cursor");
+            }
 
             HoverWindow screenshot;
             screenshot.setGeometry(400, 300, 200, 150);
@@ -22808,14 +23009,18 @@ void pinnedControlledInteractionAndGestures() {
     }
     require(ScreenshotPinnedWindowTestAccess::beginControlled(window, cursor),
             "release-only fixture could not begin");
-    const QPointF released = cursor + QPointF(25, 15);
+    const qreal geometryScale =
+        snow_shot::presentation::pinnedGeometryScale(screen->devicePixelRatio());
+    const QPointF released = cursor + QPointF(25, 15) / geometryScale;
     QMouseEvent coalescedRelease(QEvent::MouseButtonRelease, window.mapFromGlobal(released),
-                                 released, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                                 released, Qt::LeftButton, Qt::NoButton, Qt::ControlModifier);
     QCoreApplication::sendEvent(&window, &coalescedRelease);
     require(!ScreenshotPinnedWindowTestAccess::interactionActive(window) &&
                 window.currentNativeGeometry() == original.translated(25, 15) &&
                 ScreenshotPinnedWindowTestAccess::geometrySettled(window),
             "release must commit its final position even when intermediate moves were coalesced");
+    require(window.cursor().shape() == Qt::ArrowCursor,
+            "holding Control at release restores the export binding's cursor");
     require(ScreenshotPinnedWindowTestAccess::moveWindow(window, original),
             "restore coalesced-release fixture placement");
 
@@ -23648,7 +23853,7 @@ void pinnedPersistenceBackpressure() {
     seed.image.fill(Qt::black);
     constexpr auto blobSize = 32 * 1024 * 1024;
     const QByteArray payload(blobSize, 'x');
-    seed.resultStyle = payload;
+    seed.originalText = QString(blobSize / 2, u'x');
     seed.recognitionResults = payload;
     seed.textAnnotations = payload;
     seed.canvasSession = QByteArray::fromRawData(payload.constData(), blobSize - 4);
@@ -24979,7 +25184,6 @@ void pinnedAirDropAnimationSnapshot() {
     auto config = cachedOcrPinConfig(nullptr);
     config.recognitionResults = {};
     config.canvasSourceRect = QRectF(QPointF(), QSizeF(animation->canvasSize));
-    config.contentCanvasRect = config.surfaceCanvasRect = config.canvasSourceRect;
     config.imageSource =
         ScreenshotImageSource::fromImage(animation->firstFrame, config.canvasSourceRect);
     config.initialWindowSize = animation->canvasSize;
@@ -25600,6 +25804,9 @@ void pinnedMultiSelectionPointerThresholds() {
                    releaseBefore.placement.position + delta)
                     .length() < .51,
         "a coalesced release commits the final group position without intermediate move events");
+    require(canvas->cursor().shape() == Qt::OpenHandCursor &&
+                first.windowHandle()->cursor().shape() == Qt::OpenHandCursor,
+            "the dragged pin resumes open-hand feedback when the group move ends");
 
     const QPointF lostOrigin = canvas->mapToGlobal(canvas->rect().center());
     const QRect lostFirst = first.currentNativeGeometry();
@@ -25908,16 +26115,12 @@ void pinnedImageEditingPreservesAppearance() {
         "live styled pin fixture has an annotation");
     auto config = clickThroughTestConfig(*screen);
     config.canvasSourceRect = QRectF(0, 0, 80, 60);
-    config.contentCanvasRect = config.canvasSourceRect;
-    config.resultStyle.cornerRadius = 5;
-    config.resultStyle.shadowWidth = 3;
-    config.resultStyle.shadowColor = QColor(0, 0, 0, 180);
-    config.resultStyle.region = QRegion(0, 0, 80, 60).subtracted(QRect(28, 20, 18, 16));
-    config.surfaceCanvasRect = config.canvasSourceRect.adjusted(-3, -3, 3, 3);
-    config.initialWindowSize = QSize(86, 66);
+    config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
+    ScreenshotResultStyle style{5, 3, QColor(0, 0, 0, 180)};
+    style.region = QRegion(0, 0, 80, 60).subtracted(QRect(28, 20, 18, 16));
+    composePinBackground(config, style);
     config.nativeGeometry =
         physicalPinGeometry(*screen, QPoint(100, 120), config.initialWindowSize);
-    config.imageSource = ScreenshotImageSource::fromImage(image, config.canvasSourceRect);
     config.initialCanvasSession = runtime.serializeDocumentSnapshot();
     ScreenshotPinnedWindow pin;
     pin.setAttribute(Qt::WA_DeleteOnClose, false);
@@ -29279,8 +29482,6 @@ void pinnedAnimationTransformRollback() {
         config.canvasSourceRect = QRectF(QPointF(), QSizeF(animation->canvasSize));
         config.imageSource =
             ScreenshotImageSource::fromImage(animation->firstFrame, config.canvasSourceRect);
-        config.contentCanvasRect = config.canvasSourceRect;
-        config.surfaceCanvasRect = config.canvasSourceRect;
         config.initialWindowSize = animation->canvasSize;
         config.nativeGeometry = QRect(QPoint(40, 40), animation->canvasSize);
         config.persistenceWriter = [&](const auto& record) { persisted = record; };
@@ -29384,8 +29585,6 @@ void pinnedAnimationTransformThumbnail() {
         config.canvasSourceRect = QRectF(QPointF(), QSizeF(animation->canvasSize));
         config.imageSource =
             ScreenshotImageSource::fromImage(animation->firstFrame, config.canvasSourceRect);
-        config.contentCanvasRect = config.canvasSourceRect;
-        config.surfaceCanvasRect = config.canvasSourceRect;
         config.initialWindowSize = animation->canvasSize;
         config.nativeGeometry = QRect(QPoint(40, 40), animation->canvasSize);
         Access::prepareReplacement(window, config);
@@ -29496,8 +29695,6 @@ void pinnedAnimationTransformReplacement() {
         config.canvasSourceRect = QRectF(QPointF(), QSizeF(animation->canvasSize));
         config.imageSource =
             ScreenshotImageSource::fromImage(animation->firstFrame, config.canvasSourceRect);
-        config.contentCanvasRect = config.canvasSourceRect;
-        config.surfaceCanvasRect = config.canvasSourceRect;
         config.initialWindowSize = animation->canvasSize;
         config.nativeGeometry = QRect(QPoint(40, 40), animation->canvasSize);
         Access::prepareReplacement(window, config);
@@ -29621,8 +29818,6 @@ void pinnedAnimatedImages(bool transformsOnly = false) {
         config.canvasSourceRect = QRectF(QPointF(), QSizeF(animation->canvasSize));
         config.imageSource =
             ScreenshotImageSource::fromImage(animation->firstFrame, config.canvasSourceRect);
-        config.contentCanvasRect = config.canvasSourceRect;
-        config.surfaceCanvasRect = config.canvasSourceRect;
         config.initialWindowSize = animation->canvasSize;
         config.nativeGeometry =
             physicalPinGeometry(*config.screen, QPoint(40, 40), animation->canvasSize);
@@ -30414,6 +30609,7 @@ int main(int argc, char* argv[]) {
         }
         if (app.arguments().contains(QStringLiteral("--native-capture-release-only"))) {
             pinnedNativeCaptureReleaseEndsGeometry();
+            pinnedNativeMoveWithHiddenTextSelection();
             return 0;
         }
         if (app.arguments().contains(QStringLiteral("--click-wheel-native-only"))) {
@@ -30922,8 +31118,7 @@ int main(int argc, char* argv[]) {
         }
 #if defined(Q_OS_WIN) || defined(_WIN32)
         if (app.arguments().contains(QStringLiteral("--native-transparent-edges-only"))) {
-            pinnedTransparentPhysicalEdges(false);
-            pinnedTransparentPhysicalEdges(true);
+            pinnedTransparentPhysicalEdges();
             return 0;
         }
 #endif
@@ -31125,7 +31320,7 @@ int main(int argc, char* argv[]) {
         }
 #endif
         if (app.arguments().contains(QStringLiteral("--selection-annotations-only"))) {
-            pinnedDocumentSelectionUsesLocalCaptureGeometry();
+            compositedDocumentKeepsEditableAnnotationsAligned();
             pinnedAnnotationsIgnoreSelectionShape();
             return 0;
         }
@@ -31206,7 +31401,6 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (app.arguments().contains(QStringLiteral("--hidden-text-selection-only"))) {
-            pinnedAltDragIgnoresTextSelectionOffscreen();
             pinnedHiddenFormattedBackgroundDoubleClickUsesPinAction();
             pinnedHiddenFormattedSelectionFollowsImageCoordinates();
             pinnedHiddenTextSelectionOffscreen();
@@ -31290,8 +31484,27 @@ int main(int argc, char* argv[]) {
             pinnedDestroyShortcutUsesDestructiveMenuColor();
             return 0;
         }
+#ifdef Q_OS_WIN
+        if (app.arguments().contains(QStringLiteral("--held-shortcut-drag-only"))) {
+            pinned_mouse_operation_tests::shortcutDragWithNativeButtonHeld();
+            return 0;
+        }
+        if (app.arguments().contains(QStringLiteral("--mixed-dpi-shortcut-drag-only"))) {
+            pinned_mouse_operation_tests::PhysicalDragFixture().mixedDpiMovement();
+            return 0;
+        }
+        if (app.arguments().contains(QStringLiteral("--physical-shortcut-drag-only"))) {
+            pinned_mouse_operation_tests::shortcutDragKeepsReceivingInput();
+            return 0;
+        }
+#endif
         if (app.arguments().contains(QStringLiteral("--movement-shortcut-only"))) {
             pinnedMovementShortcutsMoveOnlyCursorWhenIdle();
+            pinned_mouse_operation_tests::shortcutConfirmsWindowDrag();
+#ifdef Q_OS_WIN
+            pinned_mouse_operation_tests::shortcutDragKeepsReceivingInput();
+#endif
+            pinned_mouse_operation_tests::shortcutConfirmsCanvasDrag();
             return 0;
         }
         if (app.arguments().contains(QStringLiteral("--history-shortcuts-only"))) {
@@ -31407,6 +31620,7 @@ int main(int argc, char* argv[]) {
         if (app.arguments().contains(QStringLiteral("--mouse-recognition-only"))) {
             pinnedMouseActionsToggleRecognition(Qt::LeftButton);
             pinnedMouseActionsToggleRecognition(Qt::MiddleButton);
+            pinnedAltDragIgnoresTextSelectionOffscreen();
             return 0;
         }
         if (app.arguments().contains(QStringLiteral("--recognition-context-menu-only"))) {

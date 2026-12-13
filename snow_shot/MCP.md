@@ -115,6 +115,13 @@ also requires its separate `expected_recognition_revision`. Edits require
 `expected_revision`; refresh document
 state after `stale_revision` and decide whether to retry. Pass an
 `idempotency_key` when the relevant mutation schema provides it.
+
+`snow_shot_document_pin` uses the same selection image as Pin to Screen. The image
+includes the mask, border, shadow and background. Drawings stay editable unless
+layout compaction moves parts of the selection. The pin keeps this image as its
+original. Use `snow_shot_document_original_content` on the source document to
+retrieve clipboard text, HTML or a file reference.
+
 Opening a pinned source preserves its rotation/flip, editable annotations and undo
 history, content bounds, selection decoration, and active tool. Window opacity is a
 presentation preference: it is applied by the normal pinned export, and excluded
@@ -405,7 +412,7 @@ when reporting that the application is unavailable.
 ```powershell
 cd snow_shot/rust/snow-shot-mcp
 cargo test -p snow-shot-mcp
-cd ../../../snow_draw_engine_qt
+cd ../../../snow-draw-engine
 cargo test -p snow-draw-engine annotation_
 cargo test -p snow-draw-engine-c annotation_ffi
 cd ..
