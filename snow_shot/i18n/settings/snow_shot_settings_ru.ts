@@ -1035,6 +1035,33 @@
         </message>
     </context>
     <context>
+        <name>ImageEditingToolbarEditorSettingsWidget</name>
+        <message>
+            <source>Drag tools here to hide them from the image editing toolbar</source>
+            <translation>Перетащите инструменты сюда, чтобы скрыть их на панели редактирования изображения</translation>
+        </message>
+        <message>
+            <source>Drop beside a tool to create a position. Drop above a tool to stack it. The bottom tool stays on the main toolbar row</source>
+            <translation>Перетащите инструмент рядом с другим, чтобы создать позицию, или выше него, чтобы объединить в стек. Нижний инструмент остаётся в основном ряду панели</translation>
+        </message>
+        <message>
+            <source>Hidden image editing toolbar tools</source>
+            <translation>Скрытые инструменты панели редактирования изображения</translation>
+        </message>
+        <message>
+            <source>Hidden tools</source>
+            <translation>Скрытые инструменты</translation>
+        </message>
+        <message>
+            <source>Image editing toolbar preview</source>
+            <translation>Предпросмотр панели редактирования изображения</translation>
+        </message>
+        <message>
+            <source>No hidden tools</source>
+            <translation>Скрытых инструментов нет</translation>
+        </message>
+    </context>
+    <context>
         <name>LoginItemService</name>
         <message>
             <source>A launch-at-login change is already in progress</source>
@@ -1128,6 +1155,14 @@
         <message>
             <source>Annotation mode</source>
             <translation>Режим разметок</translation>
+        </message>
+        <message>
+            <source>Apply crop</source>
+            <translation>Применить обрезку</translation>
+        </message>
+        <message>
+            <source>Cancel crop</source>
+            <translation>Отменить обрезку</translation>
         </message>
         <message>
             <source>Cancel screenshot</source>
@@ -1453,6 +1488,18 @@
         <message>
             <source>Hidden wheel menu tools</source>
             <translation>Скрытые инструменты кругового меню</translation>
+        </message>
+        <message>
+            <source>Large</source>
+            <translation>Большой</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Средний</translation>
+        </message>
+        <message>
+            <source>Small</source>
+            <translation>Маленький</translation>
         </message>
         <message>
             <source>Wheel menu preview</source>
@@ -2014,6 +2061,10 @@
             <translation>Действует, если выбран «Обычный скриншот»</translation>
         </message>
         <message>
+            <source>Apply crop</source>
+            <translation>Применить обрезку</translation>
+        </message>
+        <message>
             <source>Apply to recognized text when editing or copying</source>
             <translation>Применять к распознанному тексту при редактировании и копировании</translation>
         </message>
@@ -2154,8 +2205,8 @@
             <translation>Настройки резервного копирования</translation>
         </message>
         <message>
-            <source>Balance encoding speed against compression efficiency</source>
-            <translation>Баланс между скоростью кодирования и эффективностью сжатия</translation>
+            <source>Balance encoding speed against compression efficiency. Some hardware encoders use the same settings for multiple presets</source>
+            <translation>Баланс между скоростью кодирования и эффективностью сжатия. Некоторые аппаратные кодировщики используют одинаковые параметры для нескольких предустановок</translation>
         </message>
         <message>
             <source>Barcode recognition</source>
@@ -2226,8 +2277,16 @@
             <translation>Мозаика кистью</translation>
         </message>
         <message>
+            <source>Button size</source>
+            <translation>Размер кнопок</translation>
+        </message>
+        <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Cancel crop</source>
+            <translation>Отменить обрезку</translation>
         </message>
         <message>
             <source>Cancel screenshot</source>
@@ -2444,6 +2503,10 @@
         <message>
             <source>Choose the size of the screenshot, pinned, and recording toolbars</source>
             <translation>Выберите размер панелей скриншота, закреплённых окон и записи</translation>
+        </message>
+        <message>
+            <source>Choose the size of the wheel menu buttons and icons</source>
+            <translation>Выберите размер кнопок и значков кругового меню</translation>
         </message>
         <message>
             <source>Choose the source language or detect it automatically</source>
@@ -2826,6 +2889,10 @@
             <translation>Настройка инструментов плавающей панели</translation>
         </message>
         <message>
+            <source>Customize the image editing action toolbar</source>
+            <translation>Настройка панели действий при редактировании изображения</translation>
+        </message>
+        <message>
             <source>Customize the main interface, toolbar rows and custom tray menu</source>
             <translation>Настройка главного интерфейса, панелей и пользовательского меню в трее</translation>
         </message>
@@ -3048,6 +3115,10 @@
         <message>
             <source>Drag tools to reorder, group, or hide them on the floating toolbar</source>
             <translation>Перетаскивайте инструменты, чтобы изменить порядок, объединить в группы или скрыть их на плавающей панели</translation>
+        </message>
+        <message>
+            <source>Drag tools to reorder, stack, or hide them on the image editing toolbar</source>
+            <translation>Перетаскивайте инструменты, чтобы изменить порядок, объединить их в стек или скрыть на панели редактирования изображения</translation>
         </message>
         <message>
             <source>Draw a dashed crosshair at the pointer while guides are enabled</source>
@@ -3456,6 +3527,14 @@
         <message>
             <source>Image editing</source>
             <translation>Редактирование изображения</translation>
+        </message>
+        <message>
+            <source>Image editing action toolbar</source>
+            <translation>Панель действий при редактировании изображения</translation>
+        </message>
+        <message>
+            <source>Image editing toolbar settings</source>
+            <translation>Настройки панели редактирования изображения</translation>
         </message>
         <message>
             <source>Image export</source>
@@ -4350,8 +4429,8 @@
             <translation>Быстро двигать закреплённое окно туда-сюда, чтобы показать скрытые закреплённые окна текущей группы или скрыть остальные, если скрытых нет</translation>
         </message>
         <message>
-            <source>Re-encode MP4 video to save space. For full SDR recordings, Maximum compression can try several bitrates to find a smaller file that preserves detail</source>
-            <translation>Перекодировать видео MP4 для экономии места. При экспорте полной записи в SDR режим «Максимальное сжатие» может попробовать несколько значений битрейта, чтобы уменьшить размер файла и сохранить детали изображения</translation>
+            <source>Re-encode MP4 video to save space</source>
+            <translation>Перекодировать видео MP4 для экономии места</translation>
         </message>
         <message>
             <source>Real-time</source>

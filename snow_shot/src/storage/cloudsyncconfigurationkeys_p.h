@@ -3,7 +3,7 @@
 
 namespace snow_shot::storage::detail {
 
-// Configuration schema v9. Keep the exact keys in the requirements appendix in sync.
+// Keep these keys and the generated mouse and export keys in sync with the API schema.
 inline constexpr const char* kCloudSettingKeys[] = {
     "interface/language",
     "system/context_menu_mode",
@@ -102,6 +102,7 @@ inline constexpr const char* kCloudSettingKeys[] = {
     "pin_to_screen/text_color",
     "pin_to_screen/text_background_color",
     "pin_to_screen/action_tools_layout",
+    "image_editing/action_tools_layout",
     "screen_recording/clarity",
     "screen_recording/frame_rate",
     "screen_recording/video_quality",
@@ -147,6 +148,8 @@ inline constexpr const char* kCloudSettingKeys[] = {
     "floating_toolbar/drop_behavior",
     "floating_toolbar/opacity",
     "floating_toolbar/layout",
+    "radial_menu/layout",
+    "radial_menu/button_size",
     "screenshot/image_format",
     "screenshot/compression_level",
     "screenshot/image_quality",
@@ -281,6 +284,8 @@ inline constexpr const char* kCloudSettingKeys[] = {
     "pin_to_screen_shortcuts/split_image",
     "pin_to_screen_shortcuts/image_editing",
     "pin_to_screen_shortcuts/image_compression",
+    "pin_to_screen_shortcuts/apply_crop",
+    "pin_to_screen_shortcuts/cancel_crop",
     "pin_to_screen_shortcuts/show_all_windows",
     "pin_to_screen_shortcuts/hide_other_windows",
     "pin_to_screen_shortcuts/close_other_windows",

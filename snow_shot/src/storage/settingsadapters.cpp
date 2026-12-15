@@ -215,6 +215,8 @@ const QStringList& pinToScreenShortcutActionIds() {
         QStringLiteral("split_image"),
         QStringLiteral("image_editing"),
         QStringLiteral("image_compression"),
+        QStringLiteral("apply_crop"),
+        QStringLiteral("cancel_crop"),
         QStringLiteral("show_all_windows"),
         QStringLiteral("hide_other_windows"),
         QStringLiteral("close_other_windows"),
@@ -2902,6 +2904,8 @@ QString screenshotToolbarLayoutKey(ScreenshotToolbarLayoutKind kind) {
         return QStringLiteral("screenshot_toolbar/action_tools_layout");
     case ScreenshotToolbarLayoutKind::PinnedActionTools:
         return QStringLiteral("pin_to_screen/action_tools_layout");
+    case ScreenshotToolbarLayoutKind::ImageEditingActionTools:
+        return QStringLiteral("image_editing/action_tools_layout");
     case ScreenshotToolbarLayoutKind::RecordingActionTools:
         return QStringLiteral("screen_recording/action_tools_layout");
     }

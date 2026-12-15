@@ -394,7 +394,7 @@ void screenshotInteractionCatalog() {
     require(page && page->sections.size() == 2 &&
                 page->sections[0].id == QStringLiteral("screenshots") &&
                 page->sections[1].id == QStringLiteral("pin-to-screen") &&
-                page->sections[0].items.size() == 7 && page->sections[1].items.size() == 28,
+                page->sections[0].items.size() == 7 && page->sections[1].items.size() == 30,
             "mouse operations groups configurable actions in category order");
     for (const auto& section : page->sections) {
         require(section.itemLayout == settings::SettingsSectionItemLayout::TwoColumnGrid,
@@ -1946,7 +1946,7 @@ void builtInCatalogIsCompleteAndValid() {
             std::get<settings::SettingsLocalShortcutDefinition>(
                 drawingShortcuts->items.at(2).payload)
                     .scope == settings::SettingsLocalShortcutScope::Drawing &&
-            pinToScreenShortcuts != nullptr && pinToScreenShortcuts->items.size() == 46 &&
+            pinToScreenShortcuts != nullptr && pinToScreenShortcuts->items.size() == 48 &&
             pinToScreenShortcuts->items.at(35).configurationKey ==
                 QStringLiteral("pin_to_screen_shortcuts/batch_select_all") &&
             pinToScreenShortcuts->items.at(36).configurationKey ==
@@ -4097,6 +4097,8 @@ void featureNavigationAndSearchAreConsistent() {
           Destination{"Screenshot folder", "screenshot-output.image-save-directory",
                       "files-history"},
           Destination{"Autostart", "system.auto-start-at-boot", "general"},
+          Destination{"Image editing toolbar settings",
+                      "interface.image-editing.image-editing-toolbar-editor", "desktop-tools"},
           Destination{"GIF frame rate", "screen-recording.animated-image-frame-rate",
                       "screen-recording"}}) {
         const auto hits = search.search(QString::fromLatin1(expected.query));
@@ -4187,14 +4189,33 @@ void featureNavigationAndSearchAreConsistent() {
                 floating->items[1].id == QStringLiteral("floating-toolbar.drop-behavior"),
             "toolbar drop behavior is immediately below Show toolbar");
     const auto* desktop = catalog.page(QStringLiteral("desktop-tools"));
+    const auto* editor =
+        registry.fieldForCustom(settings::SettingsCustomRenderer::ImageEditingToolbarEditor);
+    require(desktop && desktop->sections.size() == 4 && editor &&
+                desktop->sections[0].id == QStringLiteral("tray") &&
+                desktop->sections[1].id == QStringLiteral("image-editing-action-toolbar") &&
+                desktop->sections[1].title.translated() ==
+                    QStringLiteral("Image editing action toolbar") &&
+                desktop->sections[2].id == QStringLiteral("floating-toolbar") &&
+                editor->sectionId == desktop->sections[1].id &&
+                editor->configurationKey == QStringLiteral("image_editing/action_tools_layout") &&
+                editor->reset == settings::SettingsSectionReset::ImageEditingActionToolbar &&
+                registry.fieldsForReset(editor->reset).size() == 1,
+            "the image editing toolbar follows Tray and resets only its own layout");
     const auto* wheel = registry.fieldForCustom(settings::SettingsCustomRenderer::RadialMenuEditor);
+    const auto* buttonSize =
+        registry.fieldForSelect(settings::SettingsSelectBinding::RadialMenuButtonSize);
     require(desktop && desktop->title.translated() == QStringLiteral("Tray and Auxiliary Tools") &&
                 desktop->sections.constLast().id == QStringLiteral("wheel-menu") &&
                 desktop->sections.constLast().title.translated() == QStringLiteral("Wheel Menu") &&
                 wheel && wheel->configurationKey == storage::radialMenuLayoutKey() &&
-                wheel->reset == settings::SettingsSectionReset::RadialMenu &&
-                registry.fieldsForReset(wheel->reset).size() == 1,
-            "the wheel editor is the last section and owns its own reset field");
+                wheel->reset == settings::SettingsSectionReset::RadialMenu && buttonSize &&
+                buttonSize->configurationKey == storage::radialMenuButtonSizeKey() &&
+                buttonSize->reset == wheel->reset &&
+                registry.fieldsForReset(wheel->reset).size() == 2 &&
+                desktop->sections.constLast().items.at(0).id == buttonSize->id &&
+                desktop->sections.constLast().items.at(1).id == wheel->id,
+            "button size precedes the wheel editor and shares its section reset");
     for (const auto& traits : presentation::globalActionTraitsCatalog) {
         if (!presentation::auxiliaryGlobalToolId(traits.action,
                                                  presentation::AuxiliaryToolSurface::WheelMenu))
@@ -4346,7 +4367,7 @@ int main(int argc, char** argv) {
         require(catalog.validationErrors().isEmpty(), "batch shortcuts preserve catalog validity");
         const auto* section = catalog.section(QStringLiteral("shortcuts-mouse"),
                                               QStringLiteral("pin-to-screen-shortcuts"));
-        require(section && section->items.size() == 46,
+        require(section && section->items.size() == 48,
                 "pinned shortcuts expose all four batch commands");
         for (const auto& id :
              {QStringLiteral("batch_select_all"), QStringLiteral("batch_image_stitching"),

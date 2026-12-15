@@ -128,6 +128,7 @@ enum class SettingsSelectBinding {
     ToolbarSkinPosition,
     TrayMenuSkinPosition,
     FullscreenWindowFilter,
+    RadialMenuButtonSize,
 };
 
 struct SettingsSelectDefinition {
@@ -467,6 +468,7 @@ enum class SettingsCustomRenderer {
     ScreenshotToolbarEditor,
     RecordingToolbarEditor,
     PinnedToolbarEditor,
+    ImageEditingToolbarEditor,
     FloatingToolbarEditor,
     RadialMenuEditor,
     TrayMenuOptions,
@@ -593,6 +595,7 @@ enum class SettingsSectionReset {
     ScreenRecordingEncoding,
     Language,
     PinToScreenToolbar,
+    ImageEditingActionToolbar,
     ScreenshotActionToolbar,
     ScreenRecordingActionToolbar,
     ScreenRecordingInteraction,

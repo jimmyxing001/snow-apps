@@ -1851,12 +1851,16 @@ void rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs() {
     renderer.setMaskColor(mask);
     renderer.setSelectionBorderColor(border);
     const QRect viewport(0, 0, 96, 72);
-    const std::array selections{QRectF(12, 10, 50, 40),
-                                QRectF(12.25, 10.5, 40.75, 24.5),
-                                QRectF(12.25, 10.75, 0.4, 0.5),
-                                QRectF(-10, 20, 40, 30),
-                                QRectF(viewport),
-                                QRectF{}};
+    const std::array selections{
+        std::pair{QRectF(12, 10, 50, 40), 0},
+        std::pair{QRectF(12.25, 10.5, 40.75, 24.5), 0},
+        std::pair{QRectF(12.25, 10.75, 0.4, 0.5), 0},
+        std::pair{QRectF(-10, 20, 40, 30), 0},
+        std::pair{QRectF(viewport), 0},
+        std::pair{QRectF{}, 0},
+        std::pair{QRectF(12.25, 10.5, 40.75, 24.5), 8},
+        std::pair{QRectF(12, 10, 50, 40), 60},
+    };
     const std::array exposures{QRegion(viewport),
                                QRegion(QRect(9, 7, 34, 29)) + QRect(55, 32, 20, 23)};
     const std::array transforms{QTransform{}, QTransform(1.25, 0, 0, 0.75, 3.5, 2.25)};
@@ -1866,10 +1870,20 @@ void rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs() {
     shearedPainter.translate(48, 36).shear(0.18, -0.11).translate(-48, -36);
     const std::array painterTransforms{QTransform{}, rotatedPainter, shearedPainter};
     for (const qreal dpr : {1.0, 1.25, 1.5, 1.75, 2.0}) {
-        for (const auto& selection : selections) {
-            renderer.setSelection(selection, false);
-            for (const auto& exposure : exposures) {
-                for (const auto& transform : transforms) {
+        for (const auto& [selection, radius] : selections) {
+            renderer.setSelection(selection, false, radius);
+            QPainterPath boundary;
+            if (!selection.isEmpty()) {
+                const qreal r =
+                    std::min<qreal>(radius, std::min(selection.width(), selection.height()) / 2);
+                boundary.addRoundedRect(selection, r, r);
+            }
+            for (const auto& transform : transforms) {
+                const auto hole = transform.map(boundary);
+                QPainterPath exterior;
+                exterior.addRect(QRectF(viewport));
+                exterior.addPath(hole);
+                for (const auto& exposure : exposures) {
                     for (const auto& painterTransform : painterTransforms) {
                         for (const bool antialias : {false, true}) {
                             for (const bool borderVisible : {false, true}) {
@@ -1890,22 +1904,13 @@ void rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs() {
                                     painter.setRenderHint(QPainter::Antialiasing, antialias);
                                     painter.setClipRegion(exposure);
                                     if (reference) {
-                                        const QRectF hole =
-                                            transform.mapRect(selection.normalized());
-                                        QPainterPath path;
-                                        path.setFillRule(Qt::OddEvenFill);
-                                        path.addRect(QRectF(viewport));
-                                        if (!selection.isEmpty())
-                                            path.addRect(hole);
-                                        painter.fillPath(path, mask);
-                                        const QRectF outline = hole.adjusted(0.5, 0.5, -0.5, -0.5);
-                                        if (borderVisible && !selection.isEmpty() &&
-                                            outline.isValid() && !outline.isEmpty()) {
-                                            QPainterPath outlinePath;
-                                            outlinePath.addRect(outline);
+                                        if (radius > 0)
+                                            painter.setRenderHint(QPainter::Antialiasing);
+                                        painter.fillPath(exterior, mask);
+                                        if (borderVisible && !hole.isEmpty()) {
                                             painter.setPen(QPen(border, 2));
                                             painter.setBrush(Qt::NoBrush);
-                                            painter.drawPath(outlinePath);
+                                            painter.drawPath(hole);
                                         }
                                     } else {
                                         renderer.renderAfterCanvas(
@@ -1920,21 +1925,21 @@ void rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs() {
                                     std::cerr
                                         << "rectangle raster mismatch: DPR " << dpr << ", rect "
                                         << selection.x() << ',' << selection.y() << ' '
-                                        << selection.width() << 'x' << selection.height() << ", AA "
-                                        << antialias << ", border " << borderVisible
-                                        << ", transform " << transform.m11() << ','
-                                        << transform.m22() << ',' << transform.dx() << ','
-                                        << transform.dy() << ", painter transform "
-                                        << painterTransform.m11() << ',' << painterTransform.m12()
-                                        << ',' << painterTransform.m21() << ','
-                                        << painterTransform.m22() << ',' << painterTransform.dx()
-                                        << ',' << painterTransform.dy() << '\n';
+                                        << selection.width() << 'x' << selection.height()
+                                        << ", radius " << radius << ", AA " << antialias
+                                        << ", border " << borderVisible << ", transform "
+                                        << transform.m11() << ',' << transform.m22() << ','
+                                        << transform.dx() << ',' << transform.dy()
+                                        << ", painter transform " << painterTransform.m11() << ','
+                                        << painterTransform.m12() << ',' << painterTransform.m21()
+                                        << ',' << painterTransform.m22() << ','
+                                        << painterTransform.dx() << ',' << painterTransform.dy()
+                                        << '\n';
                                 }
                                 require(
                                     actual == expected,
-                                    "rectangular fast paths must preserve mask and border pixels "
-                                    "for fractional DPR, clipping, alpha, subpixel rectangles, "
-                                    "and non-axis painter transforms");
+                                    "the border must be centered on the mask opening for square "
+                                    "and rounded selections across scales and transforms");
                             }
                         }
                     }
@@ -3314,8 +3319,9 @@ void screenshotImageMaskAndSelectionRenderInTheirOwnedPasses() {
             "scrolling capture should retain only the dim mask outside the selection");
     require(scrollingOutput.pixelColor(40, 40).alpha() == 0,
             "scrolling capture should expose a transparent selection hole");
-    require(scrollingOutput.pixelColor(20, 40).blue() == 0,
-            "scrolling capture should hide the selection border");
+    require(scrollingOutput.pixelColor(19, 40) == QColor(0x40, 0x96, 0xff) &&
+                scrollingOutput.pixelColor(20, 40).alpha() == 0,
+            "the scrolling border must end at the first transparent pixel");
     require(renderer.hasSelection(), "scrolling capture should retain selection state");
 
     renderer.setRenderMode(ScreenshotCanvasRenderer::RenderMode::Standard);
@@ -4749,6 +4755,47 @@ std::shared_ptr<ScreenshotOcrPresentation> ocrLineBoxRenderingPresentation() {
     presentation->updateTextSelection(ScreenshotOcrTextPosition{1, 5});
     presentation->finishTextSelection();
     return presentation;
+}
+
+void ocrColorPublicationReusesGeometryAndUnaffectedGlyphs() {
+    QWidget host;
+    host.resize(400, 310);
+    host.setAttribute(Qt::WA_DontShowOnScreen);
+    ScreenshotOcrTextLayer layer(&host);
+    auto presentation = ocrLineBoxRenderingPresentation();
+    for (auto& line : presentation->lines)
+        line.sourceTextColor = Qt::blue;
+    layer.setPresentation(presentation);
+    host.show();
+    layer.synchronize(QTransform(1.25, 0.0, 0.0, 1.25, 7.25, 9.5), host.rect());
+    QApplication::processEvents();
+    const auto before = renderOcrSelectionLayer(layer, 1.5);
+    const auto geometry = layer.geometrySynchronizationCount();
+    const auto builds = layer.glyphRasterBuildCount();
+    const auto selection = presentation->selectedText();
+    auto worker = *presentation;
+    worker.lines[2].sourceTextColor = Qt::red;
+    worker.lines[3].backgroundFillColor = Qt::white; // Blue remains readable.
+    QVector<int> changed;
+    require(presentation->applyPreparedColors(worker, &changed) && changed == QVector<int>{2, 3},
+            "color publication must identify only changed lines in display order");
+    layer.updateTextColors(changed);
+    const auto after = renderOcrSelectionLayer(layer, 1.5);
+    require(before != after, "the changed visible ink should be repainted");
+    require(layer.geometrySynchronizationCount() == geometry &&
+                selection == presentation->selectedText(),
+            "changing ink should preserve layout and selection");
+    if (layer.glyphRasterBuildCount() != builds + 1)
+        std::cerr << "glyph builds before=" << builds << " after=" << layer.glyphRasterBuildCount()
+                  << " hits=" << layer.glyphRasterHitCount()
+                  << " direct=" << layer.glyphDirectPaintCount() << '\n';
+    require(layer.glyphRasterBuildCount() == builds + 1,
+            "only the changed visible ink should rebuild a glyph raster");
+    require(!presentation->applyPreparedColors(worker, &changed) && changed.isEmpty(),
+            "a second identical publication should have no dirty lines");
+    layer.updateLineText(2);
+    require(renderOcrSelectionLayer(layer, 1.5) == after,
+            "color-only updates must paint the same pixels as full configuration");
 }
 
 void ocrLineBoxPreviewMatchesEngineVisuals() {
@@ -7035,6 +7082,127 @@ void verticalOcrTextKeepsCjkGraphemesUprightAndSelectable() {
     canvas.setCustomRenderer(nullptr);
 }
 
+void requireViewportMask(const QImage& image, const QRect& capturePixels, const QColor& border) {
+    const int solid = qFloor(image.devicePixelRatio());
+    const int extent = qCeil(image.devicePixelRatio());
+    const QRect solidBounds = capturePixels.adjusted(-solid, -solid, solid, solid);
+    const QRect outerBounds = capturePixels.adjusted(-extent, -extent, extent, extent);
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const auto pixel = image.pixel(x, y);
+            if (capturePixels.contains(x, y)) {
+                require(pixel == qRgba(0, 0, 0, 0), "every capture pixel must stay transparent");
+            } else if (solidBounds.contains(x, y)) {
+                require(pixel == border.rgba(), "the border must touch all four edges and corners");
+            } else if (outerBounds.contains(x, y)) {
+                require(qAlpha(pixel) > 128 && qAlpha(pixel) < 255,
+                        "fractional border widths must blend evenly into the mask");
+            } else {
+                require(pixel == qRgba(0, 0, 0, 128), "only the mask may extend beyond the border");
+            }
+        }
+    }
+}
+
+void captureViewportsSharePixelAlignedBorders() {
+    using Mode = ScreenshotCanvasRenderer::RenderMode;
+    SnowCanvasWidget canvas;
+    ScreenshotCanvasRenderer renderer(canvas);
+    const QRect viewport(0, 0, 80, 80);
+    const QRect bounds(9, 9, 62, 42);
+    const QColor border(184, 28, 136);
+    renderer.setMaskVisible(true);
+    renderer.setSelectionBorderColor(border);
+    renderer.setSelection(bounds, false);
+    renderer.applySelectionState(ScreenshotSelectionVisualState::rectangularViewport(bounds));
+    const auto render = [&](Mode mode, qreal dpr) {
+        renderer.setRenderMode(mode);
+        require(renderer.selectionBorderVisible() && !renderer.selectionHandlesVisible(),
+                "capture viewports keep a border without resize handles");
+        QImage image(viewport.size() * dpr, QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(dpr);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        renderer.renderAfterCanvas(painter, {viewport, viewport, {}, dpr});
+        painter.end();
+        return image;
+    };
+    for (const qreal dpr : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const QImage recognition = render(Mode::Standard, dpr);
+        const auto pixels = QTransform::fromScale(dpr, dpr).mapRect(QRectF(bounds));
+        requireViewportMask(recognition, pixels.toAlignedRect(), border);
+        require(render(Mode::ScrollingCapture, dpr) == recognition,
+                "recognition and scrolling must expose the same physical pixels");
+    }
+
+    renderer.setMaskVisible(false);
+    const QColor translucent(255, 0, 255, 128);
+    renderer.setSelectionBorderColor(translucent);
+    for (const auto mode : {Mode::Standard, Mode::ScrollingCapture}) {
+        const QImage image = render(mode, 1.0);
+        require(image.pixelColor(0, 0).alpha() == 0 &&
+                    image.pixelColor(bounds.topLeft()).alpha() == 0 &&
+                    image.pixelColor(8, 20) == translucent && image.pixelColor(8, 8) == translucent,
+                "an undimmed viewport paints the border exactly once at edges and corners");
+    }
+}
+
+void captureBorderReachesAdjacentDisplay() {
+    NoopOverlayEventSink eventSink;
+    auto* canvas = new SnowCanvasWidget;
+    ScreenshotOverlayWindow overlay(eventSink, canvas);
+    CapturedDisplayModel display;
+    display.canvasRect = QRect(160, 0, 160, 160);
+    display.logicalToPhysicalScale = 2.0;
+    display.active = true;
+    ScreenshotDisplaySession displays;
+    displays.appendDisplay(display, &overlay);
+    ScreenshotOverlayCanvasPresenter presenter({});
+    overlay.setCaptureGeometry(QRect(160, 0, 80, 80));
+    require(canvas->setViewportCamera(240, 80, 0.5), "set the adjacent display camera");
+    overlay.setScreenshotSelectionBorderColor(Qt::magenta);
+    const QRect capture(100, 20, 60, 80);
+    const auto state = ScreenshotSelectionVisualState::rectangularViewport(capture);
+    const auto crossing =
+        ScreenshotSelectionVisualState::rectangularViewport(capture.adjusted(0, 0, 1, 0));
+    const auto present = [&](const ScreenshotSelectionVisualState& selection) {
+        presenter.updateOverlayState(displays, selection, false, false, false);
+        presenter.updateGuideLines(displays, &overlay, {}, true, Qt::transparent, Qt::cyan,
+                                   Qt::green);
+    };
+    present(crossing);
+    overlay.show();
+    QApplication::processEvents();
+    const QImage spanning = renderCanvas(*canvas, 2.0);
+    require(overlay.selectionGuideCenter() == crossing.bounds.center() &&
+                imageRectContainsColor(spanning, spanning.rect(), Qt::green),
+            "one captured column on the adjacent display must retain the horizontal center guide");
+    CanvasPaintRegionObserver observer;
+    canvas->installEventFilter(&observer);
+    for (const bool scrolling : {false, true}) {
+        overlay.setScrollingCaptureMode(scrolling, capture);
+        observer.begin();
+        present(state);
+        QApplication::processEvents();
+        const QRegion damage = observer.region();
+        const QImage image = renderCanvas(*canvas, 2.0);
+        if (!scrolling)
+            requireChangedPixelsCoveredByDirtyRegion(
+                spanning, image, damage, "leaving the display must erase the entire center guide");
+        require(
+            overlay.screenshotSelection() == capture && image.pixelColor(0, 40) == Qt::magenta &&
+                image.pixelColor(1, 40) == Qt::magenta && image.pixelColor(2, 40) != Qt::magenta,
+            "an outside border may reach the next display without extending the capture");
+        require(!overlay.selectionGuideCenter() &&
+                    !imageRectContainsColor(image, image.rect(), Qt::green),
+                "a display touched only by the border must not show a selection center guide");
+        require(imageRectContainsColor(image, image.rect(), Qt::cyan) == !scrolling,
+                "the monitor guide remains independent of the capture border");
+    }
+    canvas->removeEventFilter(&observer);
+}
+
 void scrollingModeRendersTransparentSelectionWithoutWindowMask() {
     NoopOverlayEventSink eventSink;
     auto* canvas = new SnowCanvasWidget;
@@ -7046,10 +7214,13 @@ void scrollingModeRendersTransparentSelectionWithoutWindowMask() {
     screenshot.fill(QColor(30, 90, 180));
     overlay.setScreenshotImage(screenshot, QRectF(0, 0, 80, 80));
     overlay.setScreenshotMaskVisible(true);
+    const QColor border(184, 28, 136);
+    overlay.setScreenshotSelectionBorderColor(border);
     overlay.show();
     QApplication::processEvents();
 
-    for (const QRect selection : {QRect(20, 20, 40, 40), QRect(0, 0, 80, 80)}) {
+    for (const QRectF selection : {QRectF(20, 20, 40, 40), QRectF(21, 19, 38, 42),
+                                   QRectF(21.75, 19.25, 36.5, 41.5), QRectF(0, 0, 80, 80)}) {
         overlay.setScreenshotSelection(selection, false, 0);
         const QImage standard = renderCanvas(*canvas);
         CanvasPaintObserver paintObserver(overlay);
@@ -7061,21 +7232,11 @@ void scrollingModeRendersTransparentSelectionWithoutWindowMask() {
                 "entering scrolling must repaint transparently without a native window mask");
         require(!canvas->interactionEnabled() && !canvas->canvasContentVisible(),
                 "scrolling must disable canvas interaction and annotation content");
-        for (const qreal dpr : {1.0, 1.25, 1.5, 2.0}) {
-            const QImage scrolling = renderCanvas(*canvas, dpr);
-            const QRect interior(qCeil(selection.x() * dpr), qCeil(selection.y() * dpr),
-                                 qFloor(selection.width() * dpr), qFloor(selection.height() * dpr));
-            for (int y = interior.top(); y <= interior.bottom(); ++y) {
-                for (int x = interior.left(); x <= interior.right(); ++x) {
-                    require(
-                        scrolling.pixelColor(x, y).alpha() == 0,
-                        "the entire scrolling selection must render transparently at every DPR");
-                }
-            }
-            if (selection != canvas->rect()) {
-                require(scrolling.pixelColor(5, 5) == QColor(0, 0, 0, 128),
-                        "scrolling must preserve the rendered dimming outside the selection");
-            }
+        const QRectF capture = ScreenshotHalfOpenRect::fromRectF(selection).toAlignedQRect();
+        for (const qreal dpr : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+            const auto pixels = QTransform::fromScale(dpr, dpr).mapRect(capture);
+            requireViewportMask(renderCanvas(*canvas, dpr),
+                                ScreenshotHalfOpenRect::fromRectF(pixels).toAlignedQRect(), border);
         }
         paintObserver.begin();
         overlay.setScrollingCaptureMode(false);
@@ -7086,6 +7247,45 @@ void scrollingModeRendersTransparentSelectionWithoutWindowMask() {
                     renderCanvas(*canvas) == standard,
                 "leaving scrolling must restore the screenshot and canvas interaction");
         canvas->removeEventFilter(&paintObserver);
+    }
+
+    ScreenshotSelectionVisualState editor;
+    editor.bounds = QRect(10, 10, 60, 40);
+    editor.present = true;
+    editor.region = QRegion(QRect(10, 10, 20, 40)).united(QRect(50, 10, 20, 40));
+    editor.confirmedRegion = *editor.region;
+    editor.highlightedRegion = ScreenshotRegionGeometry(QRect(10, 10, 20, 40));
+    overlay.setScreenshotSelectionState(editor);
+    const auto standard = renderCanvas(*canvas);
+    const QRect capture(9, 9, 62, 42);
+    overlay.setScrollingCaptureMode(true, capture);
+    require(!overlay.screenshotSelectionHandlesVisible() &&
+                overlay.screenshotSelectionBorderVisible() &&
+                overlay.screenshotSelection() == capture,
+            "scrolling must outline the capture bounds without editor handles");
+    requireViewportMask(renderCanvas(*canvas), capture, border);
+    const auto moved = capture.translated(0, 20);
+    overlay.setScreenshotSelectionState(ScreenshotSelectionVisualState::rectangularViewport(moved));
+    requireViewportMask(renderCanvas(*canvas), moved, border);
+    overlay.setScrollingCaptureMode(false);
+    require(overlay.screenshotSelection() == editor.bounds && renderCanvas(*canvas) == standard,
+            "the first standard frame must retain the untouched editor mask and highlights");
+
+    // A pixel-based desktop keeps the capture size even when the display scale is fractional.
+    overlay.setCaptureGeometry(QRect(0, 0, 81, 80));
+    const QPoint origin(121, 1);
+    for (const qreal dpr : {1.25, 1.5, 1.75, 2.0, 2.25}) {
+        const QPointF center = QPointF(origin) + QPointF(40.5, 40) * dpr;
+        require(canvas->setViewportCamera(center.x(), center.y(), 1.0 / dpr),
+                "set the camera for the offset display");
+        for (const auto& local : {capture, capture.translated(-21, 0), capture.translated(-80, 0),
+                                  capture.adjusted(0, 0, 120, 0)}) {
+            overlay.setScrollingCaptureMode(true, local.translated(origin));
+            const int extent = qRound(80 * dpr);
+            requireViewportMask(renderCanvas(*canvas, dpr).copy(0, 0, extent, extent), local,
+                                border);
+            overlay.setScrollingCaptureMode(false);
+        }
     }
 }
 
@@ -11021,6 +11221,7 @@ int main(int argc, char** argv) {
                     0,
                 "the OCR preview test requires a system TrueType font");
 #endif
+        ocrColorPublicationReusesGeometryAndUnaffectedGlyphs();
         ocrLineBoxPreviewMatchesEngineVisuals();
         ocrLineBoxSelectionUpdatesOnlyChangedItemsAndDamage();
         ocrMarqueeDamageRetainsInteriorsAndMatchesFullPainting();
@@ -11064,7 +11265,10 @@ int main(int argc, char** argv) {
     if (application.arguments().contains(
             QStringLiteral("--rectangular-selection-rendering-only"))) {
         rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs();
+        captureViewportsSharePixelAlignedBorders();
+        captureBorderReachesAdjacentDisplay();
         partialRoundedMaskMatchesFullViewportMaskAtFractionalDpr();
+        ocrPresentationSelectionBorderIgnoresRoundedCorners();
         return 0;
     }
     if (application.arguments().contains(QStringLiteral("--guide-rendering-only"))) {
@@ -11307,6 +11511,7 @@ int main(int argc, char** argv) {
             "the vertical OCR renderer test requires a system CJK font");
 #endif
     if (application.arguments().contains(QStringLiteral("--ocr-presentation"))) {
+        ocrColorPublicationReusesGeometryAndUnaffectedGlyphs();
         ocrLineBoxPreviewMatchesEngineVisuals();
         ocrLineBoxSelectionUpdatesOnlyChangedItemsAndDamage();
         ocrMarqueeDamageRetainsInteriorsAndMatchesFullPainting();
@@ -11383,6 +11588,8 @@ int main(int argc, char** argv) {
     chunkedImagePaintersRenderPastTheRasterCoordinateLimit();
     partialRoundedMaskMatchesFullViewportMaskAtFractionalDpr();
     rectangularMaskAndBorderMatchPathRasterizationAtFractionalDprs();
+    captureViewportsSharePixelAlignedBorders();
+    captureBorderReachesAdjacentDisplay();
     imageSourceOpacityMetadataIsSharedAndTracksPixelChanges();
     overlayWatermarkRendersOnlyInsideScreenshotSelection();
     overlayTextWrapUsesScreenshotSelection();

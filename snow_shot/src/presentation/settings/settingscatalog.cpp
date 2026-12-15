@@ -760,6 +760,18 @@ SettingsItemDefinition screenshotToolbarEditorItem() {
             SettingsCustomDefinition{SettingsCustomRenderer::ScreenshotToolbarEditor}};
 }
 
+SettingsItemDefinition imageEditingToolbarEditorItem() {
+    return {QStringLiteral("interface.image-editing.image-editing-toolbar-editor"),
+            settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Image editing toolbar settings")),
+            settingsText(QT_TRANSLATE_NOOP(
+                "SettingsCatalog",
+                "Drag tools to reorder, stack, or hide them on the image editing toolbar")),
+            {settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Tool positions")),
+             settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Hidden tools"))},
+            QStringLiteral("image_editing/action_tools_layout"),
+            SettingsCustomDefinition{SettingsCustomRenderer::ImageEditingToolbarEditor}};
+}
+
 SettingsItemDefinition pinnedToolbarEditorItem() {
     return {QStringLiteral("interface.pin-to-screen.pinned-toolbar-editor"),
             settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Pin to screen toolbar settings")),
@@ -2546,21 +2558,19 @@ QVector<SettingsItemDefinition> screenRecordingEncodingItems() {
              {QStringLiteral("h264"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "H.264"))},
              {QStringLiteral("h265"),
               settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "H.265"))}}),
-        fixedSelectItem(QStringLiteral("screen-recording.encoding-preset"),
-                        QT_TRANSLATE_NOOP("SettingsCatalog", "Encoding preset"),
-                        QT_TRANSLATE_NOOP("SettingsCatalog",
-                                          "Balance encoding speed against compression efficiency"),
-                        QStringLiteral("screen_recording/encoding_preset"),
-                        SettingsSelectBinding::ScreenRecordingEncodingPreset, presets),
         fixedSelectItem(
-            QStringLiteral("screen-recording.export-encoding-preset"),
-            QT_TRANSLATE_NOOP("SettingsCatalog", "Export encoding preset"),
+            QStringLiteral("screen-recording.encoding-preset"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Encoding preset"),
             QT_TRANSLATE_NOOP("SettingsCatalog",
-                              "Re-encode MP4 video to save space. For full SDR recordings, "
-                              "Maximum compression can try several bitrates to find a "
-                              "smaller file that preserves detail"),
-            QStringLiteral("screen_recording/export_encoding_preset"),
-            SettingsSelectBinding::ScreenRecordingExportEncodingPreset, exportPresets)};
+                              "Balance encoding speed against compression efficiency. Some "
+                              "hardware encoders use the same settings for multiple presets"),
+            QStringLiteral("screen_recording/encoding_preset"),
+            SettingsSelectBinding::ScreenRecordingEncodingPreset, presets),
+        fixedSelectItem(QStringLiteral("screen-recording.export-encoding-preset"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog", "Export encoding preset"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog", "Re-encode MP4 video to save space"),
+                        QStringLiteral("screen_recording/export_encoding_preset"),
+                        SettingsSelectBinding::ScreenRecordingExportEncodingPreset, exportPresets)};
 }
 
 SettingsItemDefinition screenRecordingCaptureToolbarItem() {
@@ -3298,6 +3308,12 @@ QVector<SettingsItemDefinition> pinToScreenShortcutItems() {
                           QStringLiteral("image_compression"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Image compression"),
                           []() { return custom_outlined_icons::ImageCompression(); }),
+        localShortcutItem(SettingsLocalShortcutScope::PinToScreen, QStringLiteral("apply_crop"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Apply crop"),
+                          []() { return custom_outlined_icons::ApplyCrop(); }),
+        localShortcutItem(SettingsLocalShortcutScope::PinToScreen, QStringLiteral("cancel_crop"),
+                          QT_TRANSLATE_NOOP("SettingsCatalog", "Cancel crop"),
+                          []() { return custom_outlined_icons::CancelCrop(); }),
         localShortcutItem(SettingsLocalShortcutScope::PinToScreen,
                           QStringLiteral("show_all_windows"),
                           QT_TRANSLATE_NOOP("SettingsCatalog", "Show all windows"),
@@ -5264,6 +5280,10 @@ SettingsItemDefinition floatingToolbarDropBehaviorItem() {
           settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Image editing"))}});
 }
 
+constexpr CatalogItemFactory catalogPageDesktopToolsSectionImageEditingToolbarItems[] = {
+    {imageEditingToolbarEditorItem},
+};
+
 constexpr CatalogItemFactory catalogPageDesktopToolsSectionFloatingToolbarItems[] = {
     {floatingToolbarEnabledItem},
     {floatingToolbarDropBehaviorItem},
@@ -5271,7 +5291,22 @@ constexpr CatalogItemFactory catalogPageDesktopToolsSectionFloatingToolbarItems[
     {floatingToolbarEditorItem},
 };
 
+SettingsItemDefinition radialMenuButtonSizeItem() {
+    return fixedSelectItem(
+        QStringLiteral("wheel-menu.button-size"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Button size"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Choose the size of the wheel menu buttons and icons"),
+        storage::radialMenuButtonSizeKey(), SettingsSelectBinding::RadialMenuButtonSize,
+        {{QStringLiteral("small"),
+          {"RadialMenuEditor", QT_TRANSLATE_NOOP("RadialMenuEditor", "Small")}},
+         {QStringLiteral("medium"),
+          {"RadialMenuEditor", QT_TRANSLATE_NOOP("RadialMenuEditor", "Medium")}},
+         {QStringLiteral("large"),
+          {"RadialMenuEditor", QT_TRANSLATE_NOOP("RadialMenuEditor", "Large")}}});
+}
+
 constexpr CatalogItemFactory catalogPageDesktopToolsSectionRadialMenuItems[] = {
+    {radialMenuButtonSizeItem},
     {radialMenuEditorItem},
 };
 
@@ -5283,6 +5318,17 @@ constexpr CatalogSectionRecord catalogPageDesktopToolsSections[] = {
             QT_TRANSLATE_NOOP("SettingsCatalog", "System tray icon, actions and menu")),
         .reset = SettingsSectionReset::Tray,
         .items = catalogPageDesktopToolsSectionTrayItems,
+        .factory = nullptr,
+        .layout = SettingsSectionItemLayout::VerticalList,
+        .collapsed = false,
+    },
+    {
+        .id = u"image-editing-action-toolbar",
+        .title = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Image editing action toolbar")),
+        .description = settingsText(
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Customize the image editing action toolbar")),
+        .reset = SettingsSectionReset::ImageEditingActionToolbar,
+        .items = catalogPageDesktopToolsSectionImageEditingToolbarItems,
         .factory = nullptr,
         .layout = SettingsSectionItemLayout::VerticalList,
         .collapsed = false,
@@ -6709,6 +6755,9 @@ QStringList SettingsCatalog::validationErrors() const {
                     case SettingsSelectBinding::FloatingToolbarDropBehavior:
                         expectedKey = QStringLiteral("floating_toolbar/drop_behavior");
                         break;
+                    case SettingsSelectBinding::RadialMenuButtonSize:
+                        expectedKey = storage::radialMenuButtonSizeKey();
+                        break;
                     case SettingsSelectBinding::PinTextSelectionOnRecognitionResults:
                         expectedKey =
                             QStringLiteral("pin_to_screen/text_selection_on_recognition_results");
@@ -7555,6 +7604,10 @@ QStringList SettingsCatalog::validationErrors() const {
                         rendererSupported = true;
                         expectedKey = storage::radialMenuLayoutKey();
                         expectedKind = storage::ConfigurationValueKind::Structured;
+                        break;
+                    case SettingsCustomRenderer::ImageEditingToolbarEditor:
+                        rendererSupported = true;
+                        expectedKey = QStringLiteral("image_editing/action_tools_layout");
                         break;
                     case SettingsCustomRenderer::PinnedToolbarEditor:
                         rendererSupported = true;

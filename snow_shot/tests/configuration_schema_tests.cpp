@@ -123,8 +123,9 @@ void publicMetadataMatchesOriginal(const QJsonArray& metadata,
             continue;
         }
 #endif
-        if (includeEntry(key) && !historyViewModeKeys().contains(key) &&
-            !selectionOffsetKeys().contains(key) && !key.startsWith(u"silent_execution/"))
+        if (includeEntry(key) && key != snow_shot::storage::radialMenuButtonSizeKey() &&
+            !historyViewModeKeys().contains(key) && !selectionOffsetKeys().contains(key) &&
+            !key.startsWith(u"silent_execution/"))
             actual.append(entry);
     }
     QFile file(QString::fromUtf8(SNOW_SCHEMA_BASELINE_JSON));
@@ -325,15 +326,30 @@ void cloudSyncConfiguration() {
         QStringLiteral("pin_to_screen/ignore_image_processing_on_export");
     const auto mouseRateKey = QStringLiteral("screen_recording/mouse_effects_frame_rate");
     const auto exportPresetKey = QStringLiteral("screen_recording/export_encoding_preset");
-    require(keys.size() == 363 &&
+    require(keys.size() == 370 &&
                 unique.contains(QStringLiteral("screen_recording/audio_quality")) &&
                 unique.contains(QStringLiteral("system/context_menu_merge")) &&
                 unique.contains(QStringLiteral("pin_to_screen/border_width")) &&
                 unique.contains(QStringLiteral("global_shortcuts/radial_menu")) &&
                 unique.contains(QStringLiteral("global_mouse/radial_menu")) &&
                 unique.size() == keys.size() &&
-                std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 200,
-            "cloud allowlist requires all 363 unique schema keys and 200 platform records");
+                std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 204,
+            "cloud allowlist requires all 370 unique schema keys and 204 platform records");
+    for (const auto& key : {radialMenuLayoutKey(), radialMenuButtonSizeKey(),
+                            QStringLiteral("image_editing/action_tools_layout")}) {
+        require(
+            unique.contains(key) && !cloudSettingPlatformSpecific(key) &&
+                cloudSettingSupported(key) == !snow_shot::app::edition::isMini,
+            "radial menu preferences and the image editor toolbar sync across platforms in Full");
+    }
+    for (const auto* name :
+         {"pin_to_screen_shortcuts/apply_crop", "pin_to_screen_shortcuts/cancel_crop",
+          "pin_to_screen_mouse/apply_crop", "pin_to_screen_mouse/cancel_crop"}) {
+        const auto key = QString::fromLatin1(name);
+        require(unique.contains(key) && cloudSettingPlatformSpecific(key) &&
+                    cloudSettingSupported(key) == !snow_shot::app::edition::isMini,
+                "pinned crop bindings sync per platform in Full");
+    }
     require(unique.contains(exportPresetKey) && !cloudSettingPlatformSpecific(exportPresetKey) &&
                 cloudSettingSupported(exportPresetKey) == !snow_shot::app::edition::isMini,
             "the export encoding preset syncs across platforms in Full");
@@ -596,6 +612,15 @@ void desktopToolLayouts() {
         require(floatingIds.contains(legacy) == snow_shot::app::editionActionToolAvailable(legacy),
                 "each existing toolbar-only action keeps its edition support");
     }
+
+    const auto sizeKey = radialMenuButtonSizeKey();
+    require(ConfigurationSchema::defaultValue(sizeKey) == QStringLiteral("medium") &&
+                ConfigurationSchema::normalize(sizeKey, QStringLiteral("small")).valid &&
+                ConfigurationSchema::normalize(sizeKey, QStringLiteral("medium")).valid &&
+                ConfigurationSchema::normalize(sizeKey, QStringLiteral("large")).valid &&
+                !ConfigurationSchema::normalize(sizeKey, QStringLiteral("unknown")).valid &&
+                !ConfigurationSchema::normalize(sizeKey, 1).valid,
+            "wheel buttons default to medium and accept only the three named sizes");
 
     const auto key = radialMenuLayoutKey();
     const auto defaults = ConfigurationSchema::defaultValue(key).toArray();

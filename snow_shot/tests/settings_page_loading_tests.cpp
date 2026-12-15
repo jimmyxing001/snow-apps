@@ -466,6 +466,8 @@ void toolbarReorderingKeepsPageStable(const settings::SettingsRegistry& registry
           Fixture{Kind::RecordingActionTools,
                   "interface.screen-recording.recording-toolbar-editor"},
           Fixture{Kind::PinnedActionTools, "interface.pin-to-screen.pinned-toolbar-editor"},
+          Fixture{Kind::ImageEditingActionTools,
+                  "interface.image-editing.image-editing-toolbar-editor"},
           Fixture{Kind::FloatingTools, "interface.floating-toolbar.editor"}}) {
         const QString fieldId = QString::fromLatin1(fixture.fieldId);
         const auto* descriptor = registry.field(fieldId);
@@ -2172,6 +2174,112 @@ void screenshotActionToolbarSettings(const settings::SettingsRegistry& registry,
     drainEvents();
 }
 
+void imageEditingActionToolbarSettings(const settings::SettingsRegistry& registry,
+                                       settings::SettingsRuntimeSession& session) {
+    SettingsPageWidget page(registry, QStringLiteral("desktop-tools"), session);
+    page.resize(880, 360);
+    page.show();
+    drainEvents();
+    const auto surfaceName = QStringLiteral("settings-image-editing-toolbar-surface");
+    require(!page.findChild<QWidget*>(surfaceName),
+            "the image editing preview is deferred while below the viewport");
+    const auto* field =
+        registry.fieldForCustom(settings::SettingsCustomRenderer::ImageEditingToolbarEditor);
+    require(field, "image editing toolbar field is registered");
+    page.reveal({page.pageId(), field->sectionId, field->id});
+    drainEvents();
+    auto* surface = page.findChild<QWidget*>(surfaceName);
+    auto* crop = page.findChild<QAbstractButton*>(
+        QStringLiteral("settings-image-editing-toolbar-item-crop-rows"));
+    auto* header = page.findChild<SectionHeaderWidget*>(settings::generatedObjectName(
+        QStringLiteral("settings-section"),
+        QStringLiteral("desktop-tools-image-editing-action-toolbar")));
+    require(surface && surface->isVisible() && crop && header,
+            "navigation reveals the image editing preview");
+    auto& language = snow_shot::presentation::LanguageManager::instance();
+    for (const auto& locale : {QStringLiteral("zh_CN"), QStringLiteral("zh_TW"),
+                               QStringLiteral("ru"), QStringLiteral("en_US")}) {
+        require(language.setLanguage(locale), "switch image editing toolbar settings language");
+        drainEvents();
+        const auto title =
+            QCoreApplication::translate("SettingsCatalog", "Image editing action toolbar");
+        const auto preview = QCoreApplication::translate("ImageEditingToolbarEditorSettingsWidget",
+                                                         "Image editing toolbar preview");
+        const auto labels = header->findChildren<QLabel*>();
+        require(std::any_of(labels.cbegin(), labels.cend(),
+                            [&title](const QLabel* label) { return label->text() == title; }) &&
+                    surface->accessibleName() == preview &&
+                    crop->accessibleName() ==
+                        QCoreApplication::translate("ScreenshotToolPalette", "Vertical crop") &&
+                    (locale == u"en_US" || title != QStringLiteral("Image editing action toolbar")),
+                "the section and editor labels retranslate in place");
+    }
+
+    using Kind = snow_shot::storage::ScreenshotToolbarLayoutKind;
+    namespace layout = snow_shot::presentation::toolbar_layout;
+    constexpr auto kind = Kind::ImageEditingActionTools;
+    const auto original = session.toolbarLayout(kind);
+    const auto pinned = session.toolbarLayout(Kind::PinnedActionTools);
+    const auto actions = session.toolbarLayout(Kind::ActionTools);
+    const auto drawing = session.toolbarLayout(Kind::DrawingTools);
+    auto* hidden =
+        page.findChild<QWidget*>(QStringLiteral("settings-image-editing-toolbar-hidden-zone"));
+    const auto button = [&page](const QString& id) {
+        return page.findChild<QAbstractButton*>(
+            QStringLiteral("settings-image-editing-toolbar-item-") + id);
+    };
+    require(hidden && original == layout::normalizedLayout({}, kind) &&
+                !button(QStringLiteral("confirm")) && !button(QStringLiteral("image-editing")) &&
+                !button(QStringLiteral("pin-window-to-screen")) &&
+                !button(QStringLiteral("shape")) && !button(QStringLiteral("cancel")) &&
+                !button(QStringLiteral("record-screen")),
+            "the image editing preview contains only its own actions");
+    const auto drop = [](QWidget* target, const QString& id, const QPoint& point) {
+        QMimeData mime;
+        mime.setData("application/x-snow-shot-toolbar-item", id.toUtf8());
+        QDragEnterEvent enter(QPointF(point), Qt::MoveAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
+        QCoreApplication::sendEvent(target, &enter);
+        QDropEvent event(QPointF(point), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(target, &event);
+        require(event.isAccepted(), "image editing toolbar accepts a drop");
+        drainEvents();
+    };
+    for (const auto& id : layout::defaultOrder(kind)) {
+        require(button(id) && !button(id)->accessibleName().isEmpty(),
+                "every available image editing action has an accessible button");
+        drop(surface, id, QPoint(1, surface->height() - 1));
+        require(session.toolbarLayout(kind).positions.constFirst() == QStringList{id},
+                "move any image editing tool to the first position");
+        drop(hidden, id, QPoint(1, 1));
+        require(session.toolbarLayout(kind).hidden.contains(id), "hide any image editing tool");
+        const auto targetId =
+            id == QStringLiteral("copy") ? QStringLiteral("crop-rows") : QStringLiteral("copy");
+        auto* target = button(targetId);
+        require(target, "a stacking target is available");
+        drop(surface, id, target->mapTo(surface, QPoint(target->width() / 2, 1)));
+        const auto updated = session.toolbarLayout(kind);
+        require(!updated.hidden.contains(id) &&
+                    std::any_of(updated.positions.cbegin(), updated.positions.cend(),
+                                [&](const QStringList& position) {
+                                    return layout::isSeparator(id)
+                                               ? position == QStringList{id}
+                                               : position.contains(id) &&
+                                                     position.contains(targetId);
+                                }),
+                "restore from Hidden tools and stack all actions except separators");
+    }
+    require(session.reset(settings::SettingsSectionReset::ImageEditingActionToolbar),
+            "reset the image editing action toolbar");
+    drainEvents();
+    require(session.toolbarLayout(kind) == original &&
+                session.toolbarLayout(Kind::PinnedActionTools) == pinned &&
+                session.toolbarLayout(Kind::ActionTools) == actions &&
+                session.toolbarLayout(Kind::DrawingTools) == drawing &&
+                crop->property("screenshotToolbarMainButton").toBool(),
+            "section reset refreshes the preview and leaves other toolbars unchanged");
+}
+
 void recordingActionToolbarSettings(const settings::SettingsRegistry& registry,
                                     settings::SettingsRuntimeSession& session) {
     SettingsPageWidget page(registry, QStringLiteral("screen-recording"), session);
@@ -2489,6 +2597,10 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
     namespace storage = snow_shot::storage;
     const auto field = QStringLiteral("wheel-menu.layout");
     const auto key = storage::radialMenuLayoutKey();
+    const auto sizeField = QStringLiteral("wheel-menu.button-size");
+    const auto sizeKey = storage::radialMenuButtonSizeKey();
+    const auto medium = QStringLiteral("medium");
+    const auto large = QStringLiteral("large");
     const auto addedTool = QStringLiteral("global_shortcuts/screenshot_ocr_copy");
     const auto replacement = QStringLiteral("global_shortcuts/screenshot_focused_window");
     const storage::RadialMenuSettings preferences;
@@ -2579,7 +2691,30 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
     }
     require(rows.size() > 1, "hidden wheel tools wrap beneath the preview");
 
-    const radial::Layout geometry{preview->width() * 0.5 - 1};
+    auto* sizeSelect = page.findChild<adqt::widgets::AdSelect*>(
+        settings::generatedObjectName(QStringLiteral("settings-control"), sizeField));
+    require(sizeSelect && sizeSelect->accessibleName() == QStringLiteral("Button size") &&
+                sizeSelect->currentValue() == medium && preferences.buttonSize() == medium &&
+                preview->size() == QSize(290, 290) &&
+                sizeSelect->mapTo(&page, sizeSelect->rect().bottomLeft()).y() <
+                    previewStage->mapTo(&page, QPoint()).y(),
+            "the button size selector sits above the editor and defaults to Medium");
+    const auto* options = sizeSelect->model();
+    require(options->rowCount() == 3 && options->index(0, 0).data() == QStringLiteral("Small") &&
+                options->index(1, 0).data() == QStringLiteral("Medium") &&
+                options->index(2, 0).data() == QStringLiteral("Large"),
+            "the selector offers Small, Medium and Large in order");
+    sizeSelect->setCurrentValue(QStringLiteral("small"));
+    drainEvents();
+    require(preview->size() == QSize(218, 218) &&
+                preferences.buttonSize() == QStringLiteral("small") &&
+                wheelButton->size() == toolbarButton->size() && preferences.layout() == defaults,
+            "changing size updates the preview without resizing hidden buttons or moving tools");
+    sizeSelect->setCurrentValue(large);
+    drainEvents();
+    require(preview->size() == QSize(362, 362) && preferences.buttonSize() == large,
+            "large buttons resize the mounted editor");
+    const auto geometry = radial::Layout::preferred(large);
     radial::Renderer renderer;
     renderer.prepare(
         geometry, defaults,
@@ -2692,7 +2827,8 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
         QDir(applicationStorage.configurationDirectory()).filePath(QStringLiteral("config.json")),
         true, false);
     const auto persisted = storage::radialMenuLayoutToJson(saved);
-    require(reloaded.value(key) == persisted, "a reload preserves the exact sector positions");
+    require(reloaded.value(key) == persisted && reloaded.value(sizeKey) == large,
+            "a reload preserves the exact sector positions and size");
 
     QTemporaryDir backup;
     const auto archive = backup.filePath(QStringLiteral("settings.zip"));
@@ -2701,17 +2837,19 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
                 .isEmpty(),
             "write a backup with the customized wheel");
     const auto imported = storage::ConfigurationArchive::read(archive);
-    require(imported.isValid() && imported.values.value(key) == persisted,
-            "the layout round-trips through a configuration archive");
+    require(imported.isValid() && imported.values.value(key) == persisted &&
+                imported.values.value(sizeKey) == large,
+            "the layout and button size round-trip through a configuration archive");
     require(session.reset(settings::SettingsSectionReset::RadialMenu) &&
                 preferences.layout() == defaults && !isHidden(defaults[2]) &&
-                store.value(floatingKey) == initialToolbar,
+                preferences.buttonSize() == medium && sizeSelect->currentValue() == medium &&
+                preview->size() == QSize(290, 290) && store.value(floatingKey) == initialToolbar,
             "wheel section reset restores its exact defaults");
 
     constexpr auto delayBinding = settings::SettingsIntegerBinding::ScreenshotDelaySeconds;
     const int oldDelay = session.integerValue(delayBinding);
     const int newDelay = oldDelay == 7 ? 8 : 7;
-    const auto delayPosition = geometry.itemCenter(1);
+    const auto delayPosition = radial::Layout::preferred(medium).itemCenter(1);
     QMouseEvent hoverDelay(QEvent::MouseMove, delayPosition, preview->mapToGlobal(delayPosition),
                            Qt::NoButton, Qt::NoButton, Qt::NoModifier);
     QCoreApplication::sendEvent(preview, &hoverDelay);
@@ -2933,6 +3071,11 @@ int main(int argc, char** argv) {
         lazyTraySelectionKeepsPageStable(registry, session, diagnosticOnly);
         traySelectionKeepsPageStable(registry, session, diagnosticOnly);
         toolbarReorderingKeepsPageStable(registry, session, diagnosticOnly);
+        storage.shutdown();
+        return 0;
+    }
+    if (application.arguments().contains(QStringLiteral("--image-editing-toolbar-settings-only"))) {
+        imageEditingActionToolbarSettings(registry, session);
         storage.shutdown();
         return 0;
     }
