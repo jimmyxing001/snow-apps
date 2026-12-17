@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -15,15 +16,13 @@ use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_TEXTURE2D_DESC, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
-};
+use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
 };
 use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED,
-    DXGI_ERROR_DEVICE_RESET, DXGI_ERROR_DRIVER_INTERNAL_ERROR, IDXGIDevice,
+    DXGI_ERROR_DEVICE_RESET, DXGI_ERROR_DRIVER_INTERNAL_ERROR, IDXGIAdapter, IDXGIDevice,
 };
 use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::WinRT::Direct3D11::{
@@ -470,40 +469,93 @@ fn open_snapshot_device<A, D>(
     create_device: impl FnOnce(&A) -> CaptureResult<D>,
 ) -> CaptureResult<D> {
     let adapter = acquisition.blocking_call(resolve_adapter)?;
-    acquisition.blocking_call(|| create_device(&adapter))
+    create_device(&adapter)
+}
+
+fn open_snapshot_item(
+    acquisition: &Acquisition,
+    create: impl FnOnce() -> CaptureResult<GraphicsCaptureItem>,
+    watch: impl FnOnce(&GraphicsCaptureItem) -> windows::core::Result<SnapshotMonitorItem>,
+) -> CaptureResult<(GraphicsCaptureItem, Option<SnapshotMonitorItem>)> {
+    let item = acquisition.blocking_call(create)?;
+    // Watch while the device opens. A subscription error only disables reuse.
+    // Cancellation and deadline errors must still end the request.
+    let watched = acquisition.blocking_call(|| Ok(watch(&item).ok()))?;
+    Ok((item, watched))
+}
+
+// A successful registration must also be revoked if startup times out or
+// the monitor disappears before the worker takes ownership.
+struct ClosedSubscription {
+    item: GraphicsCaptureItem,
+    token: i64,
+}
+
+impl ClosedSubscription {
+    fn new(
+        item: &GraphicsCaptureItem,
+        handler: TypedEventHandler<GraphicsCaptureItem, IInspectable>,
+    ) -> windows::core::Result<Self> {
+        let token = item.Closed(&handler)?;
+        Ok(Self {
+            item: item.clone(),
+            token,
+        })
+    }
+}
+
+impl Drop for ClosedSubscription {
+    fn drop(&mut self) {
+        let _com = CoInitGuard::init_multithreaded().ok();
+        let _ = self.item.RemoveClosed(self.token);
+    }
+}
+
+// Recreating the last GraphicsCaptureItem on every shot can leave an ALPC
+// port behind each time. Keep one passive target per prepared monitor. The
+// automatic backend discards the whole candidate on failure or display change.
+// The idle handler must never retain a worker, transport or frame pool.
+struct SnapshotMonitorItem {
+    subscription: ClosedSubscription,
+    closed: Arc<AtomicBool>,
+}
+
+impl SnapshotMonitorItem {
+    fn watch(item: &GraphicsCaptureItem) -> windows::core::Result<Self> {
+        let closed = Arc::new(AtomicBool::new(false));
+        let signal = closed.clone();
+        let subscription = ClosedSubscription::new(
+            item,
+            TypedEventHandler::new(move |_, _| {
+                signal.store(true, Ordering::Release);
+                Ok(())
+            }),
+        )?;
+        Ok(Self {
+            subscription,
+            closed,
+        })
+    }
+
+    fn reusable(&self) -> Option<GraphicsCaptureItem> {
+        (!self.closed.load(Ordering::Acquire)).then(|| self.subscription.item.clone())
+    }
+}
+
+fn check_snapshot_open(closed: Option<&AtomicBool>) -> CaptureResult<()> {
+    if closed.is_some_and(|signal| signal.load(Ordering::Acquire)) {
+        return Err(CaptureError::MonitorLost);
+    }
+    Ok(())
 }
 
 // Only passive handles can outlive the capture thread. No pool, session,
-// borrowed surface or callback is shared with the delivery path.
+// borrowed surface or frame callback is shared with the delivery path.
 #[derive(Clone)]
 struct SnapshotResources {
     item: GraphicsCaptureItem,
-    device: ID3D11Device,
-    context: ID3D11DeviceContext,
-}
-
-impl SnapshotResources {
-    fn open(monitor: usize, adapter_luid: u64, acquisition: &Acquisition) -> CaptureResult<Self> {
-        let (item, (device, context)) = open_snapshot_pair(
-            || {
-                let _com = CoInitGuard::init_multithreaded().map_err(CaptureError::platform)?;
-                acquisition
-                    .blocking_call(|| create_monitor_capture_item(HMONITOR(monitor as *mut c_void)))
-            },
-            || {
-                open_snapshot_device(
-                    acquisition,
-                    || super::monitor::resolve_adapter_by_luid(adapter_luid),
-                    |adapter| d3d11::create_d3d11_device_for_adapter(adapter, false),
-                )
-            },
-        )?;
-        Ok(Self {
-            item,
-            device,
-            context,
-        })
-    }
+    closed: Option<Arc<AtomicBool>>,
+    gpu: d3d11::CaptureDevice,
 }
 
 /// Holds only inactive native handles until the monitor worker sends the frame.
@@ -526,6 +578,7 @@ struct PreparedWgcCapturer {
     acquisition: Acquisition,
     target: WorkerTarget,
     active: Option<WindowsGraphicsCaptureCapturer>,
+    snapshot_item: Option<SnapshotMonitorItem>,
     capture_mode: CaptureMode,
     gpu_hdr_conversion_enabled: bool,
     hdr_tonemap_lut_enabled: bool,
@@ -548,6 +601,7 @@ impl PreparedWgcCapturer {
             target,
             acquisition: Acquisition::default(),
             active: None,
+            snapshot_item: None,
             capture_mode: CaptureMode::Snapshot,
             gpu_hdr_conversion_enabled: true,
             hdr_tonemap_lut_enabled: true,
@@ -568,12 +622,66 @@ impl PreparedWgcCapturer {
                 && self.capture_mode == CaptureMode::Snapshot
                 && self.acquisition.is_one_shot()
                 && self.update_mode != WgcUpdateMode::OrderedIncremental
-                && self.target.hdr_to_sdr().is_some() =>
+                && (self.target.hdr_to_sdr().is_some()
+                    || self.acquisition.is_desktop_snapshot()) =>
             {
                 Some((monitor, adapter_luid))
             }
             _ => None,
         }
+    }
+
+    fn open_snapshot(
+        &mut self,
+        readback: ReadbackTarget,
+        create_item: impl FnOnce(HMONITOR) -> CaptureResult<GraphicsCaptureItem>,
+        resolve_adapter: impl Fn(u64) -> CaptureResult<IDXGIAdapter> + Sync,
+    ) -> CaptureResult<Option<SnapshotResources>> {
+        let Some((monitor, adapter_luid)) = self.snapshot_monitor(readback) else {
+            return Ok(None);
+        };
+        let _com = CoInitGuard::init_multithreaded().map_err(CaptureError::platform)?;
+        let acquisition = &self.acquisition;
+        let open_device = || {
+            open_snapshot_device(
+                acquisition,
+                || resolve_adapter(adapter_luid),
+                |adapter| {
+                    d3d11::CaptureDevice::open(
+                        acquisition,
+                        CaptureBackendKind::WindowsGraphicsCapture,
+                        adapter_luid,
+                        adapter,
+                    )
+                },
+            )
+        };
+        let cached = self
+            .snapshot_item
+            .as_ref()
+            .and_then(SnapshotMonitorItem::reusable);
+        let (item, gpu) = if let Some(item) = cached {
+            (item, open_device()?)
+        } else {
+            let ((item, watched), gpu) = open_snapshot_pair(
+                || {
+                    open_snapshot_item(
+                        acquisition,
+                        || create_item(HMONITOR(monitor as *mut c_void)),
+                        SnapshotMonitorItem::watch,
+                    )
+                },
+                open_device,
+            )?;
+            self.snapshot_item = watched;
+            (item, gpu)
+        };
+        let closed = self
+            .snapshot_item
+            .as_ref()
+            .map(|watch| watch.closed.clone());
+        check_snapshot_open(closed.as_deref())?;
+        Ok(Some(SnapshotResources { item, closed, gpu }))
     }
 
     fn ensure_active(
@@ -588,14 +696,11 @@ impl PreparedWgcCapturer {
             } else {
                 WGC_WORKER_START_TIMEOUT
             };
-            // Start both operations on the committed monitor request, before
-            // starting the dedicated WGC worker. Preparation never enters here.
-            let snapshot = self
-                .snapshot_monitor(readback)
-                .map(|(monitor, adapter)| {
-                    SnapshotResources::open(monitor, adapter, &self.acquisition)
-                })
-                .transpose()?;
+            let snapshot = self.open_snapshot(
+                readback,
+                create_monitor_capture_item,
+                super::monitor::resolve_adapter_by_luid,
+            )?;
             self.acquisition.check()?;
             let mut active = WindowsGraphicsCaptureCapturer::spawn(
                 self.target,
@@ -693,6 +798,7 @@ impl PreparedWgcCapturer {
 
     fn release_capture_access(&mut self) {
         self.active = None;
+        self.snapshot_item = None;
     }
 
     fn capture_access_active(&self) -> bool {
@@ -814,15 +920,11 @@ impl SourcePhase {
 
 struct WgcWorker {
     acquisition: Acquisition,
-    device: ID3D11Device,
-    context: ID3D11DeviceContext,
-    shared_device: Option<snow_d3d11::SharedDevice>,
     winrt_device: IDirect3DDevice,
-    item: GraphicsCaptureItem,
+    closed_subscription: Option<ClosedSubscription>,
     frame_pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
     frame_arrived_token: i64,
-    closed_token: i64,
     transport: FrameTransport,
     frame_notifications: Receiver<()>,
     pool_size: SizeInt32,
@@ -850,6 +952,8 @@ struct WgcWorker {
     record_stage_timings: bool,
     closed: bool,
     terminal_error: Option<(CaptureError, Option<FailureContext>)>,
+    // Drop the pool, WinRT wrapper and all textures before the last device owner.
+    gpu: d3d11::CaptureDevice,
     _com: CoInitGuard,
 }
 
@@ -860,6 +964,29 @@ enum WorkerDevice<'a> {
 }
 
 impl WgcWorker {
+    fn watch_closed(
+        item: &GraphicsCaptureItem,
+        transport: FrameTransport,
+        snapshot_closed: Option<&AtomicBool>,
+        acquisition: &Acquisition,
+    ) -> CaptureResult<ClosedSubscription> {
+        acquisition.blocking_call(|| {
+            let subscription = ClosedSubscription::new(
+                item,
+                TypedEventHandler::new(move |_, _| {
+                    transport.mark_closed();
+                    Ok(())
+                }),
+            );
+            // Check after subscribing so a close between device setup and
+            // worker startup is observed even if the event isn't replayed.
+            check_snapshot_open(snapshot_closed)?;
+            subscription
+                .context("GraphicsCaptureItem::Closed registration failed")
+                .map_err(CaptureError::platform)
+        })
+    }
+
     fn new_with_device(
         target: WorkerTarget,
         source: WorkerDevice<'_>,
@@ -869,13 +996,9 @@ impl WgcWorker {
     ) -> CaptureResult<Self> {
         let com = CoInitGuard::init_multithreaded().map_err(CaptureError::platform)?;
         let hdr_to_sdr = target.hdr_to_sdr();
-        let shared = match &source {
-            WorkerDevice::Shared(device) => Some(*device),
-            _ => None,
-        };
-        let (device, context, item) = match (target, source) {
+        let (gpu, item, snapshot_closed) = match (target, source) {
             (WorkerTarget::Monitor { .. }, WorkerDevice::Snapshot(resources)) => {
-                (resources.device, resources.context, resources.item)
+                (resources.gpu, resources.item, resources.closed)
             }
             (
                 WorkerTarget::Monitor {
@@ -883,28 +1006,35 @@ impl WgcWorker {
                     monitor,
                     ..
                 },
-                _,
+                source,
             ) => {
-                let adapter = super::monitor::resolve_adapter_by_luid(adapter_luid)?;
-                let (device, context) = if let Some(shared) = shared {
-                    (shared.device().clone(), shared.context().clone())
+                let adapter = acquisition
+                    .blocking_call(|| super::monitor::resolve_adapter_by_luid(adapter_luid))?;
+                let gpu = if let WorkerDevice::Shared(shared) = source {
+                    d3d11::CaptureDevice::borrowed(shared)
                 } else {
-                    acquisition
-                        .blocking_call(|| d3d11::create_d3d11_device_for_adapter(&adapter, false))?
+                    acquisition.blocking_call(|| d3d11::CaptureDevice::private(Some(&adapter)))?
                 };
                 let monitor = HMONITOR(monitor as *mut c_void);
                 let item = acquisition.blocking_call(|| create_monitor_capture_item(monitor))?;
-                (device, context, item)
+                (gpu, item, None)
             }
             (WorkerTarget::Window { hwnd, .. }, _) => {
-                let (device, context) =
-                    acquisition.blocking_call(|| d3d11::create_d3d11_device_default(false))?;
+                let gpu = acquisition.blocking_call(|| d3d11::CaptureDevice::private(None))?;
                 let hwnd = HWND(hwnd as *mut c_void);
                 let item = acquisition.blocking_call(|| create_window_capture_item(hwnd))?;
-                (device, context, item)
+                (gpu, item, None)
             }
         };
-        let winrt_device = create_winrt_device(&device)?;
+        let (notification_tx, notification_rx) = crossbeam_channel::bounded(1);
+        let transport = FrameTransport::new(WGC_ORDERED_QUEUE_CAPACITY, notification_tx);
+        let closed_subscription = Self::watch_closed(
+            &item,
+            transport.clone(),
+            snapshot_closed.as_deref(),
+            acquisition,
+        )?;
+        let winrt_device = create_winrt_device(gpu.device())?;
         let pool_size = item
             .Size()
             .context("GraphicsCaptureItem::Size failed")
@@ -949,8 +1079,6 @@ impl WgcWorker {
                 Err(_) => false,
             };
 
-        let (notification_tx, notification_rx) = crossbeam_channel::bounded(1);
-        let transport = FrameTransport::new(WGC_ORDERED_QUEUE_CAPACITY, notification_tx);
         let transport_for_frames = transport.clone();
         let frame_arrived_token = frame_pool
             .FrameArrived(
@@ -966,28 +1094,14 @@ impl WgcWorker {
             .context("Direct3D11CaptureFramePool::FrameArrived registration failed")
             .map_err(CaptureError::platform)?;
 
-        let transport_for_closed = transport.clone();
-        let closed_token = item
-            .Closed(
-                &TypedEventHandler::<GraphicsCaptureItem, IInspectable>::new(move |_, _| {
-                    transport_for_closed.mark_closed();
-                    Ok(())
-                }),
-            )
-            .context("GraphicsCaptureItem::Closed registration failed")
-            .map_err(CaptureError::platform)?;
-
         let ordered_health = OrderedHealth::default();
         let worker = Self {
-            device,
-            context,
-            shared_device: shared.cloned(),
+            gpu,
             winrt_device,
-            item,
+            closed_subscription: Some(closed_subscription),
             frame_pool,
             session,
             frame_arrived_token,
-            closed_token,
             transport,
             frame_notifications: notification_rx,
             pool_size,
@@ -1046,7 +1160,7 @@ impl WgcWorker {
                                 } else {
                                     self.pump_frames()
                                 };
-                                result.map_err(|error| normalize_device_error(&self.device, error))
+                                result.map_err(|error| normalize_device_error(self.gpu.device(), error))
                             },
                         );
                     if let Err(error) = result && self.terminal_error.is_none() {
@@ -1093,7 +1207,7 @@ impl WgcWorker {
             WorkerCommand::SetCaptureMode { mode, response } => {
                 let result = self.configure_capture_mode(mode);
                 let _ = response
-                    .send(result.map_err(|error| normalize_device_error(&self.device, error)));
+                    .send(result.map_err(|error| normalize_device_error(self.gpu.device(), error)));
             }
             WorkerCommand::SetGpuHdrConversion { enabled, response } => {
                 if self.gpu_hdr_conversion_enabled != enabled {
@@ -1119,7 +1233,7 @@ impl WgcWorker {
                     || {
                         self.acquisition.check()?;
                         self.configure_update_mode(mode)
-                            .map_err(|error| normalize_device_error(&self.device, error))
+                            .map_err(|error| normalize_device_error(self.gpu.device(), error))
                     },
                 );
                 let _ = response.send(result);
@@ -1161,7 +1275,7 @@ impl WgcWorker {
                         self.invalidate_capture_source();
                     }
                 });
-                result.map_err(|error| normalize_device_error(&self.device, error))
+                result.map_err(|error| normalize_device_error(self.gpu.device(), error))
             },
         )
     }
@@ -1240,14 +1354,14 @@ impl WgcWorker {
     }
 
     fn flush_context(&self) {
-        let _lock = self.shared_device.as_ref().map(|device| device.lock());
-        unsafe { self.context.Flush() };
+        let _lock = self.gpu.shared().map(|device| device.lock());
+        unsafe { self.gpu.context().Flush() };
     }
 
     fn wait_for_borrowed_readback(&mut self) -> CaptureResult<()> {
         if self.borrowed_complete_frame.is_some() {
             self.readback
-                .wait_for_pending_copies(&self.acquisition, &self.context)?;
+                .wait_for_pending_copies(&self.acquisition, self.gpu.context())?;
         }
         Ok(())
     }
@@ -1263,7 +1377,7 @@ impl WgcWorker {
             self.capture_mode,
             self.borrowed_complete_frame.as_ref(),
             &mut self.pending_complete_snapshot,
-            || self.readback.pending_copies_complete(&self.context),
+            || self.readback.pending_copies_complete(self.gpu.context()),
         )?;
         if closed {
             self.closed = true;
@@ -1421,7 +1535,7 @@ impl WgcWorker {
         }
 
         let recording_borrow = self.capture_mode == CaptureMode::Continuous
-            && self.shared_device.is_none()
+            && self.gpu.shared().is_none()
             && self.source_phase == SourcePhase::Complete
             && self.update_mode != WgcUpdateMode::OrderedIncremental
             && self
@@ -1449,9 +1563,9 @@ impl WgcWorker {
             )?
         } else {
             self.canonical.apply(
-                &self.device,
-                &self.context,
-                self.shared_device.as_ref(),
+                self.gpu.device(),
+                self.gpu.context(),
+                self.gpu.shared(),
                 &packet.frame,
                 &texture,
                 source_desc,
@@ -1520,8 +1634,8 @@ impl WgcWorker {
         diagnostics::set_stage(Stage::Readback);
         let _ = self.readback.prefetch(
             &self.acquisition,
-            &self.device,
-            &self.context,
+            self.gpu.device(),
+            self.gpu.context(),
             &source,
             desc,
             hdr_to_sdr,
@@ -1576,15 +1690,15 @@ impl WgcWorker {
         if self.gpu_hdr_conversion_enabled {
             if let Some(params) = self.hdr_to_sdr {
                 if self.gpu_tonemapper.is_none() {
-                    self.gpu_tonemapper = Some(GpuTonemapper::new(&self.device)?);
+                    self.gpu_tonemapper = Some(GpuTonemapper::for_capture(&self.gpu)?);
                 }
                 let tonemapper = self.gpu_tonemapper.as_mut().ok_or_else(|| {
                     CaptureError::platform(anyhow::anyhow!("failed to initialize WGC tonemapper"))
                 })?;
                 if let Some(output) = output {
                     tonemapper.tonemap_into(
-                        &self.device,
-                        &self.context,
+                        self.gpu.device(),
+                        self.gpu.context(),
                         &source,
                         &source_desc,
                         params,
@@ -1595,8 +1709,8 @@ impl WgcWorker {
                 }
                 let output = tonemapper
                     .tonemap(
-                        &self.device,
-                        &self.context,
+                        self.gpu.device(),
+                        self.gpu.context(),
                         &source,
                         &source_desc,
                         params.sanitized(),
@@ -1607,15 +1721,15 @@ impl WgcWorker {
             }
 
             if self.gpu_f16_converter.is_none() {
-                self.gpu_f16_converter = Some(GpuF16Converter::new(&self.device)?);
+                self.gpu_f16_converter = Some(GpuF16Converter::for_capture(&self.gpu)?);
             }
             let converter = self.gpu_f16_converter.as_mut().ok_or_else(|| {
                 CaptureError::platform(anyhow::anyhow!("failed to initialize WGC F16 converter"))
             })?;
             if let Some(output) = output {
                 converter.convert_into(
-                    &self.device,
-                    &self.context,
+                    self.gpu.device(),
+                    self.gpu.context(),
                     &source,
                     &source_desc,
                     None,
@@ -1624,7 +1738,13 @@ impl WgcWorker {
                 return Ok((output.raw().clone(), output.desc(), None));
             }
             let output = converter
-                .convert(&self.device, &self.context, &source, &source_desc, None)?
+                .convert(
+                    self.gpu.device(),
+                    self.gpu.context(),
+                    &source,
+                    &source_desc,
+                    None,
+                )?
                 .clone();
             return Ok((output, converter.output_desc(), None));
         }
@@ -1646,8 +1766,8 @@ impl WgcWorker {
         let (source, desc, hdr_to_sdr) = self.effective_canonical_source()?;
         self.readback.ensure_submitted(
             &self.acquisition,
-            &self.device,
-            &self.context,
+            self.gpu.device(),
+            self.gpu.context(),
             &source,
             desc,
             hdr_to_sdr,
@@ -1762,7 +1882,7 @@ impl WgcWorker {
         diagnostics::set_stage(Stage::Readback);
         let delivery = self.readback.read_into(
             &self.acquisition,
-            &self.context,
+            self.gpu.context(),
             canonical.epoch,
             canonical.generation,
             target,
@@ -1829,7 +1949,7 @@ impl WgcWorker {
         diagnostics::set_stage(Stage::Readback);
         let delivery = self.readback.read_into(
             &self.acquisition,
-            &self.context,
+            self.gpu.context(),
             canonical.epoch,
             canonical.generation,
             target,
@@ -1947,7 +2067,7 @@ impl Drop for WgcWorker {
             self.invalidate_capture_source();
         }
         let _ = self.frame_pool.RemoveFrameArrived(self.frame_arrived_token);
-        let _ = self.item.RemoveClosed(self.closed_token);
+        self.closed_subscription = None;
         let _ = self.session.Close();
         let _ = self.frame_pool.Close();
     }
@@ -2273,7 +2393,7 @@ mod tests {
     }
 
     #[test]
-    fn parallel_setup_is_limited_to_full_one_shot_hdr_monitors() -> CaptureResult<()> {
+    fn parallel_setup_is_limited_to_full_one_shot_hdr_or_desktop_monitors() -> CaptureResult<()> {
         use super::super::display_color::HdrStatus;
         let hdr = HdrMonitorMetadata {
             hdr_enabled: HdrStatus::Known(true),
@@ -2320,6 +2440,14 @@ mod tests {
             hdr_metadata: HdrMonitorMetadata::default(),
         };
         assert!(!parallel(&capture));
+        let desktop = Arc::new(crate::capture_session::DesktopSnapshotContext::default());
+        capture.set_acquisition(Acquisition::desktop_snapshot(
+            crate::first_frame::FirstFrameDeadline::snapshot(&crate::CaptureTarget::PrimaryMonitor),
+            &desktop,
+        ));
+        assert!(parallel(&capture));
+        assert!(capture.snapshot_monitor(crop).is_none());
+
         assert!(!capture.capture_access_active());
         Ok(())
     }

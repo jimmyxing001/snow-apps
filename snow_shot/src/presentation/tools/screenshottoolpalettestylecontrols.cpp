@@ -86,6 +86,12 @@ constexpr double kFontSizeSliderMaximum = 83.0;
 constexpr double kMinWatermarkFontSize = snow_canvas_style_limits::minimumFontSize;
 constexpr double kMaxWatermarkFontSize = snow_canvas_style_limits::maximumWatermarkFontSize;
 
+bool shouldEnableSolidFill(const QColor& color, const QColor& currentColor,
+                           SnowCanvasFillStyle style, bool colorMixed, bool styleMixed) {
+    return !styleMixed && style == SnowCanvasFillStyle::Border && color.isValid() &&
+           (colorMixed || color != currentColor);
+}
+
 QString encodeWatermarkToolbarText(const QString& value) {
     QString summary;
     summary.reserve(value.size());
@@ -263,6 +269,7 @@ constexpr char kRoleEraserMode[] = "eraser-mode";
 };
 constexpr char kRoleFilterType[] = "filter-type";
 constexpr char kRoleFilterRegions[] = "filter-regions";
+constexpr char kRoleFilterColor[] = "filter-color";
 constexpr char kRoleFilterIntensity[] = "filter-intensity";
 constexpr char kRoleWatermarkText[] = "watermark-text";
 constexpr char kRoleWatermarkFont[] = "watermark-font";
@@ -450,8 +457,8 @@ QVector<QByteArray> styleEditorRoles(ScreenshotToolPalette::Tool tool) {
     case Tool::AutoFilter:
     case Tool::RectangleFilter:
     case Tool::BrushFilter:
-        return {kRoleFilterMode, kRoleFilterType, kRoleBrushWidth, kRoleFilterIntensity,
-                kRoleFilterRegions};
+        return {kRoleFilterMode,      kRoleFilterType,  kRoleBrushWidth,
+                kRoleFilterIntensity, kRoleFilterColor, kRoleFilterRegions};
     case Tool::Eraser:
     case Tool::RectangleEraser:
     case Tool::BrushEraser:
@@ -770,6 +777,8 @@ void finalizeRawEditorRoot(QWidget* root) {
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Emboss"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Brightness"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Smart erase"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Solid fill color"),
+    QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Solid fill color %1"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Mosaic intensity"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Adjust mosaic intensity"),
     QT_TRANSLATE_NOOP("ScreenshotToolPalette", "Brush mosaic"),
@@ -1118,6 +1127,7 @@ void ScreenshotToolPaletteStyleControls::rebuildRegisteredComponents() {
     append(m_brushHighlightColorEditor);
     append(m_brushHighlightStrokeWidthEditor);
     append(m_brushFilterStrokeWidthEditor);
+    append(m_filterColorEditor);
     append(m_brushEraserStrokeWidthEditor);
     append(m_distanceColorEditor);
     append(m_distanceWidthEditor);
@@ -1235,6 +1245,7 @@ void ScreenshotToolPaletteStyleControls::parkStyleEditors(int tool, QWidget* con
     case Tool::RectangleFilter:
     case Tool::BrushFilter:
         park(kRoleBrushWidth, kSignatureBrushWidth, m_brushFilterStrokeWidthEditor);
+        park(kRoleFilterColor, kSignatureForegroundColor, m_filterColorEditor);
         break;
     case Tool::Eraser:
     case Tool::RectangleEraser:
@@ -1339,6 +1350,7 @@ void ScreenshotToolPaletteStyleControls::restoreStyleEditors(int tool, QWidget* 
     case Tool::RectangleFilter:
     case Tool::BrushFilter:
         restore(kRoleBrushWidth, m_brushFilterStrokeWidthEditor);
+        restore(kRoleFilterColor, m_filterColorEditor);
         break;
     case Tool::Eraser:
     case Tool::RectangleEraser:
@@ -1491,6 +1503,9 @@ void ScreenshotToolPaletteStyleControls::prepareStyleReconcile(int sourceTool, i
     }
     if (shared(kRoleHighlightBorder)) {
         stageComponent(kRoleHighlightBorder, kSignatureHighlightBorder, m_highlightStrokeEditor);
+    }
+    if (shared(kRoleFilterColor)) {
+        stageComponent(kRoleFilterColor, kSignatureForegroundColor, m_filterColorEditor);
     }
     if (shared(kRoleBrushWidth)) {
         using Tool = ScreenshotToolPalette::Tool;
@@ -1718,6 +1733,7 @@ void ScreenshotToolPaletteStyleControls::stageDestinationStyleEditors(
         stageWidget(kRoleFilterType);
         stageComponent(kRoleBrushWidth, kSignatureBrushWidth, m_brushFilterStrokeWidthEditor);
         stageWidget(kRoleFilterIntensity);
+        stageComponent(kRoleFilterColor, kSignatureForegroundColor, m_filterColorEditor);
         stageWidget(kRoleFilterRegions);
         break;
     case Tool::Eraser:
@@ -4486,7 +4502,7 @@ QWidget* ScreenshotToolPaletteStyleControls::buildWatermarkFamily(
         m_watermarkTemplateCallbackContext = controlCallbackContext(m_watermarkTemplateSelect);
         layout->addWidget(m_watermarkTemplateSelect);
         m_watermarkTemplateSelect->setMode(adqt::widgets::AdSelect::Mode::Single);
-        m_watermarkTemplateSelect->setEditable(true);
+        m_watermarkTemplateSelect->setSearchEnabled(true);
         m_watermarkTemplateSelect->setSearchPolicy(adqt::widgets::AdSelect::SearchPolicy::External);
         m_watermarkTemplateSelect->setAutoClearSearchValue(false);
         m_watermarkTemplateSelect->setPopupLayerMode(
@@ -4825,24 +4841,25 @@ ScreenshotToolPaletteFilterFamilyResult ScreenshotToolPaletteStyleControls::buil
             createScreenshotToolPaletteSelectEditor(result.controls, typeSelectConfig, metrics);
         result.typeSelect = typeSelectEditor.select;
         auto* typeModel = new QStandardItemModel(result.typeSelect);
-        const auto appendFilterType = [typeModel](const char* source, int value) {
+        const auto appendFilterType = [typeModel](const char* source, const QVariant& value) {
             const ScreenshotToolPaletteTranslationText text(source);
             auto* item = new QStandardItem(text.translated());
             setScreenshotToolPaletteItemTranslationSource(item, text);
             item->setData(value, adqt::widgets::AdSelect::DefaultValueRole);
             typeModel->appendRow(item);
         };
-        // Rows are appended in display order: with no sort comparator the popup
-        // keeps model order, so Smart Erase (ABI value 5) follows Gaussian blur
-        // instead of trailing the enum-ordinal sequence.
-        appendFilterType("Mosaic", 0);
-        appendFilterType("Gaussian blur", 1);
+        const auto appendEffect = [&](const char* source, SnowCanvasFilterType type) {
+            appendFilterType(source, static_cast<int>(type));
+        };
+        appendEffect("Mosaic", SnowCanvasFilterType::Mosaic);
+        appendEffect("Gaussian blur", SnowCanvasFilterType::GaussianBlur);
         if (!automatic)
-            appendFilterType("Smart erase", 5);
-        appendFilterType("Grayscale", 2);
-        appendFilterType("Inversion", 3);
-        appendFilterType("Emboss", 4);
-        appendFilterType("Brightness", 6);
+            appendEffect("Smart erase", SnowCanvasFilterType::SmartErase);
+        appendFilterType("Solid fill", kSolidFillMosaicValue);
+        appendEffect("Grayscale", SnowCanvasFilterType::Grayscale);
+        appendEffect("Inversion", SnowCanvasFilterType::Inversion);
+        appendEffect("Emboss", SnowCanvasFilterType::Emboss);
+        appendEffect("Brightness", SnowCanvasFilterType::Brightness);
         result.typeSelect->setModel(typeModel);
         layout->addWidget(result.typeSelect);
     } else {
@@ -4905,6 +4922,29 @@ ScreenshotToolPaletteFilterFamilyResult ScreenshotToolPaletteStyleControls::buil
         intensityEditor.baseSliderWidth = intensityConfig.baseSliderWidth;
         configureScreenshotToolPaletteSliderEditor(intensityEditor, metrics);
     }
+    ScreenshotToolPaletteColorEditorConfig colorConfig;
+    colorConfig.accessibleName = QStringLiteral("Solid fill color");
+    colorConfig.pickerObjectName = prefix + QStringLiteral("ColorPicker");
+    colorConfig.triggerObjectName = prefix + QStringLiteral("ColorTrigger");
+    colorConfig.presetValues = style_presets::strokeColors();
+    colorConfig.presetSource =
+        snow_shot::presentation::ScreenshotToolPaletteColorPresetSource::Stroke;
+    colorConfig.presetTooltip = [](const QColor& color) {
+        return ScreenshotToolPaletteTranslationText("Solid fill color %1").arg(color.name());
+    };
+    if (auto reused = takeReusableEditor(kRoleFilterColor, kSignatureForegroundColor, layout,
+                                         result.controls)) {
+        m_filterColorEditor.reset(static_cast<ScreenshotToolPaletteColorEditor*>(reused.release()));
+        m_filterColorEditor->rebind(colorConfig, callbacks.setColor, callbacks.previewColor);
+    } else {
+        m_filterColorEditor = std::make_unique<ScreenshotToolPaletteColorEditor>();
+        m_filterColorEditor->build(layout, result.controls, result.controls, colorConfig,
+                                   m_state.rectangleFilterStyle.solidFillColor, callbacks.setColor,
+                                   callbacks.previewColor, editorServices(), metrics);
+    }
+    tagEditor(m_filterColorEditor.get(), kRoleFilterColor, kSignatureForegroundColor);
+    registerEditor(m_filterColorEditor.get());
+    result.colorEditor = m_filterColorEditor.get();
     result.intensityIcon = intensityEditor.icon;
     result.intensitySlider = intensityEditor.slider;
     result.intensityIcon->setObjectName(intensityConfig.iconObjectName);
@@ -4914,12 +4954,12 @@ ScreenshotToolPaletteFilterFamilyResult ScreenshotToolPaletteStyleControls::buil
 
     QObject::connect(result.typeSelect, &adqt::widgets::AdSelect::currentValueChanged,
                      controlCallbackContext(result.controls), [callbacks](const QVariant& value) {
-                         if (!value.canConvert<int>()) {
+                         if (!callbacks.setType)
                              return;
-                         }
-                         if (callbacks.setType) {
-                             callbacks.setType(value.toInt());
-                         }
+                         if (value.metaType().id() == QMetaType::Int)
+                             callbacks.setType(static_cast<SnowCanvasFilterType>(value.toInt()));
+                         else if (value == kSolidFillMosaicValue)
+                             callbacks.setType(std::nullopt);
                      });
     QObject::connect(result.intensitySlider, &adqt::widgets::AdSlider::valueChanged,
                      controlCallbackContext(intensityRoot), [callbacks](double value) {
@@ -5735,6 +5775,7 @@ void ScreenshotToolPaletteStyleControls::releaseControlBindings() {
     m_brushHighlightColorEditor.reset();
     m_brushHighlightStrokeWidthEditor.reset();
     m_brushFilterStrokeWidthEditor.reset();
+    m_filterColorEditor.reset();
     m_brushEraserStrokeWidthEditor.reset();
     m_distanceColorEditor.reset();
     m_distanceWidthEditor.reset();
@@ -5856,6 +5897,7 @@ void ScreenshotToolPaletteStyleControls::discardBindingsExcept(int destinationTo
     resetUnless(keepBrushHighlight, m_brushHighlightColorEditor);
     resetUnless(keepRectangleHighlight || keepBrushHighlight, m_brushHighlightStrokeWidthEditor);
     resetUnless(keepFilter, m_brushFilterStrokeWidthEditor);
+    resetUnless(keepFilter, m_filterColorEditor);
     resetUnless(keepEraser, m_brushEraserStrokeWidthEditor);
     resetUnless(keepDistance, m_distanceColorEditor);
     resetUnless(keepDistance, m_distanceWidthEditor);
@@ -7093,10 +7135,20 @@ void ScreenshotToolPaletteStyleControls::setStrokeRenderingStyle(
 }
 
 void ScreenshotToolPaletteStyleControls::setFillColor(const QColor& color) {
-    commitShapeProperty(SnowCanvasShapeStylePropertyFillColor,
-                        [color](ScreenshotToolPaletteRectangleStyleModel& style) {
-                            return style.setFillColor(color);
-                        });
+    const auto& current = activeShapeStyle();
+    const bool enableFill =
+        !m_state.m_highlightControlsActive &&
+        shouldEnableSolidFill(color, current.fillColor(), current.fillStyle(),
+                              hasMixedProperty(SnowCanvasShapeStylePropertyFillColor),
+                              hasMixedProperty(SnowCanvasShapeStylePropertyFillStyle));
+    quint32 properties = SnowCanvasShapeStylePropertyFillColor;
+    if (enableFill)
+        properties |= SnowCanvasShapeStylePropertyFillStyle;
+    commitShapeProperty(
+        properties, [color, enableFill](ScreenshotToolPaletteRectangleStyleModel& style) {
+            const bool changed = style.setFillColor(color);
+            return enableFill ? style.setFillStyle(SnowCanvasFillStyle::Solid) : changed;
+        });
 }
 
 void ScreenshotToolPaletteStyleControls::setFillStyle(SnowCanvasFillStyle fillStyle) {
@@ -7406,9 +7458,18 @@ void ScreenshotToolPaletteStyleControls::setTextStrokeWidth(double strokeWidth) 
 }
 
 void ScreenshotToolPaletteStyleControls::setTextFillColor(const QColor& color) {
-    commitTextProperty(
-        SnowCanvasTextStyleMixedFill,
-        [color](ScreenshotToolPaletteTextStyleModel& style) { return style.setFillColor(color); });
+    const auto& current = m_state.m_textStyle.textStyle();
+    const quint32 mixed = m_state.m_textStyleMixed;
+    const bool enableFill = shouldEnableSolidFill(color, current.fill, current.fillStyle,
+                                                  (mixed & SnowCanvasTextStyleMixedFill) != 0,
+                                                  (mixed & SnowCanvasTextStyleMixedFillStyle) != 0);
+    quint32 properties = SnowCanvasTextStyleMixedFill;
+    if (enableFill)
+        properties |= SnowCanvasTextStyleMixedFillStyle;
+    commitTextProperty(properties, [color, enableFill](ScreenshotToolPaletteTextStyleModel& style) {
+        const bool changed = style.setFillColor(color);
+        return enableFill ? style.setFillStyle(SnowCanvasFillStyle::Solid) : changed;
+    });
 }
 
 void ScreenshotToolPaletteStyleControls::setTextFillStyle(SnowCanvasFillStyle fillStyle) {
@@ -7929,12 +7990,22 @@ void ScreenshotToolPaletteStyleControls::setSequenceNumberType(SnowCanvasSerialN
 }
 
 void ScreenshotToolPaletteStyleControls::setSequenceNumberFillColor(const QColor& color) {
-    commitSequenceNumberProperty(SnowCanvasSerialNumberStyleMixedFill,
-                                 [color](SnowCanvasSerialNumberStyle& style) {
-                                     if (!color.isValid() || style.fill == color) {
+    const auto& current = m_state.m_sequenceNumberStyle;
+    const quint32 mixed = m_state.m_sequenceNumberStyleMixed;
+    const bool enableFill = shouldEnableSolidFill(
+        color, current.fill, current.fillStyle, (mixed & SnowCanvasSerialNumberStyleMixedFill) != 0,
+        (mixed & SnowCanvasSerialNumberStyleMixedFillStyle) != 0);
+    quint32 properties = SnowCanvasSerialNumberStyleMixedFill;
+    if (enableFill)
+        properties |= SnowCanvasSerialNumberStyleMixedFillStyle;
+    commitSequenceNumberProperty(properties,
+                                 [color, enableFill](SnowCanvasSerialNumberStyle& style) {
+                                     if (!color.isValid() || (style.fill == color && !enableFill)) {
                                          return false;
                                      }
                                      style.fill = color;
+                                     if (enableFill)
+                                         style.fillStyle = SnowCanvasFillStyle::Solid;
                                      return true;
                                  });
 }

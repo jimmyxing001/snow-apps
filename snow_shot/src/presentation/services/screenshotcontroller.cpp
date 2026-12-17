@@ -8,7 +8,6 @@
 #include "snow_shot/diagnostics/diagnostics.h"
 #include "snow_shot/presentation/screenshotcursorimagesource.h"
 #include "../pinned/screenshotclipboardplacementgeometry.h"
-#include "../recording/recordingrecovery.h"
 #include "snow_shot/presentation/screenshotstylebinding.h"
 #include "snow_shot/presentation/screenshotqrcontroller.h"
 #include "snow_shot/presentation/screenshotencodingsettings.h"
@@ -132,6 +131,7 @@
 #include "snow_shot/presentation/screenshottoolbarwindow.h"
 #include "snow_shot/presentation/screenshottoolcommandworkflow.h"
 #include "snow_shot/presentation/screenrecordingcontroller.h"
+#include "snow_shot/presentation/screenrecordingfolder.h"
 #include "snow_shot/presentation/windowshortcutmanager.h"
 #include "../pinned/screenshotpintoperfinstrumentation.h"
 #include "../recording/screenshotrecordingworkflow.h"
@@ -152,7 +152,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QProcessEnvironment>
-#include "snow_shot/app/distribution.h"
 #include <QPointer>
 #include <QRectF>
 #include <QScreen>
@@ -3719,6 +3718,13 @@ void ScreenshotController::Impl::showScrollingInterfacePrompt(
             m_scrollingInterfaceAcknowledged = true;
             if (!settings.acknowledgeScrollingInterfacePrompt())
                 qWarning("Could not persist the scrolling interface prompt acknowledgment");
+            // done() hides the one-shot dialog and emits closed synchronously. A native
+            // fade can otherwise outlive that signal and appear in the first captured frame.
+            if (auto* button = modal->acceptButton()) {
+                auto* surface = button->window();
+                if (!snow_shot::platform::disableWindowTransitionsForCapture(surface))
+                    surface->setWindowOpacity(0.0);
+            }
             modal->done(captureInterface ? AdModal::DialogCode::Rejected
                                          : AdModal::DialogCode::Accepted);
         });
@@ -3727,6 +3733,10 @@ void ScreenshotController::Impl::showScrollingInterfacePrompt(
             if (!m_pendingScrollingStart || m_pendingScrollingStart->modal != modal)
                 return;
             const auto pending = *std::exchange(m_pendingScrollingStart, std::nullopt);
+#ifdef Q_OS_MACOS
+            if (auto* button = modal->acceptButton())
+                snow_shot::platform::flushScreenshotPresentationTransactions(*button->window());
+#endif
             m_windowShortcutManager->resumeInput(pending.suspension);
             if (pending.sessionId != m_captureState.sessionId || m_interaction.inactive())
                 return;
@@ -7991,13 +8001,6 @@ void ScreenshotController::prepareForSessionEnd(int timeoutMs) {
         m_impl->m_screenRecordingController->prepareForSessionEnd(timeoutMs);
 }
 
-void ScreenshotController::offerRecordingRecovery() {
-    const auto markers = snow_shot::presentation::recording::recordingRecoveryMarkers(
-        snow_shot::app::distribution::writableDataDirectory());
-    if (!markers.isEmpty() && m_impl->ensureRecordingFeature())
-        m_impl->m_screenRecordingController->offerRecordingRecovery(markers);
-}
-
 void ScreenshotController::captureAndStartScreenRecording() {
     using namespace snow_shot::presentation;
     if (!m_impl->canBeginCapture())
@@ -8032,9 +8035,10 @@ void ScreenshotController::startOrStopScreenRecordingAndCopy() {
 }
 
 void ScreenshotController::openScreenRecordingFolder() {
-    if (m_impl->ensureRecordingFeature()) {
+    if (m_impl->m_screenRecordingController)
         m_impl->m_screenRecordingController->openRecordingFolder();
-    }
+    else
+        static_cast<void>(snow_shot::presentation::recording::openScreenRecordingFolder());
 }
 
 void ScreenshotController::editHistoryRecord(const QString& recordId) {

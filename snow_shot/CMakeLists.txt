@@ -153,10 +153,6 @@ if(SNOW_SHOT_BUILD_TESTS)
     target_link_libraries(snow-shot-store-distribution-tests PRIVATE snow_shot_store_lifecycle)
     add_test(NAME snow-shot-store-distribution-tests COMMAND snow-shot-store-distribution-tests)
     set_tests_properties(snow-shot-store-distribution-tests PROPERTIES LABELS "unit" TIMEOUT 30)
-    add_executable(snow-shot-recording-recovery-tests tests/recording_recovery_tests.cpp)
-    target_link_libraries(snow-shot-recording-recovery-tests PRIVATE Qt6::Core)
-    add_test(NAME snow-shot-recording-recovery-tests COMMAND snow-shot-recording-recovery-tests)
-    set_tests_properties(snow-shot-recording-recovery-tests PROPERTIES LABELS "unit" TIMEOUT 15)
 endif()
 
 add_library(snow_shot_canvas_status_readout STATIC
@@ -271,7 +267,6 @@ set(SNOW_SHOT_CAPTURE_CRATES_DIR
     "Path to the snow-crates workspace."
 )
 
-set(SNOW_DRAW_QT_BUILD_DEMO OFF CACHE BOOL "Build Snow Draw Qt demo." FORCE)
 if(NOT SNOW_SHOT_BUILD_TESTS)
     # Keep the production configuration free of test targets from the nested
     # draw engine project, including values left in an existing build cache.
@@ -337,8 +332,7 @@ endif()
 
 if(NOT TARGET snow_recording_c)
     snow_add_rust_static_library(snow_recording_c PACKAGE snow-recording-c
-        MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}" OUTPUT_NAME snow_recording_c
-        NO_DEFAULT_FEATURES)
+        MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}" OUTPUT_NAME snow_recording_c)
 endif()
 
 if(NOT TARGET snow_visual_region_detector_c)
@@ -434,8 +428,6 @@ set(SNOW_SHOT_SNOW_IMAGE_DIR
 )
 if(NOT TARGET snow_image::snow_image)
     set(SNOW_IMAGE_BUILD_TESTS OFF CACHE BOOL "Build snow_image tests." FORCE)
-    set(SNOW_IMAGE_BUILD_SHARED OFF CACHE BOOL "Build the shared snow_image library." FORCE)
-    set(SNOW_IMAGE_BUILD_STATIC ON CACHE BOOL "Build the static snow_image library." FORCE)
     set(SNOW_IMAGE_CODEC_PNG ON CACHE BOOL "Enable the libpng codec." FORCE)
     set(SNOW_IMAGE_CODEC_JPEG ON CACHE BOOL "Enable the libjpeg-turbo codec." FORCE)
     set(SNOW_IMAGE_CODEC_GIF ON CACHE BOOL "Enable the giflib codec." FORCE)
@@ -444,13 +436,6 @@ if(NOT TARGET snow_image::snow_image)
     set(SNOW_IMAGE_CODEC_WEBP ON CACHE BOOL "Enable WebP codecs." FORCE)
     set(SNOW_IMAGE_CODEC_TIFF ON CACHE BOOL "Enable TIFF codecs." FORCE)
     add_subdirectory("${SNOW_SHOT_SNOW_IMAGE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/snow_image")
-endif()
-if(NOT TARGET snow_image::snow_image_static)
-    message(FATAL_ERROR
-        "Snow Shot requires the snow_image static target for its isolated image codec backend.")
-endif()
-if(TARGET snow_image_static)
-    set_property(TARGET snow_image_static PROPERTY POSITION_INDEPENDENT_CODE ON)
 endif()
 
 set(SNOW_SHOT_IMAGE_CODEC_BACKEND_SOURCES
@@ -476,7 +461,7 @@ target_include_directories(snow_shot_image_codec_backend PUBLIC
 )
 target_link_libraries(snow_shot_image_codec_backend PRIVATE
     $<BUILD_INTERFACE:snow_pixel_buffer>
-    snow_image::snow_image_static
+    snow_image::snow_image
 )
 if(NOT SNOW_SHOT_IMAGE_CODEC_BACKEND_STATIC)
     # This backend is a DLL in the Debug/performance workspace builds and
@@ -2306,6 +2291,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     target_compile_definitions(snow_shot PRIVATE SNOW_SHOT_MCP_TEST_FIXTURE=1)
     target_compile_definitions(snow_shot PRIVATE SNOW_SHOT_CONTROLLER_LIFETIME_TESTS=1)
     target_sources(snow_shot PRIVATE tests/screenshot_controller_lifetime_tests.cpp
+        tests/recording_folder_test_support.h
         tests/screenshot_controller_clipboard_tests.cpp
         tests/mcp_application_lifecycle_tests.cpp
         tests/mcp_source_resolver_tests.cpp)
@@ -3623,6 +3609,7 @@ if(SNOW_SHOT_BUILD_TESTS)
 
     add_executable(snow-shot-theme-primary-color-tests
         tests/theme_primary_color_tests.cpp
+        "${CMAKE_CURRENT_SOURCE_DIR}/../test-support/fonts/recording_test_fonts.qrc"
         src/presentation/services/screenshotclipboardservice.cpp
     )
     target_link_libraries(snow-shot-theme-primary-color-tests PRIVATE
@@ -5932,7 +5919,7 @@ if(SNOW_SHOT_BUILD_TESTS)
             COMMAND snow-shot-pinned-window-tests --image-editing-only --image-editing-toolbar-only
                 -platform offscreen)
         set_tests_properties(${_snow_editor_toolbar_test} PROPERTIES
-            LABELS "unit" RUN_SERIAL TRUE TIMEOUT 60
+            LABELS "unit" SNOW_TEST_CROSS_PLATFORM TRUE RUN_SERIAL TRUE TIMEOUT 60
             ENVIRONMENT "QT_SCALE_FACTOR=${_snow_editor_toolbar_dpr};${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}")
     endforeach()
     if(WIN32)
@@ -8457,7 +8444,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     target_compile_definitions(snow_shot_animation_static_backend PUBLIC
         SNOW_SHOT_IMAGE_CODEC_BACKEND_STATIC=1)
     target_link_libraries(snow_shot_animation_static_backend PRIVATE
-        snow_pixel_buffer snow_image::snow_image_static)
+        snow_pixel_buffer snow_image::snow_image)
     target_compile_features(snow_shot_animation_static_backend PUBLIC cxx_std_20)
     set_target_properties(snow_shot_animation_static_backend PROPERTIES
         AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
@@ -9361,6 +9348,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     add_executable(snow-shot-screen-recording-controller-tests
         ${_recording_test_sources}
         tests/screen_recording_controller_tests.cpp
+        tests/recording_folder_test_support.h
         tests/screen_recording_toolbar_auto_hide_tests.cpp
         tests/recording_color_sampler_tests.cpp
         tests/recording_popup_exclusion_tests.cpp
@@ -9434,7 +9422,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     # opening capture devices, recording the desktop, or exporting media.
     target_compile_definitions(snow-shot-screen-recording-controller-tests PRIVATE
         screenshotWindowNamesAtPoint=test_recording_window_names_at_point)
-    foreach(_operation create_direct create_deferred finalize_deferred destroy start pause resume request_stop stop state set_audio_gain set_audio_metering take_audio_levels follow_snapshot request_exclusions exclusion_status)
+    foreach(_operation create_direct destroy start pause resume request_stop stop state set_audio_gain set_audio_metering take_audio_levels follow_snapshot request_exclusions exclusion_status)
         target_compile_definitions(snow-shot-screen-recording-controller-tests PRIVATE
             "snow_recording_session_${_operation}=test_recording_session_${_operation}")
     endforeach()
@@ -9447,8 +9435,8 @@ if(SNOW_SHOT_BUILD_TESTS)
             "snow_webcam_${_operation}=test_recording_webcam_${_operation}")
     endforeach()
     foreach(_operation open destroy info boundary seek set_speed set_presentation acquire frame_destroy
-            error export_start export_start_with_speed prepare_export export_plan_matches
-            export_plan_reuses_source export_plan_is_preset_upgrade export_plan_start
+            error prepare_export export_plan_matches
+            export_plan_reuses_source export_plan_is_preset_upgrade
             export_plan_deliver export_plan_deliver_original export_plan_destroy export_result
             export_result_reuses_source
             export_result_matches export_result_destroy export_poll export_error export_source_changed
@@ -9457,7 +9445,11 @@ if(SNOW_SHOT_BUILD_TESTS)
             "snow_recording_clip_${_operation}=test_recording_clip_${_operation}")
     endforeach()
     target_compile_definitions(snow-shot-screen-recording-controller-tests PRIVATE
-        snow_recording_prepare_mp4_upgrade=test_recording_prepare_mp4_upgrade
+        snow_recording_session_take_capture=test_recording_session_take_capture
+        snow_recording_capture_destroy=test_recording_capture_destroy
+        snow_recording_capture_open_clip=test_recording_capture_open_clip
+        snow_recording_capture_prepare_export=test_recording_capture_prepare_export
+        snow_recording_capture_prepare_mp4_upgrade=test_recording_capture_prepare_mp4_upgrade
         snow_recording_source_verify_original=test_recording_source_verify_original
         snow_recording_source_render_start=test_recording_source_render_start
         snow_recording_source_path=test_recording_source_path
@@ -9570,6 +9562,9 @@ if(SNOW_SHOT_BUILD_TESTS)
     add_test(NAME snow-shot-recording-background-exports-tests
         COMMAND snow-shot-screen-recording-controller-tests --background-exports-only -platform offscreen)
     set_tests_properties(snow-shot-recording-background-exports-tests PROPERTIES LABELS "unit" TIMEOUT 60)
+    add_test(NAME snow-shot-recording-folder-tests
+        COMMAND snow-shot-screen-recording-controller-tests --recording-folder-only -platform offscreen)
+    set_tests_properties(snow-shot-recording-folder-tests PROPERTIES LABELS "unit" TIMEOUT 60)
     add_test(NAME snow-shot-recording-export-naming-tests
         COMMAND snow-shot-screen-recording-controller-tests --export-naming-only -platform offscreen)
     set_tests_properties(snow-shot-recording-export-naming-tests PROPERTIES LABELS "unit" TIMEOUT 60)
@@ -11479,7 +11474,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
     )
     target_include_directories(snow-shot-file-pin-batch-performance-benchmark PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${SNOW_DRAW_ENGINE_DIR}/crates/snow-draw-engine-c/include"
     )
     target_link_libraries(snow-shot-file-pin-batch-performance-benchmark PRIVATE
         snow_shot_file_manager
@@ -11595,7 +11589,7 @@ if(SNOW_SHOT_BUILD_BENCHMARKS AND TARGET snow-shot-screen-recording-area-window-
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
-# Synthetic clean sources exercise deferred replay without desktop capture permissions.
+# Synthetic MP4 recordings exercise playback overlays without desktop capture permissions.
 if(SNOW_SHOT_BUILD_BENCHMARKS AND (WIN32 OR APPLE))
     set(_snow_postprocessing_benchmark_environment)
     if(WIN32)
@@ -11775,14 +11769,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
             "${CARGO_EXECUTABLE}" build --locked --release
             --target ${SNOW_SHOT_RUST_TARGET}
             --package snow-recording-effects --example effects_benchmark
-        WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
-        USES_TERMINAL VERBATIM)
-    add_custom_target(snow-shot-recording-postprocessing-performance-benchmark
-        COMMAND "${CMAKE_COMMAND}" -E env ${_snow_shot_benchmark_environment}
-            "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
-            "${CARGO_EXECUTABLE}" build --locked --release
-            --target ${SNOW_SHOT_RUST_TARGET}
-            --package snow-recording-effects --example postprocessing_benchmark
         WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
         USES_TERMINAL VERBATIM)
     if(WIN32 AND TARGET snow-shot-screen-recording-controller-tests)
@@ -12078,7 +12064,7 @@ if(WIN32)
     set(SNOW_SHOT_FFMPEG_BIN_DIR
         "${SNOW_FFMPEG_ROOT}/bin"
         CACHE PATH
-        "Directory containing the FFmpeg runtime DLLs used by snow-screen-recorder."
+        "Directory containing the FFmpeg runtime DLLs used by Snow Shot recording."
     )
     if(VCPKG_HOST_TRIPLET)
         set(_snow_pkgconf_host_triplet "${VCPKG_HOST_TRIPLET}")
@@ -13203,7 +13189,7 @@ if(APPLE AND SNOW_SHOT_BUILD_TESTS)
     target_include_directories(snow-shot-macos-screenshot-native-smoke PRIVATE include
         "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-capture-c/include")
     target_link_libraries(snow-shot-macos-screenshot-native-smoke PRIVATE Qt6::Widgets snow_capture_c snow_canvas_image
-        snow_image::snow_image_static
+        snow_image::snow_image
         "-framework AppKit" "-framework ApplicationServices")
     add_test(NAME snow-shot-macos-screenshot-native-smoke COMMAND snow-shot-macos-screenshot-native-smoke)
     set_tests_properties(snow-shot-macos-screenshot-native-smoke PROPERTIES LABELS "interactive;macos" SKIP_RETURN_CODE 77 TIMEOUT 60)

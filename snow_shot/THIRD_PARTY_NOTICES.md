@@ -58,18 +58,14 @@ Recording crop speed control uses FFmpeg's libavfilter audio buffer and tempo
 filters for streaming pitch-preserving audio. These components are covered by
 the existing FFmpeg license notices in the generated vcpkg dependency bundle.
 
-Editable recordings use Zstandard through the Rust `zstd` crate (MIT) to store
-PCM audio losslessly. The generated dependency notice bundle includes the
-Rust bindings and the bundled Zstandard library notices.
-
 Recording GIF exports use the Rust `gif` and `weezl` crates (MIT OR Apache-2.0)
 for palette-indexed frame encoding and LZW compression. Their license texts are
 included in the generated Rust dependency notice bundle.
 
 Webcam capture uses the operating system's Media Foundation and AVFoundation
 frameworks through the existing windows-rs and objc2 bindings (MIT OR Apache-2.0
-OR Zlib). Camera-track storage uses the existing FFmpeg libraries. Their resolved
-licenses are included in the generated dependency notice bundle.
+OR Zlib). Their resolved licenses are included in the generated dependency
+notice bundle.
 
 The native Windows Graphics Capture and macOS microphone exception boundaries
 are compiled using the Rust `cc` build helper (MIT OR Apache-2.0). Its resolved
@@ -190,11 +186,8 @@ reuse crossbeam-channel (MIT OR Apache-2.0) and Microsoft windows-rs (MIT OR
 Apache-2.0) for bounded input observation and native font rendering. Their
 resolved licenses are included in the generated Rust dependency bundle.
 
-Shared recording source metadata and export settings reuse bincode 1.3.3 (MIT)
-for versioned serialization. Its original notice is included in the resolved
-Rust dependency bundle. Deferred HDR source encoding uses the existing x265
-(GPL-2.0-or-later) dependency with both 8-bit and Main10 APIs; it adds no separate
-codec library or license.
+Snow Shot uses the 8-bit x265 (GPL-2.0-or-later)
+software HEVC encoder on Windows and macOS.
 
 GPU screen recording uses the repository's GPL-3.0-or-later `snow-d3d11` crate and
 Microsoft windows-rs (MIT OR Apache-2.0). The restricted FFmpeg 9.0 build enables
@@ -312,14 +305,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Auto Filter uses the repository's Apache-2.0 `visual-region-detector` and
-`snow-visual-region-detector-c` crates with the pure Rust backend. Its image
-boundary uses the existing `image` dependency (MIT OR Apache-2.0); JPEG support
-adds `zune-core` and `zune-jpeg` (MIT OR Apache-2.0 OR Zlib). Their resolved
-licenses are included in the Rust dependency notice bundle. OpenCV is not
-required by this feature.
-
 
 ## Snow Shot MCP executable
 

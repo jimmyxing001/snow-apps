@@ -17,17 +17,17 @@ use crate::gpu::{DesktopRevision, Nv12Writer, RgbCanvas, gpu_error};
 mod overlay;
 use overlay::{Highlight, OverlayRenderer, Overlays};
 
-pub(super) fn eligible(config: &DirectRecordingConfig) -> bool {
-    config.format == ExportFormat::Mp4
-        && config.prefer_hardware_encoder
+pub(super) fn eligible(config: &DirectRecordingConfig, encoder: &StreamingEncoderBuilder) -> bool {
+    encoder.supports_native_input()
         && !crate::capture_policy::recording_gpu_backends(config.capture_backend).is_empty()
 }
 
 pub(crate) use crate::gpu_startup::Negotiation;
-use crate::gpu_startup::{ProbePurpose, prepare_capture, probe_encoder};
+use crate::gpu_startup::{prepare_capture, probe_encoder};
 
 pub(super) fn prepare(
     config: &DirectRecordingConfig,
+    encoder: &StreamingEncoderBuilder,
     include_cursor: bool,
     state: &mut VisualCompositor,
     diagnostics: &mut Negotiation,
@@ -49,43 +49,37 @@ pub(super) fn prepare(
     let mut compositor = GpuVisualCompositor::new(device.clone(), config.output_dimensions())?;
     let mut probe_config = config.clone();
     probe_config.show_cursor = true;
-    probe_encoder(
-        config.streaming_config(),
-        ProbePurpose::LiveOutput,
-        device.clone(),
-        diagnostics,
-        |pts, surface| {
-            // Exercise the cursor shader even if the physical cursor is hidden or
-            // outside the recording region when startup is negotiated.
-            let cursor = AttachedCursorSample {
-                x: 0,
-                y: 0,
-                visible: true,
-                shape: CursorShapeState::Embedded(CursorShape::from_rgba(
-                    0,
-                    0,
-                    2,
-                    2,
-                    if pts % 2 == 0 {
-                        CursorCompositionMode::AlphaBlend
-                    } else {
-                        CursorCompositionMode::MaskedColor
-                    },
-                    vec![
-                        255, 0, 127, 128, 255, 255, 255, 255, 0, 0, 0, 0, 30, 60, 90, 255,
-                    ],
-                )),
-            };
-            compositor.compose(
-                state,
-                &probe_config,
-                &observation,
+    probe_encoder(encoder, device.clone(), diagnostics, |pts, surface| {
+        // Exercise the cursor shader even if the physical cursor is hidden or
+        // outside the recording region when startup is negotiated.
+        let cursor = AttachedCursorSample {
+            x: 0,
+            y: 0,
+            visible: true,
+            shape: CursorShapeState::Embedded(CursorShape::from_rgba(
                 0,
-                Some(&cursor),
-                surface,
-            )
-        },
-    )?;
+                0,
+                2,
+                2,
+                if pts % 2 == 0 {
+                    CursorCompositionMode::AlphaBlend
+                } else {
+                    CursorCompositionMode::MaskedColor
+                },
+                vec![
+                    255, 0, 127, 128, 255, 255, 255, 255, 0, 0, 0, 0, 30, 60, 90, 255,
+                ],
+            )),
+        };
+        compositor.compose(
+            state,
+            &probe_config,
+            &observation,
+            0,
+            Some(&cursor),
+            surface,
+        )
+    })?;
     state.input_effects.trail.clear();
     compositor.overlay_upload_bytes = 0;
     Ok(Some((stream, compositor, device)))
@@ -208,7 +202,6 @@ pub(super) struct GpuVisualCompositor {
     force_empty_overlays: bool,
     #[cfg(any(test, feature = "bench-synthetic-input"))]
     pub inject_failure: bool,
-    device: SharedDevice,
     canvas: RgbCanvas,
     mouse: Option<OverlayTexture>,
     keyboard: Option<OverlayTexture>,
@@ -218,6 +211,8 @@ pub(super) struct GpuVisualCompositor {
     writer: Nv12Writer,
     size: (u32, u32),
     pub overlay_upload_bytes: u64,
+    // Drop all compositor views and shaders before the final device trim.
+    device: SharedDevice,
 }
 
 impl GpuVisualCompositor {
@@ -350,6 +345,7 @@ impl GpuVisualCompositor {
                 configuration: frame.metadata().configuration_generation(),
                 size: source_size,
             });
+        overlays.desktop = revision;
         let background = self
             .canvas
             .resolve(&frame.layers, source_size, content, revision)?;
@@ -470,6 +466,9 @@ mod tests {
             follow_mouse_optimize_full_screen: false,
             follow_mouse_options: Default::default(),
             keyboard_filter: Default::default(),
+            playback_source: false,
+            reserve_playback_time: false,
+            animation_source: false,
             webcam: None,
             audio_mode: Default::default(),
             audio_bitrate_kbps: 160,
@@ -898,10 +897,25 @@ mod tests {
 
     #[test]
     fn only_hardware_video_direct_mp4_uses_native_surfaces() {
+        let eligible = |config: &DirectRecordingConfig| {
+            let mut builder = StreamingEncoder::builder(config.streaming_config());
+            if config.animation_source {
+                builder = builder.pad_animation_canvas();
+            }
+            super::eligible(config, &builder)
+        };
         let mut config = config(PathBuf::from("test.mp4"), CaptureBackendKind::Auto);
         assert!(eligible(&config));
         config.codec = VideoCodec::H265;
         assert!(eligible(&config));
+        config.animation_source = true;
+        config.region.width = 641;
+        assert!(eligible(&config));
+        config.region.width = 12;
+        assert!(eligible(&config));
+        config.region.width = 640;
+        assert!(eligible(&config));
+        config.animation_source = false;
         config.prefer_hardware_encoder = false;
         assert!(!eligible(&config));
         config.prefer_hardware_encoder = true;
@@ -1218,6 +1232,60 @@ mod tests {
     }
 
     #[test]
+    fn warp_nv12_extends_odd_and_small_canvases_before_subsampling() -> Result<()> {
+        let device = warp_device()?;
+        let writer = Nv12Writer::new(Graphics::new(&device)?)?;
+        let coded = (32, 16);
+        let output = device
+            .texture(
+                coded.0,
+                coded.1,
+                DXGI_FORMAT_NV12,
+                D3D11_BIND_RENDER_TARGET.0 as u32,
+            )
+            .map_err(gpu_error)?;
+        for (width, height) in [(31, 15), (32, 15), (31, 16), (11, 5)] {
+            let convert = |(w, h)| -> Result<Vec<u8>> {
+                let texture = device
+                    .texture(
+                        w,
+                        h,
+                        DXGI_FORMAT_R8G8B8A8_UNORM,
+                        D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                    )
+                    .map_err(gpu_error)?;
+                let mut pixels = Vec::<u8>::new();
+                for y in 0..h {
+                    for x in 0..w {
+                        pixels.extend(if x >= width - 1 {
+                            [255, 0, 0, 255]
+                        } else if y >= height - 1 {
+                            [0, 0, 255, 255]
+                        } else {
+                            [0, 255, 0, 255]
+                        });
+                    }
+                }
+                let _lock = device.lock();
+                unsafe {
+                    device.context().UpdateSubresource(
+                        texture.raw(),
+                        0,
+                        None,
+                        pixels.as_ptr().cast(),
+                        w * 4,
+                        0,
+                    )
+                };
+                writer.write(&texture, output.raw(), 0, coded)?;
+                read_texture(&device, &output)
+            };
+            assert_eq!(convert((width, height))?, convert(coded)?);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn warp_recording_colors_match_limited_bt709_across_rgb_layouts() -> Result<()> {
         let device = warp_device()?;
         let _lock = device.lock();
@@ -1304,7 +1372,7 @@ mod tests {
             assert_ne!(drawn.raw(), texture.raw());
             let mut baseline: Option<Vec<u8>> = None;
             for rgb in [native, drawn] {
-                gpu.writer.write(&rgb, nv12.raw(), 0)?;
+                gpu.writer.write(&rgb, nv12.raw(), 0, size)?;
                 let bytes = read_texture(&device, &nv12)?;
                 for y in 0..size.1 as usize {
                     for x in 0..size.0 as usize {
@@ -2291,6 +2359,145 @@ mod tests {
         Ok(())
     }
 
+    fn solid_texture(device: &SharedDevice, (w, h): (u32, u32), color: [u8; 4]) -> Result<Texture> {
+        let input = device
+            .texture(
+                w,
+                h,
+                DXGI_FORMAT_R8G8B8A8_UNORM,
+                D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            )
+            .map_err(gpu_error)?;
+        let pixels = color.repeat((w * h) as usize);
+        unsafe {
+            device.context().UpdateSubresource(
+                input.raw(),
+                0,
+                None,
+                pixels.as_ptr().cast(),
+                w * 4,
+                0,
+            );
+        }
+        Ok(input)
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen D3D11 hardware device and the Release performance preset"]
+    fn hardware_webcam_overlay_stage_benchmark() -> Result<()> {
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+        use windows::core::Interface;
+        if cfg!(debug_assertions) {
+            panic!("use windows-msvc-performance Release");
+        }
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(gpu_error)?;
+        let adapter = unsafe { factory.EnumAdapters1(0) }
+            .map_err(gpu_error)?
+            .cast()
+            .map_err(gpu_error)?;
+        let device = SharedDevice::create(&adapter).map_err(gpu_error)?;
+        let _lock = device.lock();
+        for size in [(1920, 1080), (3840, 2160)] {
+            let desktop = solid_texture(&device, size, [40, 80, 120, 255])?;
+            let mut renderer = OverlayRenderer::new(Graphics::new(&device)?)?;
+            for side in [150, 500] {
+                let views = [
+                    input_view(&solid_texture(&device, (side, side), [20, 80, 40, 128])?)?,
+                    input_view(&solid_texture(&device, (side, side), [90, 40, 60, 128])?)?,
+                ];
+                for pair in 0u32..5 {
+                    for partial in [pair.is_multiple_of(2), !pair.is_multiple_of(2)] {
+                        let mut index = 0;
+                        let mut draw = || {
+                            let overlays = Overlays {
+                                desktop: partial.then_some(DesktopRevision {
+                                    content: 1,
+                                    configuration: 1,
+                                    size,
+                                }),
+                                webcam: Some((views[index].clone(), (48, 48, side))),
+                                ..Default::default()
+                            };
+                            index ^= 1;
+                            renderer.compose(
+                                desktop.clone(),
+                                PixelRect::from_size(size),
+                                size,
+                                overlays,
+                            )?;
+                            Ok(())
+                        };
+                        time_completed_gpu_batch(&device, 16, &mut draw)?;
+                        let (gpu_ms, wall_ms) = time_completed_gpu_batch(&device, 120, draw)?;
+                        eprintln!(
+                            "GPU webcam {size:?} side={side} partial={partial} pair={pair} gpu_ms={gpu_ms:.6} wall_ms={wall_ms:.6}"
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn warp_webcam_updates_only_the_fixed_camera_area_on_unchanged_desktops() -> Result<()> {
+        let device = warp_device()?;
+        let _lock = device.lock();
+        let size = (64, 48);
+        let full = PixelRect::from_size(size);
+        let desktop = solid_texture(&device, size, [40, 80, 120, 255])?;
+        let mut renderer = OverlayRenderer::new(Graphics::new(&device)?)?;
+        let mut reference = OverlayRenderer::new(Graphics::new(&device)?)?;
+        let mut revision = Some(DesktopRevision {
+            content: 1,
+            configuration: 1,
+            size,
+        });
+        for i in 0..10 {
+            if i == 3 {
+                revision.as_mut().unwrap().content += 1;
+            }
+            if i == 8 {
+                revision = None;
+            }
+            let x = if i < 2 { 11 } else { 19 };
+            let origin = if i < 4 { (15, 15) } else { (32, 18) };
+            let camera = solid_texture(&device, (13, 13), [i * 10, 40, 20, 128])?;
+            let view = input_view(&camera)?;
+            let layers = |desktop| Overlays {
+                desktop,
+                webcam: (i != 6).then(|| (view.clone(), (x, 9, 13))),
+                highlight: Some(Highlight {
+                    center: origin,
+                    radius: 8,
+                    color: [100, 80, 250, 144],
+                }),
+                ..Default::default()
+            };
+            let (actual, _) = renderer.compose(desktop.clone(), full, size, layers(revision))?;
+            let (expected, _) = reference.compose(desktop.clone(), full, size, layers(None))?;
+            assert_eq!(
+                read_texture(&device, &actual)?,
+                read_texture(&device, &expected)?,
+                "desktop frame {i}"
+            );
+            assert_eq!(
+                renderer.last_viewport,
+                if matches!(i, 1 | 5) {
+                    PixelRect {
+                        x,
+                        y: 9,
+                        width: 13,
+                        height: 13,
+                    }
+                } else {
+                    full
+                }
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn warp_overlay_order_and_native_capture_lease_reuse() -> Result<()> {
         let device = warp_device()?;
@@ -2355,6 +2562,7 @@ mod tests {
             shape: CursorShapeState::Embedded(shape.clone()),
         };
         let layers = Overlays {
+            desktop: None,
             webcam: Some((view([80, 40, 20, 128])?, (0, 0, 4))),
             highlight: Some(Highlight {
                 center: (1, 1),
@@ -2695,6 +2903,7 @@ mod tests {
             let mut state = VisualCompositor::new(config.output_dimensions());
             drop(prepare(
                 &config,
+                &StreamingEncoder::builder(config.streaming_config()),
                 true,
                 &mut state,
                 &mut Negotiation::default(),

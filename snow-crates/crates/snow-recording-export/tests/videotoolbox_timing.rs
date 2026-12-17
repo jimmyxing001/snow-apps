@@ -2,12 +2,11 @@
 
 use ffmpeg_next::{self as ffmpeg, Rescale};
 use snow_recording_export::{
-    ExportExecutionMode, ExportFormat, SoftwareH264Priority, StreamingEncoder,
-    StreamingEncoderConfig, VideoCodec,
+    ExportExecutionMode, ExportFormat, StreamingEncoder, StreamingEncoderConfig, VideoCodec,
 };
 
 // No display, capture permission, microphone or GUI is needed. These fixtures
-// exercise the actual hardware codec and MP4 muxer used by deferred/trim export.
+// exercise the actual hardware codec and MP4 muxer used by playback and trim exports.
 #[test]
 #[ignore = "requires a native VideoToolbox H.264 hardware encoder"]
 fn offline_h264_preserves_reordered_timestamps() {
@@ -121,9 +120,7 @@ fn round_trip(codec: VideoCodec, timestamps: &[u64]) {
         height,
         fps,
         codec,
-        prefer_hardware_h264: true,
         execution_mode: ExportExecutionMode::HardwareOnly,
-        software_h264_priority: SoftwareH264Priority::X264First,
         video: snow_recording_export::config::VideoEncodeConfig {
             quality: 80,
             ..Default::default()

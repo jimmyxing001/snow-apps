@@ -1,76 +1,55 @@
 //! The recording worker owns conversion and its bounded leases. Only complete
-//! NV12 or P010 surfaces are handed to the asynchronous native encoder.
+//! NV12 surfaces are handed to the asynchronous native encoder.
 use super::native_error;
-use crate::{ScreenRecorderError, error::Result};
+use crate::error::Result;
 use snow_macos::{MacError, compositor::Nv12Writer};
-use snow_media::{DynamicRange, PixelFormat, geometry::PixelSize, macos::PixelBuffer};
-use snow_memory::RasterBuffer;
-use snow_recording_export::{
-    ExportExecutionMode, ExportFormat, StreamingEncoder, StreamingEncoderConfig,
-};
+use snow_media::{PixelFormat, geometry::PixelSize, macos::PixelBuffer};
+use snow_recording_export::{ExportFormat, StreamingEncoder, StreamingEncoderConfig};
 
 pub(super) enum VideoOutput {
     Nv12(Nv12Writer),
-    P010,
-    CpuSdr(RasterBuffer),
-    CpuHdr,
+    CpuSdr,
 }
 
 impl VideoOutput {
     pub fn open(
         config: StreamingEncoderConfig,
-        range: DynamicRange,
-        source: bool,
+        playback_source: bool,
+        animation_source: bool,
     ) -> Result<(StreamingEncoder, Self)> {
-        let hdr = range == DynamicRange::Hdr;
-        let mode = config.execution_mode;
         let mp4 = config.format == ExportFormat::Mp4;
-        if mode == ExportExecutionMode::HardwareOnly && config.format == ExportFormat::Avi {
-            return Err(ScreenRecorderError::InvalidConfig(
-                "native input requires hardware MP4".into(),
-            ));
-        }
         let size = PixelSize {
             width: config.width,
             height: config.height,
         };
         let mut builder = StreamingEncoder::builder(config);
-        if source {
-            builder = builder.recording_source();
+        if playback_source {
+            builder = builder.playback_source();
         }
-        if mp4 && mode != ExportExecutionMode::SoftwareOnly {
-            let native = if hdr {
-                Ok((PixelFormat::P010, Self::P010))
-            } else {
-                Nv12Writer::new(size)
-                    .map(|writer| (PixelFormat::Nv12, Self::Nv12(writer)))
-                    .map_err(native_error)
-            };
-            let result = native.and_then(|(format, output)| {
-                Ok((builder.clone().native_input(format).create()?, output))
+        if animation_source {
+            builder = builder.pad_animation_canvas();
+        }
+        if builder.supports_native_input() {
+            let (width, height) = builder.coded_dimensions();
+            let native = Nv12Writer::new(size, PixelSize { width, height }).map_err(native_error);
+            let result = native.and_then(|writer| {
+                Ok((
+                    builder.clone().native_input(PixelFormat::Nv12).create()?,
+                    Self::Nv12(writer),
+                ))
             });
-            if result.is_ok() || mode == ExportExecutionMode::HardwareOnly {
-                return result;
+            if let Ok(output) = result {
+                return Ok(output);
             }
         }
-        let builder = builder.software_only();
-        if hdr {
-            Ok((builder.hdr10_cpu_input().create()?, Self::CpuHdr))
-        } else {
-            let builder = if mp4 { builder.srgb_input() } else { builder };
-            Ok((builder.create()?, Self::CpuSdr(RasterBuffer::new())))
-        }
-    }
-
-    pub fn composition_format(&self) -> PixelFormat {
-        match self {
-            Self::Nv12(_) | Self::CpuSdr(_) => PixelFormat::Bgra8,
-            Self::P010 | Self::CpuHdr => PixelFormat::P010,
-        }
+        // VideoToolbox accepts CPU-converted sRGB input too. Let the encoder
+        // decide whether the selected hardware can handle this coded size.
+        let builder = if mp4 { builder.srgb_input() } else { builder };
+        Ok((builder.create()?, Self::CpuSdr))
     }
 
     pub fn is_cpu(&self) -> bool {
-        matches!(self, Self::CpuSdr(_) | Self::CpuHdr)
+        matches!(self, Self::CpuSdr)
     }
 
     /// Return false on transient pool pressure. The caller can retry or
@@ -90,21 +69,7 @@ impl VideoOutput {
                 };
                 encoder.push_native_frame_at_pts(pts, frame)?;
             }
-            Self::P010 => encoder.push_native_frame_at_pts(pts, image)?,
-            Self::CpuHdr => {
-                let cpu = image
-                    .to_cpu()
-                    .map_err(|e| ScreenRecorderError::Encode(e.to_string()))?;
-                encoder.push_cpu_hdr_frame_at_pts(pts, &cpu)?;
-            }
-            Self::CpuSdr(pixels) => {
-                let size = image.size();
-                pixels.resize(size.width as usize * size.height as usize * 4, 0);
-                image
-                    .copy_packed(pixels, image.format() == PixelFormat::Bgra8)
-                    .map_err(|error| ScreenRecorderError::Encode(error.to_string()))?;
-                *pixels = encoder.push_raster_rgba_frame_at_pts(pts, std::mem::take(pixels))?;
-            }
+            Self::CpuSdr => encoder.push_packed_frame_at_pts(pts, &image)?,
         }
         Ok(true)
     }
@@ -114,7 +79,69 @@ impl VideoOutput {
 mod tests {
     use super::*;
     use snow_macos::compositor::Compositor;
-    use snow_recording_export::{SoftwareH264Priority, VideoCodec};
+    use snow_recording_export::{ExportExecutionMode, VideoCodec};
+
+    #[test]
+    fn odd_animation_capture_preserves_srgb_canvas_without_native_surfaces() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut config = StreamingEncoderConfig::mp4(directory.path().join("odd.mp4"), 33, 25, 10);
+        config.execution_mode = ExportExecutionMode::SoftwareOnly;
+        let (mut encoder, output) = VideoOutput::open(config.clone(), true, true).unwrap();
+        assert!(output.is_cpu());
+        encoder
+            .push_rgba_frame_at_pts(0, &[160; 33 * 25 * 4])
+            .unwrap();
+        let report = encoder.finish_at_duration_ms(500).unwrap();
+        let capture = report.playback_source.unwrap();
+        assert_eq!(capture.path, config.output_path);
+        capture.original.open_verified(&capture.path).unwrap();
+        let clip =
+            snow_recording_export::clip::ClipSource::open(&config.output_path, config.clone())
+                .unwrap();
+        assert_eq!(clip.canvas(), (33, 25));
+    }
+
+    #[test]
+    #[ignore = "requires hardware VideoToolbox H.264 and HEVC"]
+    fn videotoolbox_encodes_both_codecs_with_padded_native_and_cpu_input() {
+        let directory = tempfile::tempdir().unwrap();
+        for (codec, name) in [
+            (VideoCodec::H264, "h264_videotoolbox"),
+            (VideoCodec::H265, "hevc_videotoolbox"),
+        ] {
+            let size = PixelSize::new(319, 239).unwrap();
+            let image = Compositor::new(size, PixelFormat::Bgra8, 2)
+                .unwrap()
+                .compose(&[], true)
+                .unwrap();
+            for cpu in [false, true] {
+                let path = directory.path().join(format!("{name}-{cpu}.mp4"));
+                let mut config = StreamingEncoderConfig::mp4(path.clone(), 319, 239, 10);
+                config.codec = codec;
+                config.execution_mode = ExportExecutionMode::HardwareOnly;
+                let (mut encoder, mut output) = if cpu {
+                    (
+                        StreamingEncoder::builder(config.clone())
+                            .pad_animation_canvas()
+                            .srgb_input()
+                            .create()
+                            .unwrap(),
+                        VideoOutput::CpuSdr,
+                    )
+                } else {
+                    VideoOutput::open(config.clone(), true, true).unwrap()
+                };
+                assert_eq!(output.is_cpu(), cpu);
+                assert!(output.try_submit(&mut encoder, 0, image.clone()).unwrap());
+                let report = encoder.finish_at_duration_ms(500).unwrap();
+                assert_eq!(report.video_encoder, name);
+                assert!(report.used_hardware_video_encoder && !report.hardware_fallback);
+                let source = snow_recording_export::clip::ClipSource::open(&path, config).unwrap();
+                assert_eq!(source.canvas(), (319, 239));
+                assert_eq!((source.config.width, source.config.height), (320, 240));
+            }
+        }
+    }
 
     #[test]
     #[ignore = "requires Metal and hardware VideoToolbox H.264"]
@@ -128,16 +155,13 @@ mod tests {
             height: size.height,
             fps: 30,
             codec: VideoCodec::H264,
-            prefer_hardware_h264: true,
             execution_mode: ExportExecutionMode::HardwareOnly,
-            software_h264_priority: SoftwareH264Priority::X264First,
             video: Default::default(),
             encode_threads: 1,
             audio: Vec::new(),
             loop_animated_images: false,
         };
-        let (mut encoder, mut output) =
-            VideoOutput::open(config, DynamicRange::Sdr, false).unwrap();
+        let (mut encoder, mut output) = VideoOutput::open(config, false, false).unwrap();
         let image = Compositor::new(size, PixelFormat::Bgra8, 2)
             .unwrap()
             .compose(&[], true)
