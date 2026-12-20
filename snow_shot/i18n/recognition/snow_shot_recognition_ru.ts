@@ -156,6 +156,10 @@
             <translation>Преобразование в Markdown</translation>
         </message>
         <message>
+            <source>Could not render the translation image</source>
+            <translation>Не удалось отобразить изображение с переводом</translation>
+        </message>
+        <message>
             <source>Could not save the text recognition model</source>
             <translation>Не удалось сохранить модель распознавания текста</translation>
         </message>
@@ -278,6 +282,10 @@
         <message>
             <source>The selected recognition model is unavailable. Choose another model or retry</source>
             <translation>Выбранная модель распознавания недоступна. Выберите другую модель или повторите попытку</translation>
+        </message>
+        <message>
+            <source>Translating text</source>
+            <translation>Перевод текста</translation>
         </message>
         <message>
             <source>Translation failed</source>

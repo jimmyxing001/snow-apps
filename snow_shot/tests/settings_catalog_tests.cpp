@@ -389,6 +389,26 @@ void screenshotInteractionCatalog() {
     editablePinCatalog();
     const auto& catalog = settings::builtInSettingsRegistry().catalog();
     require(catalog.validationErrors().isEmpty(), "screenshot interaction settings must validate");
+    const auto* picker =
+        catalog.item({QStringLiteral("screenshots"), QStringLiteral("interface-screenshot"),
+                      QStringLiteral("interface.screenshot.color-picker-display-mode")});
+    require(picker && picker->configurationKey ==
+                          QStringLiteral("screenshot_ui/color_picker_display_mode"),
+            "the screenshot picker must use its existing configuration key");
+    const auto& pickerModes = std::get<settings::SettingsSelectDefinition>(picker->payload).options;
+    require(pickerModes.size() == 4 &&
+                pickerModes[0].value == QStringLiteral("hide_outside_selection") &&
+                pickerModes[0].label.translated() ==
+                    QStringLiteral("Hide when outside selection") &&
+                pickerModes[1].value == QStringLiteral("follow_guide_visibility") &&
+                pickerModes[1].label.translated() == QStringLiteral("Follow guide visibility") &&
+                pickerModes[2].value == QStringLiteral("always_show") &&
+                pickerModes[2].label.translated() == QStringLiteral("Always show") &&
+                pickerModes[3].value == QStringLiteral("always_hide") &&
+                pickerModes[3].label.translated() == QStringLiteral("Always hide") &&
+                storage::ConfigurationSchema::defaultValue(picker->configurationKey) ==
+                    pickerModes.front().value.toString(),
+            "picker choices must keep the original default and put Follow guide visibility second");
     const auto* functionPage = catalog.page(QStringLiteral("screenshots"));
     const auto* page = catalog.page(QStringLiteral("mouse-operations"));
     require(page && page->sections.size() == 2 &&
@@ -2318,10 +2338,12 @@ void builtInCatalogIsCompleteAndValid() {
     require(pinPage != nullptr && pinPage->sections.size() == 5 &&
                 pinPage->sections.at(0).id == QStringLiteral("pin-to-screen-settings") &&
                 pinPage->sections.at(0).title.translated() == QStringLiteral("Interaction") &&
-                pinPage->sections.at(0).items.size() == 14 &&
-                pinPage->sections.at(0).items.at(4).id ==
-                    QStringLiteral("pin-to-screen.auto-resize-window") &&
+                pinPage->sections.at(0).items.size() == 15 &&
+                pinPage->sections.at(0).items.at(3).id ==
+                    QStringLiteral("pin-to-screen.rectangular-text-selection-when-displayed") &&
                 pinPage->sections.at(0).items.at(5).id ==
+                    QStringLiteral("pin-to-screen.auto-resize-window") &&
+                pinPage->sections.at(0).items.at(6).id ==
                     QStringLiteral("pin-to-screen.ignore-image-processing-on-export") &&
                 pinPage->sections.at(1).id == pinSection.id &&
                 pinSection.title.translated() == QStringLiteral("Window interface") &&
@@ -2583,10 +2605,33 @@ void globalShortcutActionsHaveStableContracts() {
         std::get_if<settings::SettingsSwitchDefinition>(&silent.items[1].payload);
     const auto* exclusions =
         std::get_if<settings::SettingsMultiSelectDefinition>(&silent.items[2].payload);
-    require(scenarios && scenarios->options.size() == 3 &&
+    require(scenarios && scenarios->options.size() == 2 &&
+                scenarios->options[0].value.toString() == u"global_shortcuts" &&
+                scenarios->options[1].value.toString() == u"global_mouse" &&
                 scenarios->placeholder.translated() == u"Select scenarios" && exclusions &&
                 exclusions->options.size() == 4,
             "scenario and exclusion selectors support independent choices");
+    const QJsonArray scenarioIds{QStringLiteral("global_shortcuts"),
+                                 QStringLiteral("global_mouse")};
+    const QJsonArray actionIds{QStringLiteral("quick_save"),
+                               QStringLiteral("text_recognition_copy")};
+    const auto scenarioKey = QStringLiteral("silent_execution/applies_to");
+    const auto savedScenarios = storage::ConfigurationSchema::normalize(scenarioKey, scenarioIds);
+    const auto savedActions = storage::ConfigurationSchema::normalize(
+        QStringLiteral("silent_execution/excluded_actions"), actionIds);
+    require(savedScenarios.valid && !savedScenarios.changed &&
+                savedScenarios.value.toArray() == scenarioIds && savedActions.valid &&
+                !savedActions.changed && savedActions.value.toArray() == actionIds,
+            "retain both global inputs and the OCR copy exclusion");
+    const auto obsolete = QStringLiteral("auto_execute_after_text_recognition");
+    const auto mixed = storage::ConfigurationSchema::normalize(
+        scenarioKey, QJsonArray{obsolete, QStringLiteral("global_mouse")});
+    const auto onlyObsolete =
+        storage::ConfigurationSchema::normalize(scenarioKey, QJsonArray{obsolete});
+    require(mixed.valid && mixed.changed &&
+                mixed.value.toArray() == QJsonArray{QStringLiteral("global_mouse")} &&
+                onlyObsolete.valid && onlyObsolete.changed && onlyObsolete.value == QJsonArray{},
+            "drop the retired OCR scenario without enabling other inputs or losing saved inputs");
     require(minimalMode &&
                 minimalMode->binding ==
                     settings::SettingsSwitchBinding::SilentExecutionMinimalMode &&

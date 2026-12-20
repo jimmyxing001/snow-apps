@@ -607,6 +607,8 @@ SettingsItemDefinition colorPickerDisplayModeItem() {
     payload.options = {
         {QStringLiteral("hide_outside_selection"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Hide when outside selection"))},
+        {QStringLiteral("follow_guide_visibility"),
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Follow guide visibility"))},
         {QStringLiteral("always_show"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Always show"))},
         {QStringLiteral("always_hide"),
@@ -1447,8 +1449,7 @@ SettingsItemDefinition hideShowAllWindowsItem() {
         QStringLiteral("quick.hide-show-all-windows"),
         QT_TRANSLATE_NOOP("SettingsCatalog", "Hide/show all windows"),
         QT_TRANSLATE_NOOP("SettingsCatalog", "Hide or show all windows in the current group"), {},
-        GlobalShortcutAction::HideShowAllWindows,
-        []() { return outlined_icons::Eye(); });
+        GlobalShortcutAction::HideShowAllWindows, []() { return outlined_icons::Eye(); });
 }
 
 SettingsItemDefinition pinSelectedFilesItem() {
@@ -2246,6 +2247,16 @@ SettingsItemDefinition pinImageScalingEffectItem() {
          {QStringLiteral("sharp"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Sharp"))}});
 }
 
+SettingsItemDefinition pinRectangularTextSelectionItem() {
+    return switchItem(
+        QStringLiteral("pin-to-screen.rectangular-text-selection-when-displayed"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Rectangular text selection when text is displayed"),
+        QT_TRANSLATE_NOOP("SettingsCatalog",
+                          "Drag from a blank area to select text in a rectangle"),
+        QStringLiteral("pin_to_screen/rectangular_text_selection_when_displayed"),
+        SettingsSwitchBinding::PinRectangularTextSelectionWhenDisplayed);
+}
+
 SettingsItemDefinition pinQuickTextAnnotationItem() {
     return switchItem(
         QStringLiteral("pin-to-screen.quick-annotation-for-selected-text"),
@@ -2663,28 +2674,25 @@ SettingsItemDefinition silentExecutionScenariosItem() {
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Global shortcuts"))},
         {QStringLiteral("global_mouse"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Global mouse"))},
-        {QStringLiteral("auto_execute_after_text_recognition"),
-         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Auto execute after text recognition"))},
     };
-    return {
-        QStringLiteral("silent-execution.applies-to"),
-        settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Applies to")),
-        settingsText(QT_TRANSLATE_NOOP(
-            "SettingsCatalog",
-            "Choose when to close the screenshot interface and run the action in the background")),
-        {},
-        QStringLiteral("silent_execution/applies_to"),
-        std::move(options)};
+    return {QStringLiteral("silent-execution.applies-to"),
+            settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Applies to")),
+            settingsText(QT_TRANSLATE_NOOP(
+                "SettingsCatalog",
+                "Close the screenshot window after selection and finish the action in the "
+                "background")),
+            {},
+            QStringLiteral("silent_execution/applies_to"),
+            std::move(options)};
 }
 
 SettingsItemDefinition silentExecutionMinimalModeItem() {
-    return switchItem(QStringLiteral("silent-execution.minimal-mode"),
-                      QT_TRANSLATE_NOOP("SettingsCatalog", "Minimal mode"),
-                      QT_TRANSLATE_NOOP("SettingsCatalog",
-                                        "Hide the selection mask, area type hint, and shortcut "
-                                        "hints when a silent action is known at the start"),
-                      QStringLiteral("silent_execution/minimal_mode"),
-                      SettingsSwitchBinding::SilentExecutionMinimalMode);
+    return switchItem(
+        QStringLiteral("silent-execution.minimal-mode"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Minimal mode"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Hide the mask and hints while selecting an area"),
+        QStringLiteral("silent_execution/minimal_mode"),
+        SettingsSwitchBinding::SilentExecutionMinimalMode);
 }
 
 SettingsItemDefinition silentExecutionExclusionsItem() {
@@ -2705,7 +2713,7 @@ SettingsItemDefinition silentExecutionExclusionsItem() {
     return {QStringLiteral("silent-execution.excluded-actions"),
             settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Excluded actions")),
             settingsText(QT_TRANSLATE_NOOP(
-                "SettingsCatalog", "Choose actions that use their usual screenshot workflow")),
+                "SettingsCatalog", "Use the standard screenshot interface for these actions")),
             {},
             QStringLiteral("silent_execution/excluded_actions"),
             std::move(options)};
@@ -4756,6 +4764,7 @@ constexpr CatalogItemFactory catalogPagePinnedWindowsSectionPinToScreenSettingsI
     {pinZoomModeItem},
     {pinAutomaticOcrItem},
     {pinTextSelectionItem},
+    {pinRectangularTextSelectionItem},
     {pinQuickTextAnnotationItem},
     {pinAutoResizeItem},
     {pinIgnoredExportImageProcessingItem},
@@ -6022,9 +6031,6 @@ void validateIndexKeyComponent(QStringList* errors, const QString& value, const 
     }
 }
 
-
-
-
 } // namespace
 
 bool TranslatableText::isValid() const {
@@ -6962,6 +6968,10 @@ QStringList SettingsCatalog::validationErrors() const {
                     case SettingsSwitchBinding::PinAutomaticTextRecognition:
                         expectedKey = QStringLiteral("pin_to_screen/automatic_text_recognition");
                         break;
+                    case SettingsSwitchBinding::PinRectangularTextSelectionWhenDisplayed:
+                        expectedKey = QStringLiteral(
+                            "pin_to_screen/rectangular_text_selection_when_displayed");
+                        break;
                     case SettingsSwitchBinding::PinQuickAnnotationForSelectedText:
                         expectedKey =
                             QStringLiteral("pin_to_screen/quick_annotation_for_selected_text");
@@ -7191,7 +7201,8 @@ QStringList SettingsCatalog::validationErrors() const {
                 }
                 if (const auto* shortcut =
                         std::get_if<SettingsShortcutActionDefinition>(&itemDefinition.payload)) {
-                    const QString expectedKey = globalShortcutConfigurationKey(shortcut->shortcutAction);
+                    const QString expectedKey =
+                        globalShortcutConfigurationKey(shortcut->shortcutAction);
                     if (schemaEntry == nullptr ||
                         schemaEntry->valueKind != storage::ConfigurationValueKind::ShortcutList ||
                         schemaEntry->maximumListItems != 2 || !shortcut->iconFactory ||

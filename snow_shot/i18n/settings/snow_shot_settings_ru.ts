@@ -2373,10 +2373,6 @@
             <translation>Дочерние элементы</translation>
         </message>
         <message>
-            <source>Choose actions that use their usual screenshot workflow</source>
-            <translation>Выберите действия, для которых сохраняется обычный порядок работы со снимком</translation>
-        </message>
-        <message>
             <source>Choose an image for Snow Shot's custom tray menu. Native system menus keep their system appearance. Clear the path to remove this skin</source>
             <translation>Выберите изображение для пользовательского меню Snow Shot в системном трее. Системные меню сохраняют свой вид. Очистите путь, чтобы убрать это оформление.</translation>
         </message>
@@ -2549,10 +2545,6 @@
             <translation>Выберите, когда распознанный текст можно выделять на закреплённых скриншотах</translation>
         </message>
         <message>
-            <source>Choose when to close the screenshot interface and run the action in the background</source>
-            <translation>Выберите, когда закрывать интерфейс снимка и выполнять действие в фоновом режиме</translation>
-        </message>
-        <message>
             <source>Choose when to play the shutter sound</source>
             <translation>Выберите, когда воспроизводить звук затвора</translation>
         </message>
@@ -2647,6 +2639,10 @@
         <message>
             <source>Close the recording controls when export starts</source>
             <translation>Закрывать панель управления записью при начале экспорта</translation>
+        </message>
+        <message>
+            <source>Close the screenshot window after selection and finish the action in the background</source>
+            <translation>После выбора области окно снимка закроется, а действие завершится в фоновом режиме</translation>
         </message>
         <message>
             <source>Close window</source>
@@ -3101,6 +3097,10 @@
             <translation>Перетаскивайте инструменты разметки, чтобы изменить порядок или сложить их в одну позицию панели</translation>
         </message>
         <message>
+            <source>Drag from a blank area to select text in a rectangle</source>
+            <translation>Начните перетаскивание из пустой области, чтобы выделить текст рамкой</translation>
+        </message>
+        <message>
             <source>Drag pinned tools to reorder them or stack them in the same toolbar position</source>
             <translation>Перетаскивайте инструменты закреплённого окна, чтобы изменить порядок или сложить их в одну позицию панели</translation>
         </message>
@@ -3333,6 +3333,10 @@
             <translation>Активное окно и текущий дисплей</translation>
         </message>
         <message>
+            <source>Follow guide visibility</source>
+            <translation>Показывать вместе с направляющими</translation>
+        </message>
+        <message>
             <source>Follow mouse movement</source>
             <translation>Следовать за движением мыши</translation>
         </message>
@@ -3473,8 +3477,8 @@
             <translation>Скрыть другие окна</translation>
         </message>
         <message>
-            <source>Hide the selection mask, area type hint, and shortcut hints when a silent action is known at the start</source>
-            <translation>Скрывать маску выделения, подсказку типа области и подсказки горячих клавиш, если в начале съёмки уже известно, что действие будет выполнено в фоновом режиме</translation>
+            <source>Hide the mask and hints while selecting an area</source>
+            <translation>Скрывать маску и подсказки при выделении области</translation>
         </message>
         <message>
             <source>Hide the toolbar near the left or right screen edge. Hover over the edge control to show it again</source>
@@ -4523,6 +4527,10 @@
         <message>
             <source>Rectangle mosaic</source>
             <translation>Прямоугольная мозаика</translation>
+        </message>
+        <message>
+            <source>Rectangular text selection when text is displayed</source>
+            <translation>Прямоугольное выделение при отображении текста</translation>
         </message>
         <message>
             <source>Redo</source>
@@ -5863,6 +5871,10 @@
         <message>
             <source>Use system proxy</source>
             <translation>Использовать системный прокси</translation>
+        </message>
+        <message>
+            <source>Use the standard screenshot interface for these actions</source>
+            <translation>Для этих действий используется обычный интерфейс снимка</translation>
         </message>
         <message>
             <source>Use the theme background until customized. Reset text style to restore it</source>
