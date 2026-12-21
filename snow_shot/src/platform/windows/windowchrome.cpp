@@ -14,6 +14,7 @@
 #include <QPoint>
 #include <QRect>
 #include <QWidget>
+#include <QWindow>
 #include <QHash>
 #include <QAbstractNativeEventFilter>
 

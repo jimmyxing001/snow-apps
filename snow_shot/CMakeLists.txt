@@ -1470,8 +1470,6 @@ set(SNOW_SHOT_COLLAGE_EXPORT_TEST_SOURCES
     src/presentation/services/screenshotimagefileservice.cpp
     src/presentation/services/screenshotpdfexport.cpp
     src/presentation/ocr/screenshotrecognitionimage.cpp
-    src/presentation/ocr/screenshotocrpresentation.cpp
-    src/presentation/ocr/screenshotocrtextlayout.cpp
     src/presentation/overlay/screenshotselectionshadowpreview.cpp)
 if(SNOW_SHOT_BUILD_TESTS)
     add_executable(snow-shot-collage-pdf-document-tests tests/collage_pdf_document_tests.cpp)
@@ -2205,7 +2203,6 @@ set(PROJECT_CXX_SOURCES
     src/presentation/ocr/screenshotqrcontroller.cpp
     include/snow_shot/presentation/screenshotqrcontroller.h
     src/presentation/ocr/screenshotqrrecognitionservice.cpp
-    src/presentation/ocr/screenshotocrpresentation.cpp
     src/presentation/ocr/screenshotocrvisuals.cpp
     src/presentation/ocr/screenshotocrtexteditingsession.cpp
     src/presentation/pinned/screenshotpinnednativegeometrycontroller.h
@@ -2259,7 +2256,6 @@ set(PROJECT_CXX_SOURCES
     src/presentation/overlay/screenshotoverlaycanvaspresenter.cpp
     src/presentation/overlay/screenshotoverlaycanvaswidget.cpp
     src/presentation/overlay/screenshotoverlaycanvaswidget.h
-    src/presentation/ocr/screenshotocrtextlayout.cpp
     src/presentation/overlay/screenshotcanvasrenderer.cpp
     src/presentation/overlay/screenshotoverlaycoordinator.cpp
     src/presentation/overlay/screenshotoverlayinteractionadapter.cpp
@@ -2467,10 +2463,22 @@ if(SNOW_SHOT_BUILD_IMAGE_CODEC_SMOKE_TEST AND NOT SNOW_SHOT_BUILD_TESTS)
     )
 endif()
 
-set(SNOW_SHOT_RECOGNITION_IMAGE_RENDER_SOURCES
-    src/presentation/ocr/screenshotrecognitionimage.cpp
+# Layout and placement do not depend on edition flags, widgets or session state.
+# Use the same implementation for live views, exported images and offscreen tests.
+add_library(snow_shot_ocr_layout STATIC
+    src/presentation/ocr/screenshotocrpresentation.cpp
     src/presentation/ocr/screenshotocrtextlayout.cpp
-    src/presentation/ocr/screenshotocrpresentation.cpp)
+    src/presentation/ocr/screenshotocrtranslationspace.cpp
+    src/presentation/ocr/screenshotocrtranslationfitter.cpp)
+target_include_directories(snow_shot_ocr_layout PUBLIC include "${SNOW_DRAW_QT_SOURCE_DIR}/include")
+target_link_libraries(snow_shot_ocr_layout PUBLIC Qt6::Gui)
+target_compile_features(snow_shot_ocr_layout PUBLIC cxx_std_20)
+snow_shot_register_source_capability(ocr_layout
+    FULL_TARGET snow_shot_ocr_layout MINI_TARGET snow_shot_ocr_layout)
+snow_shot_source_requires(ocr_layout SOURCES
+    src/presentation/ocr/screenshotrecognitionimage.cpp
+    src/presentation/ocr/screenshotocrtranslationcoordinator.cpp
+    src/presentation/overlay/screenshotcanvasrenderer.cpp)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowShotRuntimeTests.cmake")
 
@@ -2553,7 +2561,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     enable_testing()
 
     add_executable(snow-shot-recognition-image-tests tests/screenshot_recognition_image_tests.cpp
-        ${SNOW_SHOT_RECOGNITION_IMAGE_RENDER_SOURCES})
+        src/presentation/ocr/screenshotrecognitionimage.cpp)
     target_include_directories(snow-shot-recognition-image-tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(snow-shot-recognition-image-tests PRIVATE Qt6::Gui snow_canvas_image)
@@ -5406,7 +5414,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/selection/screenshotselectiongeometry.cpp
         src/presentation/selection/screenshotselectionmodel.cpp
         src/presentation/selection/screenshotselectionparams.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp
         src/presentation/overlay/screenshotoverlaycanvaspresenter.cpp
@@ -5419,7 +5426,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         include/snow_shot/presentation/styles/thememanager.h
         src/presentation/styles/thememanager.cpp
         src/presentation/styles/themecolorscheme.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrvisuals.cpp
         src/presentation/ocr/screenshottabledocument.cpp
     )
@@ -5782,7 +5788,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/core/screenshotgeometry.cpp
         src/presentation/core/screenshotcanvastoolstyles.cpp
         src/presentation/core/screenshotstylebinding.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrvisuals.cpp
         src/presentation/ocr/screenshotocrtexteditingsession.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
@@ -5793,7 +5798,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/ocr/screenshotrecognitionwindow.cpp
         src/presentation/ocr/screenshottabledocument.cpp
         src/presentation/ocr/screenshottableeditor.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp
         src/presentation/services/screenshotcanvascolorsampler.cpp
@@ -7003,8 +7007,6 @@ if(SNOW_SHOT_BUILD_TESTS)
     )
 
     add_executable(snow-shot-export-dialog-workflow-tests
-        src/presentation/ocr/screenshotocrpresentation.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         tests/screenshot_export_dialog_workflow_tests.cpp
         tests/screenshot_save_result_tests.cpp
         tests/imagecompression_tests.cpp
@@ -7148,8 +7150,6 @@ if(SNOW_SHOT_BUILD_TESTS)
     )
 
     add_executable(snow-shot-export-artifact-tests
-        src/presentation/ocr/screenshotocrpresentation.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         tests/screenshot_export_artifact_tests.cpp
         tests/screenshot_export_row_performance_benchmark.cpp
         include/snow_shot/presentation/screenshotclipboardservice.h
@@ -8260,6 +8260,9 @@ if(SNOW_SHOT_BUILD_TESTS)
         Qt6::Widgets
         snow_draw_qt
     )
+    add_test(NAME snow-shot-toolbar-presentation-buffers-tests
+        COMMAND snow-shot-floating-toolbar-drag-tests --native-surface-lifecycle-only -platform offscreen)
+    set_tests_properties(snow-shot-toolbar-presentation-buffers-tests PROPERTIES LABELS "unit")
     if(WIN32)
         target_link_libraries(snow-shot-floating-toolbar-drag-tests PRIVATE
             comctl32
@@ -8636,6 +8639,11 @@ if(SNOW_SHOT_BUILD_TESTS)
         target_link_libraries(snow-shot-selection-presentation-benchmark PRIVATE
             snow-shot-selection-presentation-runtime)
         snow_shot_import_offscreen_platform(snow-shot-selection-presentation-benchmark)
+        add_executable(snow-shot-global-mouse-benchmark
+            tests/global_mouse_performance_benchmark.cpp)
+        target_link_libraries(snow-shot-global-mouse-benchmark PRIVATE
+            snow-shot-selection-presentation-runtime snow_shot_global_mouse)
+        snow_shot_import_offscreen_platform(snow-shot-global-mouse-benchmark)
         set(SNOW_SHOT_SELECTION_PRESENTATION_BASELINE_DIR "" CACHE PATH
             "Optional archived source tree for the same presentation benchmark")
         set(SNOW_SHOT_SELECTION_PRESENTATION_BASELINE_CANVAS_LIBRARY "" CACHE FILEPATH
@@ -8868,6 +8876,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     endif()
     if(SNOW_SHOT_BUILD_BENCHMARKS)
         set(_selection_validation_targets snow_shot snow-shot-selection-presentation-tests
+            snow-shot-global-mouse-benchmark
             snow-shot-selection-presentation-benchmark snow-shot-screenshot-canvas-renderer-tests
             snow-shot-color-picker-lifecycle-tests snow-shot-smart-selection-transition-tests
             snow-shot-presentation-frame-scheduler-tests
@@ -9962,13 +9971,8 @@ if(SNOW_SHOT_BUILD_TESTS)
     endif()
 
     add_executable(snow-shot-ocr-text-layout-tests
-        tests/screenshot_ocr_text_layout_tests.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp)
-    target_include_directories(snow-shot-ocr-text-layout-tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${SNOW_DRAW_QT_SOURCE_DIR}/include")
-    target_link_libraries(snow-shot-ocr-text-layout-tests PRIVATE Qt6::Gui)
+        tests/screenshot_ocr_text_layout_tests.cpp)
+    target_link_libraries(snow-shot-ocr-text-layout-tests PRIVATE snow_shot_ocr_layout)
     snow_shot_import_offscreen_platform(snow-shot-ocr-text-layout-tests)
     add_test(NAME snow-shot-ocr-text-layout-tests
         COMMAND snow-shot-ocr-text-layout-tests -platform offscreen)
@@ -10010,7 +10014,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         include/snow_shot/presentation/screenshotsourceimagecomposer.h
         src/platform/windows/monitorgeometry.cpp
         src/presentation/core/screenshotgeometry.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrtexteditingsession.cpp
         src/presentation/ocr/screenshottabledocument.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
@@ -10021,7 +10024,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
     target_link_libraries(snow-shot-ocr-presentation-tests PRIVATE
-        snow_canvas_image
+        snow_shot_ocr_layout snow_canvas_image
         Qt6::Widgets
     )
     add_test(
@@ -10056,14 +10059,12 @@ if(SNOW_SHOT_BUILD_TESTS)
         include/snow_shot/presentation/screenshotrecognitionwindow.h
         src/platform/windows/monitorgeometry.cpp
         src/presentation/core/screenshotgeometry.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
         src/presentation/ocr/screenshotocrlayout.cpp
         src/presentation/ocr/screenshotocrvisuals.cpp
         src/presentation/ocr/screenshottabledocument.cpp
         src/presentation/ocr/screenshottableeditor.cpp
         src/presentation/ocr/screenshotrecognitionwindow.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp
         src/presentation/styles/buttonborder.cpp
@@ -10195,7 +10196,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         include/snow_shot/presentation/screenshottableeditor.h
         src/platform/windows/monitorgeometry.cpp
         src/presentation/core/screenshotgeometry.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrtexteditingsession.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
         src/presentation/ocr/screenshotocrvisuals.cpp
@@ -10206,7 +10206,6 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/ocr/screenshotrecognitionwindow.cpp
         src/presentation/ocr/screenshottabledocument.cpp
         src/presentation/ocr/screenshottableeditor.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp
         src/presentation/services/languagemanager.cpp
@@ -11006,13 +11005,8 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
     add_executable(snow-shot-ocr-text-layout-performance-benchmark
-        tests/screenshot_ocr_text_layout_performance_benchmark.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp)
-    target_include_directories(snow-shot-ocr-text-layout-performance-benchmark PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${SNOW_DRAW_QT_SOURCE_DIR}/include")
-    target_link_libraries(snow-shot-ocr-text-layout-performance-benchmark PRIVATE Qt6::Gui)
+        tests/screenshot_ocr_text_layout_performance_benchmark.cpp)
+    target_link_libraries(snow-shot-ocr-text-layout-performance-benchmark PRIVATE snow_shot_ocr_layout)
     snow_shot_import_offscreen_platform(snow-shot-ocr-text-layout-performance-benchmark)
     add_test(NAME snow-shot-ocr-text-layout-performance-benchmark
         COMMAND snow-shot-ocr-text-layout-performance-benchmark -platform offscreen)
@@ -11026,7 +11020,7 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
     target_include_directories(snow-shot-ocr-background-performance-benchmark PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(snow-shot-ocr-background-performance-benchmark PRIVATE
-        Qt6::Gui snow_draw_qt)
+        snow_shot_ocr_layout snow_draw_qt)
     add_test(NAME snow-shot-ocr-background-performance-benchmark
         COMMAND snow-shot-ocr-background-performance-benchmark)
     set_tests_properties(snow-shot-ocr-background-performance-benchmark PROPERTIES
@@ -11048,7 +11042,7 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
 
     add_executable(snow-shot-recognition-image-performance-benchmark
         tests/screenshot_recognition_image_performance_benchmark.cpp
-        ${SNOW_SHOT_RECOGNITION_IMAGE_RENDER_SOURCES})
+        src/presentation/ocr/screenshotrecognitionimage.cpp)
     target_include_directories(snow-shot-recognition-image-performance-benchmark PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(snow-shot-recognition-image-performance-benchmark PRIVATE
@@ -11059,8 +11053,6 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
 
     add_executable(snow-shot-ocr-selection-performance-benchmark
         tests/screenshot_ocr_selection_performance_benchmark.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp)
     target_include_directories(snow-shot-ocr-selection-performance-benchmark PRIVATE
@@ -11082,7 +11074,7 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/services/screenshotclipboardcontent.cpp
         src/presentation/services/pinnedcolorswatch.cpp
         src/presentation/services/screenshotclipboarddibdecoder_avx2.cpp
-        ${SNOW_SHOT_RECOGNITION_IMAGE_RENDER_SOURCES})
+        src/presentation/ocr/screenshotrecognitionimage.cpp)
     target_include_directories(snow-shot-memory-performance-benchmark PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_definitions(snow-shot-memory-performance-benchmark PRIVATE
@@ -11219,8 +11211,6 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
         tests/screenshot_selection_render_benchmark.cpp
         include/snow_shot/presentation/screenshotcanvasrenderer.h
         include/snow_shot/presentation/screenshotselectionshadowrenderer.h
-        src/presentation/ocr/screenshotocrpresentation.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
         src/presentation/ocr/screenshotocrlayout.cpp
         src/presentation/ocr/screenshottabledocument.cpp
@@ -11475,7 +11465,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/core/screenshotgeometry.cpp
         src/presentation/core/screenshotcanvastoolstyles.cpp
         src/presentation/core/screenshotstylebinding.cpp
-        src/presentation/ocr/screenshotocrpresentation.cpp
         src/presentation/ocr/screenshotocrvisuals.cpp
         src/presentation/ocr/screenshotocrtexteditingsession.cpp
         src/presentation/ocr/screenshotocrtexttransform.cpp
@@ -11486,7 +11475,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/ocr/screenshotrecognitionwindow.cpp
         src/presentation/ocr/screenshottabledocument.cpp
         src/presentation/ocr/screenshottableeditor.cpp
-        src/presentation/ocr/screenshotocrtextlayout.cpp
         src/presentation/overlay/screenshotcanvasrenderer.cpp
         src/presentation/overlay/screenshotselectionshadowpreview.cpp
         src/presentation/services/screenshotcanvascolorsampler.cpp
@@ -13123,6 +13111,20 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-selection-render-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" LABELS "unit")
 endif()
 
+add_library(snow_shot_window_presentation STATIC src/platform/windowpresentation.cpp)
+target_include_directories(snow_shot_window_presentation PUBLIC include)
+target_link_libraries(snow_shot_window_presentation PUBLIC Qt6::Widgets)
+if(WIN32)
+    target_link_libraries(snow_shot_window_presentation PRIVATE user32)
+endif()
+snow_shot_register_source_capability(window_presentation
+    FULL_TARGET snow_shot_window_presentation MINI_TARGET snow_shot_window_presentation)
+snow_shot_source_requires(window_presentation SOURCES
+    src/presentation/overlay/screenshotoverlaywindow.cpp
+    src/presentation/tools/screenshotfloatingtoolpalettewindow.cpp
+    src/presentation/ocr/screenshotoriginalimagepreviewwindow.cpp
+    src/presentation/radialmenu/radialmenupopup.cpp)
+
 if(WIN32)
     add_library(snow_shot_capture_exclusion_composition STATIC
         src/platform/windows/captureexclusioncomposition.cpp)
@@ -13981,7 +13983,8 @@ else()
 endif()
 if(WIN32)
     target_sources(snow_shot_pinned_surface PRIVATE src/platform/windows/pinnedwindownative.cpp)
-    target_link_libraries(snow_shot_pinned_surface PRIVATE Qt6::GuiPrivate comctl32 user32 gdi32)
+    target_link_libraries(snow_shot_pinned_surface PRIVATE
+        Qt6::GuiPrivate snow_shot_shortcuts comctl32 user32 gdi32)
 endif()
 snow_shot_register_source_capability(pinned_surface
     FULL_TARGET snow_shot_pinned_surface MINI_TARGET snow_shot_pinned_surface)
@@ -14007,7 +14010,9 @@ get_property(_snow_preview_consumers DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_snow_target IN LISTS _snow_preview_consumers)
     get_target_property(_snow_sources ${_snow_target} SOURCES)
     if("src/presentation/ocr/screenshotrecognitionsessioncontroller.cpp" IN_LIST _snow_sources)
-        target_sources(${_snow_target} PRIVATE src/presentation/ocr/screenshotrecognitioncopyjob.cpp)
+        target_sources(${_snow_target} PRIVATE
+            src/presentation/ocr/screenshotrecognitioncopyjob.cpp
+            src/presentation/ocr/screenshotocrtranslationcoordinator.cpp)
     endif()
     if("src/presentation/ocr/screenshotrecognitionwindow.cpp" IN_LIST _snow_sources)
         # Compile with the host's edition flags, including builds without LaTeX recognition.
@@ -14386,13 +14391,14 @@ if(SNOW_SHOT_BUILD_TESTS)
             get_target_property(_memory_pin_sources snow-shot-pinned-window-tests SOURCES)
             get_target_property(_memory_selection_sources snow-shot-selection-presentation-runtime SOURCES)
             set(_memory_ui_sources)
+            # Use the same relative paths as the pin and image editor dependency rules below.
             foreach(_memory_source IN LISTS _memory_pin_sources _memory_selection_sources)
-                if(NOT IS_ABSOLUTE "${_memory_source}")
-                    set(_memory_source "${CMAKE_CURRENT_SOURCE_DIR}/${_memory_source}")
+                if(IS_ABSOLUTE "${_memory_source}")
+                    cmake_path(RELATIVE_PATH _memory_source)
                 endif()
                 list(APPEND _memory_ui_sources "${_memory_source}")
             endforeach()
-            list(FILTER _memory_ui_sources EXCLUDE REGEX "/tests/")
+            list(FILTER _memory_ui_sources EXCLUDE REGEX "(^|/)tests/")
             list(REMOVE_DUPLICATES _memory_ui_sources)
             add_executable(snow-shot-memory-optimization-performance-benchmark
                 tests/memory_optimization_performance_benchmark.cpp ${_memory_ui_sources})
@@ -15217,11 +15223,9 @@ endif()
 add_library(snow_shot_text_annotations STATIC
     src/presentation/pinned/screenshottextannotation.cpp
     src/presentation/pinned/screenshottextannotationrenderer.cpp
-    src/presentation/ocr/screenshottextannotationgeometry.cpp
-    src/presentation/ocr/screenshotocrtextlayout.cpp
-    src/presentation/ocr/screenshotocrpresentation.cpp)
+    src/presentation/ocr/screenshottextannotationgeometry.cpp)
 target_include_directories(snow_shot_text_annotations PUBLIC include)
-target_link_libraries(snow_shot_text_annotations PUBLIC Qt6::Widgets snow_draw_qt)
+target_link_libraries(snow_shot_text_annotations PUBLIC Qt6::Widgets snow_draw_qt snow_shot_ocr_layout)
 target_compile_features(snow_shot_text_annotations PUBLIC cxx_std_20)
 snow_shot_register_source_capability(text_annotations
     FULL_TARGET snow_shot_text_annotations MINI_TARGET snow_shot_text_annotations)

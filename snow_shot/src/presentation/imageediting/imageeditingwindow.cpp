@@ -65,6 +65,7 @@
 #include <QDataStream>
 #include <QCryptographicHash>
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <utility>
 
@@ -74,6 +75,7 @@ using adqt::widgets::AdMessage;
 using adqt::widgets::AdMessageHandle;
 using adqt::widgets::AdMessageService;
 using adqt::widgets::AdModal;
+using components::CanvasActionToolbar;
 using Session = ScreenshotRecognitionSessionController;
 using Tool = ScreenshotToolPalette::Tool;
 using ExportOperation = ImageEditingExportController::Operation;
@@ -215,7 +217,7 @@ struct ImageEditingWindow::Impl {
     AdModal* modal;
     PreviewSurface* surface;
     ImageEditingCanvas* canvas;
-    components::CanvasActionToolbar* zoomToolbar;
+    CanvasActionToolbar* zoomToolbar;
     QStackedLayout* stack;
     components::ImageDropSurface* emptyState;
     components::ImageDropSurface* dropHint;
@@ -224,6 +226,7 @@ struct ImageEditingWindow::Impl {
     bool choosingFiles = false;
     ScreenshotFloatingToolPaletteWindow* floating;
     QPointer<QWidget> editorWindow;
+    QTimer cacheReleaseTimer{&q};
     ScreenshotToolPaletteHost* host;
     ScreenshotToolPalette* palette;
     AdButton *fit, *actual;
@@ -265,7 +268,7 @@ struct ImageEditingWindow::Impl {
         : q(owner), services(std::move(service)), document(&q),
           modal(new AdModal(&q, AdModal::WindowTitleBar::Platform)),
           surface(new PreviewSurface(document)), canvas(new ImageEditingCanvas(document, surface)),
-          zoomToolbar(new components::CanvasActionToolbar(canvas)),
+          zoomToolbar(new CanvasActionToolbar(CanvasActionToolbar::Role::Preview, canvas)),
           stack(new QStackedLayout(surface)),
           floating(new ScreenshotFloatingToolPaletteWindow(editorOptions())),
           host(floating->paletteHost()), palette(host->palette()),
@@ -276,6 +279,19 @@ struct ImageEditingWindow::Impl {
                              [this] { return document.bounds(); },
                              [this](auto done) { done(document.image()); }, &q)),
           exporter(services.printing, &q, services.pin, services.airDrop) {
+        // Window flag changes and short minimize/restore cycles can hide the
+        // modal transiently. Only evict expensive, reproducible data after idle.
+        cacheReleaseTimer.setObjectName(QStringLiteral("imageEditingCacheReleaseTimer"));
+        cacheReleaseTimer.setSingleShot(true);
+        cacheReleaseTimer.setInterval(std::chrono::seconds(5));
+        QObject::connect(&cacheReleaseTimer, &QTimer::timeout, &q, [this] {
+            if (closing || !editorWindow ||
+                (editorWindow->isVisible() && !editorWindow->isMinimized()))
+                return;
+            document.releaseDerivedCaches();
+            if (floating->isHidden())
+                floating->releasePresentationBuffers();
+        });
         surface->setObjectName(QStringLiteral("imageEditingPreview"));
         surface->installEventFilter(&q);
         canvas->installEventFilter(&q);
@@ -811,6 +827,7 @@ struct ImageEditingWindow::Impl {
         auto* screen = editorWindow->screen();
         const auto frame = editorWindow->frameGeometry();
         const auto logicalBounds = screen ? screen->geometry() : frame;
+        floating->restoreNativeSurface();
         floating->setPlacementContext(screen, logicalBounds,
                                       screen ? pinnedScreenGeometry(*screen) : frame);
         floating->prepareForDisplay();
@@ -1267,13 +1284,13 @@ Session* ImageEditingWindow::Impl::ensureSession() {
         palette->setShowOriginalImage(show);
         syncRecognitionDisplay();
     };
-    actions.renderTranslationImage = [this] {
+    actions.translationCopySnapshot =
+        [this]() -> std::optional<ScreenshotRecognitionImageSnapshot> {
         if (!recognitionView)
-            return QImage{};
-        auto snapshot = recognitionView->imageSnapshot(document.image(), document.bounds(),
-                                                       canvas->recognitionBackground(),
-                                                       canvas->recognitionBackgroundRect(), true);
-        return snapshot ? renderScreenshotRecognitionImage(*snapshot) : QImage{};
+            return {};
+        return recognitionView->imageSnapshot(document.image(), document.bounds(),
+                                              canvas->recognitionBackground(),
+                                              canvas->recognitionBackgroundRect(), true);
     };
     session = new Session(providers.recognition, providers.qrRecognition,
                           providers.tableRecognition, std::move(actions), &q);
@@ -2195,10 +2212,13 @@ bool ImageEditingWindow::eventFilter(QObject* object, QEvent* event) {
             (event->type() == QEvent::WindowStateChange && m_impl->editorWindow->isMinimized())) {
             m_impl->floating->cancelDrag();
             m_impl->floating->hide();
+            m_impl->cacheReleaseTimer.start();
         } else if (event->type() == QEvent::Move || event->type() == QEvent::Resize ||
                    event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange ||
                    event->type() == QEvent::ScreenChangeInternal ||
                    event->type() == QEvent::DevicePixelRatioChange) {
+            if (m_impl->editorWindow->isVisible() && !m_impl->editorWindow->isMinimized())
+                m_impl->cacheReleaseTimer.stop();
             m_impl->placeToolbar();
         }
     }

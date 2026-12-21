@@ -495,9 +495,11 @@ void selectionAspectRatioSettingsValidateAndPreserveLegacyLock() {
     require(temporary.isValid(), "aspect ratio settings require an isolated directory");
     const QString ratioKey = QStringLiteral("screenshot_selection/aspect_ratio");
     const QString lockKey = QStringLiteral("screenshot_selection/lock_aspect_ratio");
-    const QStringList ratios{QStringLiteral("free"), QStringLiteral("1:1"),  QStringLiteral("3:2"),
-                             QStringLiteral("4:3"),  QStringLiteral("16:9"), QStringLiteral("2:3"),
-                             QStringLiteral("3:4"),  QStringLiteral("9:16")};
+    const QStringList ratios{QStringLiteral("free"), QStringLiteral("1:1"),
+                             QStringLiteral("3:2"),  QStringLiteral("4:3"),
+                             QStringLiteral("16:9"), QStringLiteral("16:10"),
+                             QStringLiteral("2:3"),  QStringLiteral("3:4"),
+                             QStringLiteral("9:16"), QStringLiteral("10:16")};
     const auto* entry = storage::ConfigurationSchema::entry(ratioKey);
     require(entry != nullptr && entry->defaultValue == QStringLiteral("free") &&
                 entry->allowedStringValues == ratios,
@@ -515,26 +517,27 @@ void selectionAspectRatioSettingsValidateAndPreserveLegacyLock() {
     int changes = 0;
     QObject::connect(&store, &storage::ConfigurationStore::valueChanged,
                      [&changes](const QString&, const QJsonValue&) { ++changes; });
-    require(store.setValues({{ratioKey, QStringLiteral("9:16")}, {lockKey, true}}) &&
+    require(store.setValues({{ratioKey, QStringLiteral("10:16")}, {lockKey, true}}) &&
                 store.revision() == revision && changes == 0,
             "unchanged aspect ratio preferences must not announce changes or advance revision");
-    for (const QJsonValue& invalid : {QJsonValue(QStringLiteral("16:10")), QJsonValue(1),
+    for (const QJsonValue& invalid : {QJsonValue(QStringLiteral("21:9")), QJsonValue(1),
                                       QJsonValue(true), QJsonValue(QJsonValue::Null)}) {
         require(!store.setValue(ratioKey, invalid) &&
-                    store.value(ratioKey) == QStringLiteral("9:16") && store.revision() == revision,
+                    store.value(ratioKey) == QStringLiteral("10:16") &&
+                    store.revision() == revision,
                 "invalid aspect ratio writes must preserve the accepted preference");
     }
     require(!store.setValues(
                 {{ratioKey, QStringLiteral("1:1")}, {lockKey, QStringLiteral("invalid")}}) &&
-                store.value(ratioKey) == QStringLiteral("9:16") && store.value(lockKey).toBool(),
+                store.value(ratioKey) == QStringLiteral("10:16") && store.value(lockKey).toBool(),
             "a rejected preference transaction must not partially change the aspect ratio");
     require(store.flushNow().success, "aspect ratio preferences must flush to disk");
     storage::ConfigurationStore reloaded(path, true, true, 60000);
-    require(reloaded.value(ratioKey) == QStringLiteral("9:16") && reloaded.value(lockKey).toBool(),
+    require(reloaded.value(ratioKey) == QStringLiteral("10:16") && reloaded.value(lockKey).toBool(),
             "aspect ratio preferences must survive storage restart");
 
     for (const QJsonValue& storedRatio :
-         {QJsonValue(QJsonValue::Undefined), QJsonValue(QStringLiteral("16:10")), QJsonValue(1)}) {
+         {QJsonValue(QJsonValue::Undefined), QJsonValue(QStringLiteral("21:9")), QJsonValue(1)}) {
         QJsonObject selection{{QStringLiteral("lock_aspect_ratio"), true}};
         if (!storedRatio.isUndefined()) {
             selection.insert(QStringLiteral("aspect_ratio"), storedRatio);
@@ -5252,19 +5255,20 @@ int main(int argc, char** argv) {
         const storage::StorageInitializationOptions options{
             {}, temporary.filePath(QStringLiteral("data")), 60000};
         const auto early = storage::ApplicationStorage::resolveDirectory(options);
-        require(early.executableDirectory == expected,
+        require(early.paths.executableDirectory == expected,
                 "pre-application startup resolves the executable rather than the launch directory");
         require(early.effectiveDirectory == options.appDataDirectory,
                 "pre-application resolution uses the requested isolated storage");
         LifetimeObservedApplication application(argc, argv);
-        require(early.executableDirectory == QCoreApplication::applicationDirPath() &&
-                    storage::ApplicationStorage::resolveDirectory(options).executableDirectory ==
-                        early.executableDirectory,
-                "executable directory stays stable across Qt application initialization");
+        require(
+            early.paths.executableDirectory == QCoreApplication::applicationDirPath() &&
+                storage::ApplicationStorage::resolveDirectory(options).paths.executableDirectory ==
+                    early.paths.executableDirectory,
+            "executable directory stays stable across Qt application initialization");
         const QString explicitDirectory = temporary.filePath(QStringLiteral("bin"));
         require(storage::ApplicationStorage::resolveDirectory(
                     {explicitDirectory, options.appDataDirectory, 60000})
-                        .executableDirectory == explicitDirectory,
+                        .paths.executableDirectory == explicitDirectory,
                 "explicit executable directories remain authoritative");
         return 0;
     }

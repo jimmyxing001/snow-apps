@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "translation_image_copy_test_support.h"
 #include <cmath>
 
 namespace {
@@ -262,8 +263,8 @@ void pinnedAnimationAndTextScalingEffect() {
     original.text = QStringLiteral("Pin me");
     original.textStyle = snow_shot::storage::PinnedTextStyle{};
     original.textStyle->fontFamily = QApplication::font().family();
-    const auto text =
-        ScreenshotClipboardContentReader::renderOriginalText(original, 1.0, Qt::white);
+    const auto text = ScreenshotClipboardContentReader::renderOriginalText(
+        original, 1.0, {.baseColor = Qt::white});
     require(text && text->isFormattedText(), "prepare actual clipboard text for pinning");
     auto& textPin = fixture.add({20, 25}, text->image.size(), [&](auto& config) {
         config.imageSource = ScreenshotImageSource::fromImage(text->image, config.canvasSourceRect);
@@ -1226,9 +1227,7 @@ void pinnedTranslatedImageExportProcessing() {
     require(session && session->activateCachedTextTranslation(),
             "show the saved original-image translation using the pin's clipboard action");
     const auto copyPixels = [session] {
-        const auto data = session->recognitionClipboardMimeData();
-        require(data && data->hasImage(), "translation copy produces clipboard image data");
-        return qvariant_cast<QImage>(data->imageData());
+        return translation_tests::prepareClipboardImage(*session);
     };
     const auto baseCopy = copyPixels();
     require(baseCopy.size() == QSize(180, 320) && baseCopy.pixelColor(0, 0).alpha() == 153,

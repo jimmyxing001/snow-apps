@@ -138,10 +138,10 @@ void ScreenshotOcrController::createSession() {
             applyOcrBackgroundToOverlays(presentation, std::move(filteredImage),
                                          filteredImageCanvasRect);
         };
-    actions.updateOcrTexts = [this](const QVector<ScreenshotOcrTextUpdate>& updates) {
-        if (m_recognitionWindow != nullptr) {
-            m_recognitionWindow->updateOcrTexts(updates);
-        }
+    actions.updateOcrLines = [this](const auto&, const QVector<int>& indices,
+                                    ScreenshotOcrLineChange) {
+        if (m_recognitionWindow)
+            m_recognitionWindow->refreshOcrLines(indices);
     };
     actions.setShowOriginalImage = [this, toolbarPalette](bool show) {
         if (auto* palette = toolbarPalette())
@@ -153,11 +153,11 @@ void ScreenshotOcrController::createSession() {
                 }
             });
     };
-    actions.renderTranslationImage = [this]() -> QImage {
+    actions.translationCopySnapshot =
+        [this]() -> std::optional<ScreenshotRecognitionImageSnapshot> {
         if (!m_recognitionWindow)
             return {};
-        return renderScreenshotRecognitionImage(
-            m_session->translationImageSnapshot(m_filteredImage, m_filteredCanvasRect));
+        return m_session->translationImageSnapshot(m_filteredImage, m_filteredCanvasRect);
     };
     actions.translationSettingsModality = Qt::ApplicationModal;
     actions.requestCopy = [this](ScreenshotRecognitionCopy intent) {
@@ -565,19 +565,20 @@ void ScreenshotOcrController::handleQrLinkActivated(const QUrl& url) {
 }
 
 void ScreenshotOcrController::deactivate() {
-    deactivateImpl(false);
+    deactivateImpl(Deactivation::Hide);
 }
 
 void ScreenshotOcrController::deactivateForSelectionResize() {
-    deactivateImpl(true);
+    deactivateImpl(Deactivation::PreserveWindow);
 }
 
-void ScreenshotOcrController::deactivateImpl(bool preserveRecognitionWindow) {
+void ScreenshotOcrController::deactivateImpl(Deactivation mode) {
     const auto activation = ++m_activationId;
     const QPointer<ScreenshotOcrController> self(this);
-    if (!self || activation != m_activationId)
-        return;
-    m_session->deactivate();
+    if (mode == Deactivation::Invalidate)
+        m_session->invalidate();
+    else
+        m_session->deactivate();
     if (!self || activation != m_activationId)
         return;
     if (!m_active && m_canvasStates.isEmpty() && !m_recognitionWindow) {
@@ -585,7 +586,7 @@ void ScreenshotOcrController::deactivateImpl(bool preserveRecognitionWindow) {
     }
     m_active = false;
     clearOcrBackgroundFromOverlays();
-    if (!preserveRecognitionWindow) {
+    if (mode != Deactivation::PreserveWindow) {
         m_recognitionWindow.reset();
         if (!self || activation != m_activationId)
             return;
@@ -608,8 +609,7 @@ void ScreenshotOcrController::invalidateSession() {
     m_importedTargetKey.clear();
     m_importedFormattedDocument.reset();
     m_importedPlainText.clear();
-    m_session->invalidate();
-    deactivate();
+    deactivateImpl(Deactivation::Invalidate);
 }
 
 void ScreenshotOcrController::restorePreviousToolAfterFailure() {

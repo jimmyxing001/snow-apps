@@ -623,12 +623,6 @@ void ScreenshotOverlayUiHost::setColorPickerCenterGuideLineColor(const QColor& c
     }
 }
 
-void ScreenshotOverlayUiHost::resetColorPickerForNewCapture() {
-    if (m_colorPicker != nullptr) {
-        m_colorPicker->resetForNewCapture();
-    }
-}
-
 void ScreenshotOverlayUiHost::hideColorPickerForOverlay(ScreenshotOverlayWindow* overlay) const {
     if (colorPickerBelongsToOverlay(overlay)) {
         m_colorPicker->hidePicker();
@@ -766,13 +760,20 @@ void ScreenshotOverlayUiHost::resetToolbarForNewCapture() {
     }
 }
 
-void ScreenshotOverlayUiHost::releaseCapturePopups() {
+void ScreenshotOverlayUiHost::hideForCaptureEnd() {
+    hideColorPicker();
     if (auto* palette = m_toolbar ? m_toolbar->palette() : nullptr) {
         palette->releaseCapturePopups();
     }
     if (m_selectionToolbar) {
         m_selectionToolbar->releaseCapturePopups();
     }
+    // The maintenance pass resets both controls together after concealment.
+    if (m_toolbar)
+        m_toolbar->hide();
+    if (m_selectionToolbar)
+        m_selectionToolbar->hide();
+    hideShortcutHints();
 }
 
 void ScreenshotOverlayUiHost::hideToolbar() {
@@ -782,9 +783,9 @@ void ScreenshotOverlayUiHost::hideToolbar() {
     hideSelectionToolbar();
 }
 
-void ScreenshotOverlayUiHost::releaseToolbarNativeSurface() {
+void ScreenshotOverlayUiHost::releaseToolbarPresentationBuffers() {
     if (m_toolbar != nullptr) {
-        m_toolbar->releaseNativeSurface();
+        m_toolbar->releasePresentationBuffers();
     }
 }
 

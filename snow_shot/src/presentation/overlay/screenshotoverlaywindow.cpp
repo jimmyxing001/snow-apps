@@ -1,4 +1,5 @@
 #include "snow_shot/presentation/screenshotoverlaywindow.h"
+#include "snow_shot/platform/windowpresentation.h"
 #include "snow_shot/presentation/crosshaircursor.h"
 
 #include "../capture/screenshotcaptureperfinstrumentation.h"
@@ -419,10 +420,8 @@ QJsonObject ScreenshotOverlayWindow::scrollingDiagnostics() const {
 }
 
 void ScreenshotOverlayWindow::setScrollingCaptureMode(bool enabled, const QRectF& viewport) {
-    if (!enabled) {
-        clearScrollingResultPreview();
+    if (!enabled && (m_scrollingCaptureMode || m_scrollingThumbnail != nullptr))
         clearScrollingThumbnail();
-    }
 
     if (m_scrollingCaptureMode == enabled) {
         return;
@@ -450,8 +449,10 @@ void ScreenshotOverlayWindow::setScrollingCaptureMode(bool enabled, const QRectF
         }
         if (m_canvas != nullptr) {
             m_canvas->setCanvasContentVisible(m_canvasContentWasVisible);
-            m_canvas->setClearBackgroundEnabled(m_canvasClearBackgroundWasEnabled);
-            m_canvas->setInteractionEnabled(m_canvasInteractionWasEnabled);
+            m_canvas->setClearBackgroundEnabled(m_presentationState != PresentationState::Retired &&
+                                                m_canvasClearBackgroundWasEnabled);
+            m_canvas->setInteractionEnabled(m_presentationState != PresentationState::Retired &&
+                                            m_canvasInteractionWasEnabled);
         }
     }
 
@@ -666,7 +667,8 @@ void ScreenshotOverlayWindow::prepareBackingStore() {
     if (m_backingStorePreparationMode == ScreenshotBackingStorePreparationMode::Disabled)
         return;
 #endif
-    if (isVisible() || size().isEmpty() || internalWinId() == 0)
+    if (m_presentationState == PresentationState::Retired || isVisible() || size().isEmpty() ||
+        internalWinId() == 0)
         return;
 
     const qreal dpr = devicePixelRatioF();
@@ -687,6 +689,8 @@ void ScreenshotOverlayWindow::prepareBackingStore() {
 }
 
 void ScreenshotOverlayWindow::cancelBackingStorePreparation() {
+    if (!m_backingStorePreparationActive && !m_backingStorePreparationComplete)
+        return;
 #if defined(SNOW_SHOT_BENCH_INTERNALS)
     if (m_backingStorePreparationActive)
         ++m_backingStorePreparationCounters.canceledPreparations;
@@ -794,6 +798,8 @@ void ScreenshotOverlayWindow::continueBackingStorePreparation(quint64 generation
 }
 
 void ScreenshotOverlayWindow::warmPresentationSurface() {
+    if (m_presentationState == PresentationState::Retired)
+        return;
     retirePresentation();
     if (m_framePresenter != nullptr) {
         m_framePresenter->warmPresentationSurface();
@@ -805,10 +811,11 @@ void ScreenshotOverlayWindow::showPreparedFrame(bool deferFirstPaint) {
 }
 
 quint64 ScreenshotOverlayWindow::beginPresentation() {
+    if (m_presentationState == PresentationState::Retired)
+        return 0;
     cancelBackingStorePreparation();
-    ++m_presentationGeneration;
-    m_presentationActive = true;
-    return m_presentationGeneration;
+    m_presentationState = PresentationState::Active;
+    return ++m_presentationGeneration;
 }
 
 quint64 ScreenshotOverlayWindow::presentationGeneration() const {
@@ -816,13 +823,16 @@ quint64 ScreenshotOverlayWindow::presentationGeneration() const {
 }
 
 bool ScreenshotOverlayWindow::isPresentationCurrent(quint64 generation) const {
-    return m_presentationActive && generation == m_presentationGeneration;
+    return m_presentationState == PresentationState::Active &&
+           generation == m_presentationGeneration;
 }
 
 void ScreenshotOverlayWindow::retirePresentation() {
+    if (m_presentationState == PresentationState::Retired)
+        return;
     cancelBackingStorePreparation();
-    ++m_presentationGeneration;
-    m_presentationActive = false;
+    if (std::exchange(m_presentationState, PresentationState::Ready) == PresentationState::Active)
+        ++m_presentationGeneration;
 }
 
 bool ScreenshotOverlayWindow::showPreparedFrameForPresentation(quint64 generation,
@@ -847,14 +857,19 @@ void ScreenshotOverlayWindow::setVisible(bool visible) {
         // hide() can cancel a pending reveal while the widget is already hidden;
         // QWidget does not emit a Hide event in that case.
         retirePresentation();
+    } else if (m_presentationState == PresentationState::Retired) {
+        return;
     } else if (!showingPreparedFrame) {
         static_cast<void>(beginPresentation());
     }
     QWidget::setVisible(visible);
 }
 
-void ScreenshotOverlayWindow::hideForNativeSurfaceRelease() {
+void ScreenshotOverlayWindow::hideForCaptureEnd() {
+    if (m_presentationState == PresentationState::Retired)
+        return;
     retirePresentation();
+    m_presentationState = PresentationState::Retired;
     setUpdatesEnabled(false);
     if (m_canvas != nullptr) {
         m_canvas->setInteractionEnabled(false);
@@ -866,8 +881,8 @@ void ScreenshotOverlayWindow::hideForNativeSurfaceRelease() {
     hide();
 }
 
-void ScreenshotOverlayWindow::releaseNativeSurface() {
-    hideForNativeSurfaceRelease();
+void ScreenshotOverlayWindow::prepareForSurfaceRelease() {
+    hideForCaptureEnd();
     clearScrollingResultPreview();
 
     // A child top-level QWidget is not necessarily WA_NativeWindow, so destroy()
@@ -876,23 +891,39 @@ void ScreenshotOverlayWindow::releaseNativeSurface() {
     if (m_scrollingThumbnail != nullptr) {
         m_scrollingThumbnail->releaseNativeSurface();
     }
+}
 
-    // QWidget::destroy() keeps this QObject and its renderer/model alive while
-    // releasing the native window, child native windows, and backing store.
-    // Calling the Qt API also keeps QWidget's internal platform state coherent.
-    destroy(true, true);
+void ScreenshotOverlayWindow::releasePresentationBuffers() {
+    prepareForSurfaceRelease();
+    if (!snow_shot::platform::tryReleaseHiddenWindowBuffers(
+            *this, snow_shot::platform::WindowFrameSource::QtBackingStore))
+        destroy(true, true);
+}
+
+void ScreenshotOverlayWindow::releaseNativeSurface() {
+    prepareForSurfaceRelease();
+    if (internalWinId())
+        destroy(true, true);
 }
 
 void ScreenshotOverlayWindow::restoreNativeSurface() {
-    retirePresentation();
+    // A queued reveal may own a presentation even while the widget is hidden.
+    if (!isHidden() || m_presentationState == PresentationState::Active)
+        hide();
+    cancelBackingStorePreparation();
+    if (m_presentationState != PresentationState::Retired && internalWinId() != 0 &&
+        updatesEnabled() && (!m_canvas || m_canvas->updatesEnabled()))
+        return;
+    m_presentationState = PresentationState::Ready;
     setUpdatesEnabled(true);
     if (m_canvas != nullptr) {
         m_canvas->setUpdatesEnabled(true);
     }
 
-    initializeScreenshotSurface();
-    static_cast<void>(winId());
-    hide();
+    if (!internalWinId()) {
+        initializeScreenshotSurface();
+        static_cast<void>(winId());
+    }
 }
 
 void ScreenshotOverlayWindow::initializeScreenshotSurface() {
@@ -945,7 +976,8 @@ bool ScreenshotOverlayWindow::event(QEvent* event) {
         m_eventSink.leaveEffectEditors();
     }
     if (event != nullptr && event->type() == QEvent::Hide) {
-        retirePresentation();
+        if (m_presentationState == PresentationState::Active)
+            retirePresentation();
         clearScrollingResultPreview();
     }
     if (event != nullptr && (event->type() == QEvent::DevicePixelRatioChange ||

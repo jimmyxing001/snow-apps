@@ -26,6 +26,7 @@
 #include <QElapsedTimer>
 #include <QThread>
 #include <QTimer>
+#include <QBackingStore>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QFileInfo>
@@ -888,15 +889,16 @@ void verifyCanvasToolbar(snow_shot::presentation::ImageEditingSource original) {
                 toolbar->isVisible() && fit && actual && fit->parentWidget() == toolbar &&
                 actual->parentWidget() == toolbar,
             "zoom actions float together over the image canvas");
-    require(fit->text().isEmpty() && fit->iconRef().isValid() && fit->size() == QSize(26, 26) &&
+    require(fit->text().isEmpty() && fit->iconRef().isValid() && fit->size() == QSize(32, 32) &&
                 fit->toolTip() == QStringLiteral("Fit image to window") &&
                 actual->text().isEmpty() && actual->iconRef().isValid() &&
                 actual->size() == fit->size() &&
                 actual->toolTip() == QStringLiteral("View at actual size (100%)"),
-            "zoom actions use the compact segmentation toolbar presentation");
+            "zoom actions use the same button size as other preview toolbars");
     for (auto* action : {fit, actual})
         require(action->buttonStyle() == AdButton::ButtonStyle::Text &&
-                    action->sizeClass() == AdButton::SizeClass::Small &&
+                    action->sizeClass() == AdButton::SizeClass::Medium &&
+                    action->iconSize() == QSize(18, 18) &&
                     action->focusPolicy() == Qt::StrongFocus &&
                     action->accessibleName() == action->toolTip(),
                 "canvas zoom actions retain keyboard focus and accessible labels");
@@ -2457,9 +2459,22 @@ void runImageEditingTests() {
     window.canvas()->window()->showMinimized();
     QApplication::processEvents();
     require(!floating->isVisible(), "minimizing the editor hides its standalone toolbar");
+    auto* release = window.findChild<QTimer*>(QStringLiteral("imageEditingCacheReleaseTimer"));
+    require(release && release->isActive(), "minimizing schedules editor cache release");
     window.canvas()->window()->showNormal();
     QApplication::processEvents();
-    require(floating->isVisible(), "restoring the editor restores its standalone toolbar");
+    require(floating->isVisible() && !release->isActive(),
+            "restoring the editor restores its toolbar and cancels cache release");
+    window.canvas()->window()->showMinimized();
+    release->setInterval(0);
+    QApplication::processEvents();
+    require(!release->isActive() &&
+                (!floating->backingStore() || floating->backingStore()->size().isEmpty()),
+            "a minimized editor releases the hidden toolbar buffers");
+    window.canvas()->window()->showNormal();
+    QApplication::processEvents();
+    require(floating->isVisible() && window.document()->checkpoint() == unzoomed,
+            "restoring after cache release preserves the document");
     require(window.canvas() == originalCanvas && window.canvas()->center() == cameraBeforeFlags &&
                 window.canvas()->zoom() == scaleBeforeFlags,
             "window controls preserve document widgets and drawing camera");

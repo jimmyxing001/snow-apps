@@ -5,6 +5,7 @@
 #include "saturated_export_queue.h"
 #include "screenshot_clipboard_test_output.h"
 #include "translation_test_support.h"
+#include "translation_image_copy_test_support.h"
 #include "snow_draw_qt/snow_canvas_custom_renderer.h"
 #include "snow_draw_qt/snow_canvas_widget.h"
 #include "snow_shot/presentation/screenshotclouduploadservice.h"
@@ -56,6 +57,7 @@
 #include "snow_shot/presentation/screenshotinteractionstate.h"
 #include "snow_shot/presentation/screenshotintelligentselectionmodel.h"
 #include "widgets/button.h"
+#include "widgets/checkbox.h"
 #include "widgets/modal.h"
 #include "widgets/message.h"
 #include "widgets/select.h"
@@ -498,8 +500,9 @@ void captureActionsChooseToolBeforeFirstPresentation(const QString& directory) {
     });
     require(drawingSettings.setRememberLastUsedTool(true), "enable remembered drawing tools");
     using Action = ScreenshotController::CaptureAction;
-    for (const auto action : {Action::None, Action::RecognizeText, Action::RecognizeTextAndCopy,
-                              Action::RecognizeTextTranslation}) {
+    // Direct OCR copy closes the capture without presenting an editor.
+    for (const auto action :
+         {Action::None, Action::RecognizeText, Action::RecognizeTextTranslation}) {
         require(toolbarSettings.setLastDrawingTool(QStringLiteral("shape")),
                 "seed a competing remembered tool for every capture action");
         ScreenshotOcrRecognitionService recognition(isolatedRecognitionOptions(directory));
@@ -2318,6 +2321,79 @@ void oversizedQuickOcrReportsPixelLimit(const QString& directory) {
         "Quick OCR explains why the oversized selection cannot be recognized");
 }
 
+void copyAfterRecognitionCheckbox() {
+    using Access = ScreenshotControllerTestAccess;
+    const snow_shot::storage::ScreenshotSettings settings;
+    const auto previous = settings.autoExecuteAfterTextRecognition();
+    const auto restore = qScopeGuard(
+        [&] { static_cast<void>(settings.setAutoExecuteAfterTextRecognition(previous)); });
+    const auto noAction = QStringLiteral("no_action");
+    const auto copyAndEnd = QStringLiteral("copy_text_and_end_screenshot");
+    const auto globalCopyAndEnd = QStringLiteral("quick_copy_text_and_end_screenshot");
+    auto* clipboard = QApplication::clipboard();
+    for (const auto& initial : {noAction, globalCopyAndEnd}) {
+        for (bool pending : {false, true}) {
+            require(settings.setAutoExecuteAfterTextRecognition(initial),
+                    "configure the initial OCR follow-up");
+            PendingRecognition recognition;
+            ScreenshotController controller(nullptr, nullptr, &recognition);
+            ScreenshotSelectionParams params;
+            params.selection = QRect(10, 10, 60, 40);
+            Access::prepareSelection(controller, fixture(), params);
+            Access::presentSelection(controller);
+            Access::confirmCaptureSelection(controller, ScreenshotController::CaptureAction::None);
+            clipboard->setText(QStringLiteral("Before OCR"));
+            Access::commands(controller).setOcrTool();
+            waitUntil([&] { return recognition.requests == 1 && recognition.target; },
+                      "start interactive text recognition");
+            auto* checkbox = Access::toolbar(controller)
+                                 ->palette()
+                                 ->findChild<adqt::widgets::AdCheckbox*>(
+                                     QStringLiteral("screenshotOcrCopyAfterRecognition"));
+            require(checkbox && !checkbox->isHidden() && checkbox->isEnabled() &&
+                        checkbox->checkState() ==
+                            (initial == noAction ? Qt::Unchecked : Qt::PartiallyChecked),
+                    "the checkbox reflects the saved action before text is ready");
+            if (initial == noAction && pending) {
+                for (const auto& action :
+                     {QStringLiteral("copy_text"), QStringLiteral("quick_copy_text"),
+                      QStringLiteral("enable_edit_mode")}) {
+                    require(settings.setAutoExecuteAfterTextRecognition(action) &&
+                                checkbox->checkState() == Qt::Unchecked &&
+                                settings.autoExecuteAfterTextRecognition() == action,
+                            "other follow-ups stay unchecked and retain their settings");
+                }
+                require(settings.setAutoExecuteAfterTextRecognition(globalCopyAndEnd) &&
+                            checkbox->isIndeterminate() &&
+                            settings.setAutoExecuteAfterTextRecognition(copyAndEnd) &&
+                            checkbox->checkState() == Qt::Checked &&
+                            !Access::interaction(controller).inactive(),
+                        "a settings change updates the checkbox without ending the screenshot");
+                checkbox->click();
+                require(settings.autoExecuteAfterTextRecognition() == noAction &&
+                            checkbox->checkState() == Qt::Unchecked &&
+                            !Access::interaction(controller).inactive() &&
+                            clipboard->text() == u"Before OCR",
+                        "unchecking disables the action without copying or ending the session");
+            }
+            if (!pending)
+                recognition.completeText(params.selection, QStringLiteral("Recognized text"));
+            checkbox->click();
+            require(settings.autoExecuteAfterTextRecognition() == copyAndEnd &&
+                        Access::interaction(controller).inactive() && !visibleRecognitionWindow(),
+                    "one click saves copy and end and closes the screenshot immediately");
+            if (pending) {
+                require(clipboard->text() == u"Before OCR" && recognition.target,
+                        "the original recognition request continues after closing");
+                recognition.completeText(params.selection, QStringLiteral("Recognized text"));
+            }
+            waitUntil([&] { return clipboard->text() == u"Recognized text"; },
+                      "the checkbox copies the current recognition result");
+            require(recognition.requests == 1, "the checkbox must not restart recognition");
+        }
+    }
+}
+
 void copyAndEndWorkflowsSkipTextDisplay(const QString& directory) {
     enum class Workflow { Ordinary, Quick, Translation, ExplicitCopy };
     using Action = ScreenshotController::CaptureAction;
@@ -4069,9 +4145,7 @@ void captureTranslationImageCopyDetaches(bool clipboardBusy = false) {
     results.translatedTextComplete = true;
     session->seedRecognitionResults(std::move(results));
     require(session->activateCachedTextTranslation(), "show the translated overlay");
-    const auto prepared = session->recognitionClipboardMimeData();
-    require(prepared && prepared->hasImage(), "the translated overlay prepares an image");
-    const auto expected = qvariant_cast<QImage>(prepared->imageData());
+    const auto expected = translation_tests::prepareClipboardImage(*session);
     require(expected.size() == params.selection.size() &&
                 expected.pixelColor(0, 0).alpha() == 127 &&
                 expected.pixelColor(20, 15).alpha() == 255 &&
@@ -4170,7 +4244,12 @@ void capturePinKeepsEditableAnnotations() {
                     settings.setExportTasks(ExportTrigger::ScreenshotCopy,
                                             save ? ExportTask::AutoSave : ExportTasks{}),
                 "configure editable pin and associated outputs");
-        QGuiApplication::clipboard()->setText(QStringLiteral("editable pin clipboard sentinel"));
+        // The offscreen Qt clipboard and native image publication are separate on Windows.
+        // Seed the same boundary we read so an earlier pin cannot satisfy the wait.
+        QImage sentinel(3, 2, QImage::Format_ARGB32);
+        sentinel.fill(Qt::magenta);
+        require(ScreenshotClipboardService::publishImage(QApplication::clipboard(), sentinel),
+                "seed the editable pin clipboard");
         auto policy = storage.captureHistory().policy();
         policy.mode = redoOnly ? snow_shot::storage::CaptureHistoryMode::Disabled
                                : snow_shot::storage::CaptureHistoryMode::Full;
@@ -4228,14 +4307,17 @@ void capturePinKeepsEditableAnnotations() {
             waitUntil([&] { return !QDir(directory.path()).entryList(QDir::Files).isEmpty(); },
                       "pin automatic save finishes");
         if (copy) {
-            waitUntil([&] { return !readScreenshotClipboardOutput().image.isNull(); },
-                      "pin clipboard task publishes");
+            waitUntil(
+                [&] {
+                    const auto image = readScreenshotClipboardOutput().image;
+                    return !image.isNull() && image.size() != sentinel.size();
+                },
+                "pin clipboard task publishes");
             const auto [copied, copyFile] = readScreenshotClipboardOutput();
-            require(samePixels(copied, composite) && (!copyFile.isEmpty() == save),
-                    "copy after pin uses the annotated composite and honors file copying");
+            require(samePixels(copied, composite), "copy after pin uses the annotated composite");
+            require(!copyFile.isEmpty() == save, "copy after pin honors file copying");
         } else {
-            require(QGuiApplication::clipboard()->text() ==
-                        QStringLiteral("editable pin clipboard sentinel"),
+            require(samePixels(readScreenshotClipboardOutput().image, sentinel),
                     "automatic saving without copy leaves the clipboard unchanged");
         }
         require(selectionSettings.layoutCompaction() == selection.layoutCompaction,
@@ -7522,6 +7604,7 @@ int runScreenshotControllerClipboardTests(int argc, char** argv) {
         failedRecognitionAfterScrollingRestoresMove();
         failedRecognitionRestoresToolbar();
         oversizedQuickOcrReportsPixelLimit(directory.path());
+        copyAfterRecognitionCheckbox();
         copyAndEndWorkflowsSkipTextDisplay(directory.path());
         automaticCopyWaitsForFormattingWithoutShowingText();
         return EXIT_SUCCESS;

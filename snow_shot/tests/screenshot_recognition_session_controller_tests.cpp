@@ -1297,8 +1297,13 @@ void smartTypesettingUsesRecognizedLayout() {
                     selection &&
                 defaultController->recognitionClipboardMimeData()->text() == selection,
             "copying an OCR selection keeps its line breaks and hyphen with Smart Typesetting set");
-    require(defaultController->copySourceTextToClipboard() &&
-                QApplication::clipboard()->text() == expectedDefault &&
+    published.reset();
+    require(
+        defaultController->copySourceTextToClipboard(0, [&](bool success) { published = success; }),
+        "explicit source copy accepts the cached smart grouping");
+    translation_tests::waitUntil([&] { return published.has_value(); },
+                                 "explicit source copy finishes clipboard publication");
+    require(*published && QApplication::clipboard()->text() == expectedDefault &&
                 presentation->selectedText() == selection && recognition.paragraphRequests == 2,
             "explicit source copy reuses smart grouping and preserves the visible selection");
     const auto automaticCopy = defaultController->recognitionClipboardMimeData(
@@ -2037,8 +2042,9 @@ void originalImagePreviewFollowsTextSessionLifecycle() {
     requirePreviewVisible("leaving original-image viewing creates a new companion");
     const QPointer<QWidget> suppressedPreview = preview();
     window->setOriginalImagePreviewSuppressed(true);
-    requirePreviewDestroyed("temporary host interaction destroys the preview");
-    require(suppressedPreview.isNull(), "suppression releases the preceding companion window");
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    require(suppressedPreview && suppressedPreview->isHidden(),
+            "temporary host interaction suspends the companion window");
     require(settings.setShowOriginalImagePreview(false), "disable preview during host interaction");
     window->setOriginalImagePreviewSuppressed(false);
     require(!window->originalImagePreviewEnabled(), "live setting change disables the preview");
