@@ -3987,7 +3987,8 @@
       "allowedStringValues": [
         "eraser",
         "rectangle-eraser",
-        "brush-eraser"
+        "brush-eraser",
+        "smart-eraser"
       ],
       "defaultJsonType": 3,
       "defaultStringIsNull": false,
@@ -5360,6 +5361,16 @@
       "key": "screenshot/auto_execute_after_text_recognition",
       "maximumListItems": -1,
       "valueKind": "String"
+    },
+    {
+      "allowedStringValues": [],
+      "defaultJsonType": 1,
+      "defaultStringIsNull": false,
+      "defaultValue": false,
+      "integerRange": null,
+      "key": "screenshot/copy_after_recognition_prompt_shown",
+      "maximumListItems": -1,
+      "valueKind": "Boolean"
     },
     {
       "allowedStringValues": [

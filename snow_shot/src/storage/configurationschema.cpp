@@ -705,7 +705,8 @@ constexpr SchemaString kSchemaStrings102[] = {u"table", u"qr"};
                                                                    std::size(kSchemaStrings102)};
 constexpr SchemaString kSchemaStrings103[] = {u"rectangle-filter", u"pen-filter", u"auto-filter"};
 constexpr SchemaAllowedValues kSchemaAllowed34 = {kSchemaStrings103, std::size(kSchemaStrings103)};
-constexpr SchemaString kSchemaStrings104[] = {u"eraser", u"rectangle-eraser", u"brush-eraser"};
+constexpr SchemaString kSchemaStrings104[] = {u"eraser", u"rectangle-eraser", u"brush-eraser",
+                                              u"smart-eraser"};
 constexpr SchemaAllowedValues kSchemaAllowed35 = {kSchemaStrings104, std::size(kSchemaStrings104)};
 constexpr SchemaString kSchemaStrings105[] = {u"rectangle-highlight", u"pen-highlight"};
 constexpr SchemaAllowedValues kSchemaAllowed36 = {kSchemaStrings105, std::size(kSchemaStrings105)};
@@ -1848,6 +1849,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      &kSchemaRange21},
     {u"screenshot/auto_execute_after_text_recognition", stringDefault(u"no_action"),
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed56},
+    {u"screenshot/copy_after_recognition_prompt_shown", booleanDefault(false),
+     ConfigurationValueKind::Boolean},
     {u"screenshot/double_click_action", stringDefault(u"copy"), ConfigurationValueKind::String,
      nullptr, &kSchemaAllowed57},
     {u"screenshot/middle_mouse_button_action", stringDefault(u"pin"),
