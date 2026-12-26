@@ -207,7 +207,7 @@ class StrokeWidthPreviewButton final : public StylePreviewButton {
     }
     void setActiveStrokeWidth(bool active);
     void setMixed(bool mixed);
-    void setTextFallbackEnabled(bool enabled);
+    void setSummary(bool enabled);
     void setPhysicalScale(qreal scale);
     void commitControlScale(const adqt::widgets::AdControlScaleContext& context) override;
 
@@ -222,7 +222,7 @@ class StrokeWidthPreviewButton final : public StylePreviewButton {
     qreal m_physicalScale = 1.0;
     bool m_active = false;
     bool m_mixed = false;
-    bool m_textFallbackEnabled = false;
+    bool m_summary = false;
 };
 
 class NumericValuePreviewButton final : public StylePreviewButton {
@@ -407,6 +407,7 @@ void configureScreenshotToolPaletteTooltip(QWidget* trigger, const char* source)
 
 void configureScreenshotToolPaletteTooltip(QWidget* trigger,
                                            const ScreenshotToolPaletteTranslationText& text);
+void clearScreenshotToolPaletteTooltipSources(QWidget* widget);
 
 void setScreenshotToolPaletteTooltipSource(QWidget* widget, const char* source);
 
