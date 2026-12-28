@@ -130,6 +130,7 @@
 #include "snow_shot/presentation/screenshottoolbarcommands.h"
 #include "snow_shot/presentation/screenshottoolbarpresenter.h"
 #include "snow_shot/presentation/screenshottoolbarwindow.h"
+#include "snow_shot/presentation/screenshotwheelinput.h"
 #include "snow_shot/presentation/screenshottoolcommandworkflow.h"
 #include "snow_shot/presentation/screenrecordingcontroller.h"
 #include "snow_shot/presentation/screenrecordingfolder.h"
@@ -597,9 +598,10 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
         if (m_interaction.setSelectionBackgroundPreviewOpacity(percent))
             m_presentationServices->requestSelectionEffectPresentation();
     }
-    void adjustSelectionBackgroundOpacityFromWheel(int delta) override {
-        updateSelectionBackgroundOpacity(
-            m_selection.backgroundOpacityPercent() + std::clamp(delta, -100, 100), true);
+    void adjustSelectionBackgroundOpacityFromWheel(int steps) override {
+        updateSelectionBackgroundOpacity(snow_shot::presentation::wheelBackgroundPercent(
+                                             m_selection.backgroundOpacityPercent(), steps),
+                                         true);
     }
     void updateSelectionBackgroundOpacity(int percent, bool continuous) {
         if (!canEditSelectionBackground())
@@ -613,11 +615,22 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
                 m_presentationServices->updateOverlayState();
         }
     }
+    void adjustSelectionBackgroundBlurFromWheel(int steps) override {
+        updateSelectionBackgroundBlur(snow_shot::presentation::wheelBackgroundPercent(
+                                          m_selection.backgroundBlurPercent(), steps),
+                                      true);
+    }
     void setSelectionBackgroundBlurPercent(int percent) override {
+        updateSelectionBackgroundBlur(percent, false);
+    }
+    void updateSelectionBackgroundBlur(int percent, bool continuous) {
         const bool clearedPreview = m_interaction.setSelectionBackgroundPreviewBlur(std::nullopt);
         if (canEditSelectionBackground() && m_selection.setBackgroundBlurPercent(percent)) {
             m_selectionSettings->setBackgroundBlurPercent(m_selection.backgroundBlurPercent());
-            m_presentationServices->updateOverlayState();
+            if (continuous)
+                m_presentationServices->requestSelectionEffectPresentation();
+            else
+                m_presentationServices->updateOverlayState();
         } else if (clearedPreview) {
             m_presentationServices->requestSelectionEffectPresentation();
         }
@@ -1117,7 +1130,8 @@ ScreenshotController::Impl::Impl(ScreenshotController& controller,
                     updateSmartSelectionSettingForCurrentSession(
                         smartSelectionModeForCurrentRequest());
                 } else if (key == QStringLiteral("screenshot/capture_ui_in_scrolling_screenshot")) {
-                    if (m_scrollingCaptureController)
+                    if (m_scrollingCaptureController &&
+                        snow_shot::platform::supportsWindowCaptureExclusion())
                         static_cast<void>(m_scrollingCaptureController->restart());
                 } else if (key == QStringLiteral("screenshot/auto_recognize_qr_code")) {
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
@@ -1664,6 +1678,9 @@ bool ScreenshotController::Impl::ensureRecognitionFeature() {
         m_ownedOcrRecognition =
             std::make_unique<ScreenshotOcrRecognitionService>(ocrOptions, &owner);
         m_ocrRecognition = m_ownedOcrRecognition.get();
+        QObject::connect(m_ownedOcrRecognition.get(),
+                         &ScreenshotOcrRecognitionService::switchedToCpuAfterGpuCrash, &owner,
+                         &ScreenshotMessageService::showOcrGpuCrashWarning, Qt::QueuedConnection);
         if (applicationStorage.isInitialized())
             snow_shot::presentation::bindOcrProxyConfiguration(*m_ownedOcrRecognition,
                                                                applicationStorage.configuration());
@@ -2722,7 +2739,7 @@ void ScreenshotController::Impl::prepareRecaptureWindows(quint64 generation) {
 #else
 
 #if defined(Q_OS_WIN) || defined(_WIN32)
-    if (snow_shot::platform::windows::supportsWindowCaptureExclusion()) {
+    if (snow_shot::platform::supportsWindowCaptureExclusion()) {
         m_recaptureExclusion = std::make_unique<snow_shot::presentation::WindowCaptureExclusion>(
             snow_shot::platform::windows::setWindowExcludedFromCapture);
         m_recaptureInputTransparency =
@@ -3169,7 +3186,7 @@ void ScreenshotController::Impl::enableCopyAfterRecognitionFromToolbar() {
             "With this option enabled, starting text recognition in the screenshot window will "
             "immediately end the current screenshot session. Once recognition is complete, the "
             "recognized text will be copied to the clipboard. You can change this behavior later "
-            "under “Auto execute after text recognition” in the screenshot settings."));
+            "under “Auto execute after text recognition” in the screenshot settings"));
         modal->setRejectText(QCoreApplication::translate("ScreenshotController", "Cancel"));
         modal->setAcceptText(
             QCoreApplication::translate("ScreenshotController", "Copy and end screenshot"));
@@ -3550,7 +3567,8 @@ bool ScreenshotController::Impl::requestScrollingScreenshot(ScreenshotScrollingR
         }
         m_toolbarPresenter->hideSelectionToolbar();
         const snow_shot::storage::ScreenshotSettings settings;
-        if (settings.captureUiInScrollingScreenshot() && !m_scrollingInterfaceAcknowledged &&
+        if (snow_shot::platform::supportsWindowCaptureExclusion() &&
+            settings.captureUiInScrollingScreenshot() && !m_scrollingInterfaceAcknowledged &&
             !settings.scrollingInterfacePromptAcknowledged() &&
             m_scrollingCaptureController->initialUiOverlapsSelection(m_selection.pixelSelection(),
                                                                      mode)) {
@@ -3618,7 +3636,7 @@ void ScreenshotController::Impl::showScrollingInterfacePrompt(
             "The current selection may capture the screenshot toolbar or the scrolling screenshot "
             "thumbnail preview. Exclude these elements from the scrolling screenshot? If you’re "
             "using Remote Desktop, excluding them may make them disappear from your view and "
-            "prevent you from using them."));
+            "prevent you from using them"));
         modal->setAcceptText(QCoreApplication::translate("ScreenshotController", "Hide interface"));
         modal->setRejectText(
             QCoreApplication::translate("ScreenshotController", "I’m using Remote Desktop"));

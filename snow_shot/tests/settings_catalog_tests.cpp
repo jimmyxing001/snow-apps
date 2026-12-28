@@ -1,5 +1,6 @@
 #include "snow_shot/presentation/settings/settingscatalog.h"
 #include "snow_shot/app/distribution.h"
+#include "snow_shot/platform/windowcaptureexclusion.h"
 #include "snow_shot/ocrtextoptions.h"
 #include "snow_shot/presentation/settings/settingsregistry.h"
 #include "snow_shot/presentation/settings/settingssearchindex.h"
@@ -1230,7 +1231,7 @@ void builtInCatalogIsCompleteAndValid() {
                 QStringLiteral("Export recognition result as image") &&
             recognitionSave.description.translated() ==
                 QStringLiteral("Include recognition results when exporting an image with the text "
-                               "recognition tool active.") &&
+                               "recognition tool active") &&
             std::get<settings::SettingsSwitchDefinition>(recognitionSave.payload).binding ==
                 settings::SettingsSwitchBinding::SaveRecognitionResultAsImage &&
             storage::ConfigurationSchema::defaultValue(recognitionSave.configurationKey).toBool(),
@@ -1405,7 +1406,7 @@ void builtInCatalogIsCompleteAndValid() {
             firstToolbarGroupButton->description.translated() ==
                 QStringLiteral("Each group's main button shows the active tool's icon and tooltip. "
                                "When the group has no active tool, it shows the first item in its "
-                               "popover.") &&
+                               "popover") &&
             std::get<settings::SettingsSwitchDefinition>(firstToolbarGroupButton->payload)
                     .binding ==
                 settings::SettingsSwitchBinding::DrawingAlwaysShowFirstToolbarGroupButton &&
@@ -4397,6 +4398,23 @@ void memoryOptimizationPolicyCatalog() {
 } // namespace
 
 void captureApiCatalog() {
+    {
+        const bool supported = snow_shot::platform::supportsWindowCaptureExclusion();
+        const auto registry = settings::buildBuiltInSettingsRegistry();
+        require(registry.isValid(), "capture support must leave a valid settings registry");
+        for (const auto binding :
+             {settings::SettingsSwitchBinding::ScreenRecordingCaptureToolbar,
+              settings::SettingsSwitchBinding::ScreenshotCaptureUiInScrollingScreenshot}) {
+            require((registry.fieldForSwitch(binding) != nullptr) == supported,
+                    "only supported systems expose capture exclusion options");
+        }
+        require(registry.field(QStringLiteral("screenshot.capture-cursor")),
+                "cursor capture remains available independently of window exclusion");
+#ifdef Q_OS_WIN
+        require(registry.field(QStringLiteral("screen-recording.api-mode")),
+                "older Windows systems retain the recording API selector");
+#endif
+    }
     const auto& catalog = settings::builtInSettingsRegistry().catalog();
     const auto* screenshot =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("capture-compatibility"),

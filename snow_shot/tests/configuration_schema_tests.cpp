@@ -154,8 +154,10 @@ void publicMetadataMatchesOriginal(const QJsonArray& metadata,
         }
 #endif
         if (includeEntry(key) && key != snow_shot::storage::radialMenuButtonSizeKey() &&
-            key != u"screenshot_ui/toolbar_tooltip_delay" && !historyViewModeKeys().contains(key) &&
-            !selectionOffsetKeys().contains(key) && !key.startsWith(u"silent_execution/"))
+            key != u"screenshot_ui/toolbar_tooltip_delay" &&
+            key != u"screen_recording/merge_consecutive_text" &&
+            !historyViewModeKeys().contains(key) && !selectionOffsetKeys().contains(key) &&
+            !key.startsWith(u"silent_execution/") && key != u"image_editing/crop_effect")
             actual.append(entry);
     }
     QFile file(QString::fromUtf8(SNOW_SCHEMA_BASELINE_JSON));
@@ -375,6 +377,12 @@ void cloudSyncConfiguration() {
     using namespace snow_shot::storage;
     const auto& keys = cloudSettingKeys();
     const QSet<QString> unique(keys.cbegin(), keys.cend());
+    const auto cropKey = QStringLiteral("image_editing/crop_effect");
+    require(ConfigurationSchema::defaultValue(cropKey) == QJsonObject{} &&
+                ConfigurationSchema::normalize(cropKey, QJsonObject{{QStringLiteral("size"), 12}})
+                    .valid &&
+                !unique.contains(cropKey),
+            "crop preferences are stored as a local object in both editions");
     const auto shutterOnExportKey = QStringLiteral("screenshot/play_shutter_sound_on_export");
     const auto ignoredPinExportKey =
         QStringLiteral("pin_to_screen/ignore_image_processing_on_export");
@@ -794,6 +802,11 @@ int main(int argc, char** argv) {
     }
 #endif
     publicMetadataMatchesOriginal(before);
+    const auto mergeText = QStringLiteral("screen_recording/merge_consecutive_text");
+    require(ConfigurationSchema::defaultValue(mergeText) == false &&
+                ConfigurationSchema::normalize(mergeText, true).valid &&
+                !ConfigurationSchema::normalize(mergeText, QStringLiteral("true")).valid,
+            "consecutive text grouping is an opt-in boolean in both editions");
     toolbarTooltipDelayIsValidatedAndPersisted();
     historyViewModesAreValidatedAndPersisted();
     customLayoutSettingsAreValidated();

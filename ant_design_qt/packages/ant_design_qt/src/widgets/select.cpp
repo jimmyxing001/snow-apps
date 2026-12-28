@@ -206,9 +206,9 @@ QString defaultSelectAccessibleDescription(const AdSelect* select) {
   }
 
   if (select->mode() == AdSelect::Mode::Single) {
-    return AdSelect::tr("Use arrow keys to browse options.");
+    return AdSelect::tr("Use arrow keys to browse options");
   }
-  return AdSelect::tr("Use arrow keys to browse options and Space to toggle selection.");
+  return AdSelect::tr("Use arrow keys to browse options and Space to toggle selection");
 }
 
 QString selectAccessibleValueText(const AdSelect* select) {
@@ -1886,6 +1886,17 @@ void AdSelect::setAllowClear(bool value) {
   allowClear_ = value;
   updateClearButton();
   emit allowClearChanged(allowClear_);
+}
+
+bool AdSelect::selectionTooltipEnabled() const { return selectionTooltipEnabled_; }
+
+void AdSelect::setSelectionTooltipEnabled(bool value) {
+  if (selectionTooltipEnabled_ == value) {
+    return;
+  }
+  selectionTooltipEnabled_ = value;
+  updateDisplay();
+  emit selectionTooltipEnabledChanged(value);
 }
 
 bool AdSelect::loading() const { return loading_; }
@@ -3873,7 +3884,7 @@ void AdSelect::rebuildTagWidgets() {
     const QString displayText =
         tagLabelMetrics.elidedText(text, Qt::ElideRight, textAvailableWidth);
     label->setText(displayText);
-    label->setToolTip(displayText != text ? text : QString());
+    label->setToolTip(selectionTooltipEnabled_ && displayText != text ? text : QString());
     setWidgetFixedHeightIfChanged(label, std::max(1, tagHeight - tagBorderWidth * 2));
     chipLayout->addWidget(label);
 
@@ -3985,7 +3996,8 @@ void AdSelect::rebuildTagWidgets() {
   }
 
   tagsContainer_->setVisible(true);
-  tagsContainer_->setToolTip(labels.join(QStringLiteral(", ")));
+  tagsContainer_->setToolTip(selectionTooltipEnabled_ ? labels.join(QStringLiteral(", "))
+                                                      : QString());
 }
 
 bool AdSelect::suffixButtonTriggersPopup() const {
@@ -4285,7 +4297,7 @@ void AdSelect::updateDisplay() {
       lineEdit_->setText(targetText);
     }
     lineEdit_->setPlaceholderText(placeholder_);
-    lineEdit_->setToolTip(label);
+    lineEdit_->setToolTip(selectionTooltipEnabled_ ? label : QString());
     lineEdit_->setTextMargins(0, 0, 0, 0);
     resetWidgetHeightConstraintsIfChanged(lineEdit_);
     if (placeholderLabel_) {

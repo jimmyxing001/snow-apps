@@ -776,6 +776,9 @@ set(SNOW_SHOT_STORAGE_SOURCES
     src/storage/preparedpngimage.cpp
     src/storage/mouseoperations.cpp
     src/storage/settingsadapters.cpp
+    include/snow_shot/imagecropeffect.h
+    include/snow_shot/storage/imageeditingsettings.h
+    src/storage/imageeditingsettings.cpp
     include/snow_shot/storage/radialmenusettings.h
     src/storage/radialmenusettings.cpp
     src/storage/storagedirectoryutils_p.h
@@ -2086,7 +2089,19 @@ else()
     endif()
 endif()
 
+set(SNOW_SHOT_PALETTE_EDITOR_SOURCES
+    src/presentation/tools/screenshottoolpalettestylecontrols.cpp
+    src/presentation/tools/screenshottoolpalettestylecomponents.cpp
+    src/presentation/tools/screenshottoolpalettestylemodel.cpp
+    src/presentation/tools/screenshottoolpalettestylepresets.cpp
+    src/presentation/tools/imagecropcontrols.h
+    src/presentation/tools/imagecropcontrols.cpp)
+
 set(SNOW_SHOT_IMAGE_EDITING_SOURCES
+    include/snow_shot/presentation/imagecropedges.h
+    src/presentation/imageediting/imagecropedges.cpp
+    include/snow_shot/presentation/imagecroppreview.h
+    src/presentation/imageediting/imagecroppreview.cpp
     include/snow_shot/presentation/imageeditingdocument.h
     include/snow_shot/presentation/imageeditingerror.h
     include/snow_shot/presentation/imageeditingcanvas.h
@@ -2287,10 +2302,7 @@ set(PROJECT_CXX_SOURCES
     src/presentation/tools/screenshottoolcommandworkflow.cpp
     src/presentation/tools/screenshottoolbarmainpanel.cpp
     src/presentation/tools/screenshottoolpalettebuttons.cpp
-    src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-    src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-    src/presentation/tools/screenshottoolpalettestylemodel.cpp
-    src/presentation/tools/screenshottoolpalettestylepresets.cpp
+    ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
     src/presentation/tools/screenshottoolpalette.cpp
     src/presentation/recording/recordingaudiogainpopover.cpp
     src/presentation/recording/recordingaudiogainpopover.h
@@ -5870,10 +5882,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/recording/recordingaudiogainpopover.h
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
     )
     if(MSVC)
         set_property(SOURCE tests/screenshot_pinned_window_tests.cpp APPEND PROPERTY
@@ -7451,10 +7460,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/services/languagemanager.cpp
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -7473,6 +7479,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         ant_design_icons_qt
         ant_design_qt
         Qt6::Widgets
+        Qt6::Test
         snow_draw_qt
     )
     target_sources(snow-shot-screenshot-tool-palette-tests PRIVATE
@@ -7805,10 +7812,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -7888,10 +7892,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -8023,10 +8024,7 @@ if(SNOW_SHOT_BUILD_TESTS)
             src/presentation/tools/screenshottoolbarmainpanel.cpp
             src/presentation/tools/screenshottoolpalettebuttons.cpp
             src/presentation/tools/screenshottoolpalettehost.cpp
-            src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-            src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-            src/presentation/tools/screenshottoolpalettestylemodel.cpp
-            src/presentation/tools/screenshottoolpalettestylepresets.cpp
+            ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
             src/presentation/tools/screenshottoolpalette.cpp
             src/presentation/recording/recordingaudiogainpopover.cpp
             src/presentation/recording/recordingaudiogainpopover.h
@@ -8085,10 +8083,7 @@ if(SNOW_SHOT_BUILD_TESTS)
             src/presentation/tools/screenshottoolbarmainpanel.cpp
             src/presentation/tools/screenshottoolpalettebuttons.cpp
             src/presentation/tools/screenshottoolpalettehost.cpp
-            src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-            src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-            src/presentation/tools/screenshottoolpalettestylemodel.cpp
-            src/presentation/tools/screenshottoolpalettestylepresets.cpp
+            ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
             src/presentation/tools/screenshottoolpalette.cpp
             src/presentation/recording/recordingaudiogainpopover.cpp
             src/presentation/recording/recordingaudiogainpopover.h
@@ -8149,10 +8144,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -8255,10 +8247,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -9314,10 +9303,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         src/presentation/styles/themecolorscheme.cpp
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -11324,10 +11310,7 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/tools/screenshottoolbarmainpanel.cpp
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
         src/presentation/tools/screenshottoolpalette.cpp
         src/presentation/recording/recordingaudiogainpopover.cpp
         src/presentation/recording/recordingaudiogainpopover.h
@@ -11563,10 +11546,7 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/recording/recordingaudiogainpopover.h
         src/presentation/tools/screenshottoolpalettebuttons.cpp
         src/presentation/tools/screenshottoolpalettehost.cpp
-        src/presentation/tools/screenshottoolpalettestylecontrols.cpp
-        src/presentation/tools/screenshottoolpalettestylecomponents.cpp
-        src/presentation/tools/screenshottoolpalettestylemodel.cpp
-        src/presentation/tools/screenshottoolpalettestylepresets.cpp
+        ${SNOW_SHOT_PALETTE_EDITOR_SOURCES}
     )
     target_include_directories(snow-shot-file-pin-batch-performance-benchmark PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -11686,21 +11666,21 @@ if(SNOW_SHOT_BUILD_BENCHMARKS AND TARGET snow-shot-screen-recording-area-window-
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
-# Synthetic MP4 recordings exercise playback overlays without desktop capture permissions.
+# Synthetic recordings and overlay benchmarks run without desktop capture permissions.
 if(SNOW_SHOT_BUILD_BENCHMARKS AND (WIN32 OR APPLE))
-    set(_snow_postprocessing_benchmark_environment)
+    set(_snow_recording_benchmark_environment)
     if(WIN32)
-        snow_windows_rust_environment(_snow_postprocessing_benchmark_environment
+        snow_windows_rust_environment(_snow_recording_benchmark_environment
             "${SNOW_SHOT_RUST_TARGET}")
-        list(APPEND _snow_postprocessing_benchmark_environment
+        list(APPEND _snow_recording_benchmark_environment
             "LIBCLANG_PATH=${SNOW_SHOT_LIBCLANG_DIR}")
     else()
-        list(APPEND _snow_postprocessing_benchmark_environment
+        list(APPEND _snow_recording_benchmark_environment
             "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
             "CARGO_PROFILE_RELEASE_DEBUG=2")
     endif()
     add_custom_target(snow-shot-recording-postprocessing-export-performance-benchmark
-        COMMAND "${CMAKE_COMMAND}" -E env ${_snow_postprocessing_benchmark_environment}
+        COMMAND "${CMAKE_COMMAND}" -E env ${_snow_recording_benchmark_environment}
             "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
             "FFMPEG_DIR=${SNOW_FFMPEG_ROOT}"
             "${CARGO_EXECUTABLE}" build --locked --release
@@ -11711,7 +11691,24 @@ if(SNOW_SHOT_BUILD_BENCHMARKS AND (WIN32 OR APPLE))
             --example native_effects_compositor_benchmark
         WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
         USES_TERMINAL VERBATIM)
-    unset(_snow_postprocessing_benchmark_environment)
+    add_custom_target(snow-shot-recording-effects-performance-benchmark
+        COMMAND "${CMAKE_COMMAND}" -E env ${_snow_recording_benchmark_environment}
+            "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
+            "${CARGO_EXECUTABLE}" build --locked --release
+            --target ${SNOW_SHOT_RUST_TARGET}
+            --package snow-recording-effects --features bench-timing --example effects_benchmark
+        WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
+        USES_TERMINAL VERBATIM)
+    if(SNOW_SHOT_BUILD_TESTS)
+        add_test(NAME snow-shot-recording-effects-rasterization-benchmark
+            COMMAND "${SNOW_RUST_CARGO_TARGET_DIR}/${SNOW_SHOT_RUST_TARGET}/release/examples/effects_benchmark${CMAKE_EXECUTABLE_SUFFIX}")
+        set_tests_properties(snow-shot-recording-effects-rasterization-benchmark PROPERTIES
+            LABELS "benchmark" RUN_SERIAL TRUE TIMEOUT 90)
+        if(WIN32)
+            set_property(TEST snow-shot-recording-effects-rasterization-benchmark APPEND PROPERTY LABELS windows)
+        endif()
+    endif()
+    unset(_snow_recording_benchmark_environment)
 endif()
 
 # The same fixed-frame encoder experiment validates VideoToolbox on macOS.
@@ -11850,14 +11847,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
         VERBATIM
     )
 
-    add_custom_target(snow-shot-recording-effects-performance-benchmark
-        COMMAND "${CMAKE_COMMAND}" -E env ${_snow_shot_benchmark_environment}
-            "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
-            "${CARGO_EXECUTABLE}" build --locked --release
-            --target ${SNOW_SHOT_RUST_TARGET}
-            --package snow-recording-effects --example effects_benchmark
-        WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
-        USES_TERMINAL VERBATIM)
     if(WIN32 AND TARGET snow-shot-screen-recording-controller-tests)
         target_sources(snow-shot-screen-recording-controller-tests PRIVATE
             tests/recording_effects_performance_benchmark.cpp)
@@ -11871,10 +11860,6 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
             LABELS "benchmark;interactive;windows" RUN_SERIAL TRUE TIMEOUT 90
             ENVIRONMENT "QT_QPA_PLATFORM=windows"
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SNOW_FFMPEG_ROOT}/bin")
-        add_test(NAME snow-shot-recording-effects-rasterization-benchmark
-            COMMAND "${SNOW_RUST_CARGO_TARGET_DIR}/${SNOW_SHOT_RUST_TARGET}/release/examples/effects_benchmark.exe")
-        set_tests_properties(snow-shot-recording-effects-rasterization-benchmark PROPERTIES
-            LABELS "benchmark;windows" RUN_SERIAL TRUE TIMEOUT 90)
     endif()
 
     # Measures the recording window startup phases (controller open ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¾ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ windows
@@ -13170,9 +13155,39 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-selection-render-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" LABELS "unit")
 endif()
 
-add_library(snow_shot_window_presentation STATIC src/platform/windowpresentation.cpp)
+add_library(snow_shot_window_presentation STATIC
+    src/platform/windowpresentation.cpp
+    src/platform/windowcaptureexclusionsupport.cpp)
 target_include_directories(snow_shot_window_presentation PUBLIC include)
 target_link_libraries(snow_shot_window_presentation PUBLIC Qt6::Widgets)
+if(SNOW_SHOT_BUILD_TESTS)
+    target_compile_definitions(snow_shot_window_presentation PRIVATE SNOW_SHOT_TEST_HOOKS=1)
+    # Exercise each immutable platform profile in its own process, including the
+    # settings singleton and all widgets created before the first capture.
+    function(snow_shot_test_without_exclusion name)
+        snow_shot_offscreen_qpa_environment(_offscreen)
+        add_test(NAME snow-shot-unsupported-${name}-tests COMMAND ${ARGN})
+        set_tests_properties(snow-shot-unsupported-${name}-tests PROPERTIES
+            LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 60
+            ENVIRONMENT "${_offscreen};SNOW_SHOT_TEST_WINDOW_EXCLUSION=0"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endfunction()
+    snow_shot_test_without_exclusion(capture-settings
+        snow-shot-screen-recording-controller-tests --settings-dialog-only)
+    snow_shot_test_without_exclusion(capture-api-catalog
+        snow-shot-settings-catalog-tests --capture-api-only)
+    snow_shot_test_without_exclusion(capture-reset snow-shot-window-element-api-tests)
+    snow_shot_test_without_exclusion(scrolling-capture-settings
+        snow-shot-scrolling-capture-settings-tests)
+    snow_shot_test_without_exclusion(scrolling-interface snow_shot --scrolling-interface-tests)
+    snow_shot_test_without_exclusion(scrolling-toolbar
+        snow-shot-screenshot-tool-palette-tests --scrolling-only)
+    set_property(TEST snow-shot-settings-catalog-tests snow-shot-capture-api-catalog-tests
+        snow-shot-window-element-api-tests
+        snow-shot-recording-settings-dialog-tests snow-shot-scrolling-capture-settings-tests
+        snow-shot-scrolling-interface-tests snow-shot-scrolling-toolbar-tests
+        APPEND PROPERTY ENVIRONMENT "SNOW_SHOT_TEST_WINDOW_EXCLUSION=1")
+endif()
 snow_shot_link_macos_window_platform(snow_shot_window_presentation)
 if(WIN32)
     target_link_libraries(snow_shot_window_presentation PRIVATE user32)
@@ -13180,6 +13195,18 @@ endif()
 snow_shot_register_source_capability(window_presentation
     FULL_TARGET snow_shot_window_presentation MINI_TARGET snow_shot_window_presentation)
 snow_shot_source_requires(window_presentation SOURCES
+    src/platform/windows/windowchrome.cpp
+    src/presentation/capture/screenshotscrollingthumbnailwidget.cpp
+    src/presentation/recording/screenrecordingareawindow.cpp
+    src/presentation/recording/screenrecordingtoolbarwindow.cpp
+    src/presentation/toolbar/screenshottoolbarwindow.cpp
+    tests/window_capture_exclusion_tests.cpp
+    tests/capture_composition_tests.cpp
+    src/presentation/capture/screenshotscrollingcapturecontroller.cpp
+    src/presentation/recording/screenrecordingcontroller.cpp
+    src/presentation/services/screenshotcontroller.cpp
+    src/presentation/settings/settingscatalog.cpp
+    src/presentation/tools/screenshottoolpalette.cpp
     src/presentation/overlay/screenshotoverlaywindow.cpp
     src/presentation/tools/screenshotfloatingtoolpalettewindow.cpp
     src/presentation/ocr/screenshotoriginalimagepreviewwindow.cpp
@@ -13188,6 +13215,7 @@ snow_shot_source_requires(window_presentation SOURCES
 if(WIN32)
     add_library(snow_shot_capture_exclusion_composition STATIC
         src/platform/windows/captureexclusioncomposition.cpp)
+    target_include_directories(snow_shot_capture_exclusion_composition PRIVATE include)
     target_link_libraries(snow_shot_capture_exclusion_composition
         PUBLIC Qt6::Widgets PRIVATE Qt6::GuiPrivate user32 gdi32)
 
@@ -13196,6 +13224,7 @@ if(WIN32)
         MINI_TARGET snow_shot_capture_exclusion_composition)
     snow_shot_source_requires(capture_exclusion_composition SOURCES
         src/platform/windows/windowchrome.cpp
+        tests/screen_recording_follow_performance_benchmark.cpp
         tests/window_capture_exclusion_tests.cpp)
 endif()
 

@@ -664,6 +664,27 @@ QStringList desktopMessages(adqt::widgets::AdMessage::Type type) {
     return messages;
 }
 
+void ocrGpuCrashWarning() {
+    using Type = adqt::widgets::AdMessage::Type;
+    ScreenshotController controller;
+    // Create the lazy OCR service without an overlay or an actual recognition request.
+    ScreenshotSelectionParams params;
+    params.selection = QRect(10, 10, 60, 40);
+    ScreenshotControllerTestAccess::prepareSelection(controller, fixture(), params);
+    ScreenshotControllerTestAccess::commands(controller).setOcrTool();
+    auto* service = controller.findChild<ScreenshotOcrRecognitionService*>();
+    require(service != nullptr, "the standalone controller must own its OCR service");
+    adqt::widgets::AdMessageService::destroyAll();
+    emit service->switchedToCpuAfterGpuCrash();
+    waitUntil([] { return !desktopMessages(Type::Warning).isEmpty(); },
+              "GPU recovery must show a desktop warning even without a capture window");
+    require(desktopMessages(Type::Warning) ==
+                QStringList{QStringLiteral("Hardware acceleration failed. Text recognition will "
+                                           "use the CPU until Snow Shot restarts")},
+            "GPU recovery must display one CPU switch warning");
+    adqt::widgets::AdMessageService::destroyAll();
+}
+
 void ocrCopyReportsStartupFailure() {
     using Action = ScreenshotController::CaptureAction;
     using Origin = ScreenshotController::CaptureOrigin;
@@ -7888,12 +7909,22 @@ void selectionBackgroundBlurUsesCommittedCapturePreferences() {
                 settings.backgroundBlurPercent() == 61 && selection.backgroundOpacityPercent() == 0,
             "a blur commit updates the result style and preferences at zero opacity");
 
+    commands.adjustSelectionBackgroundBlurFromWheel(2);
+    commands.adjustSelectionBackgroundOpacityFromWheel(1);
+    require(selection.backgroundBlurPercent() == 80 && settings.backgroundBlurPercent() == 80 &&
+                selection.backgroundOpacityPercent() == 10 &&
+                settings.backgroundOpacityPercent() == 10,
+            "background wheels snap the live selection and store both changes before presentation");
+    commands.adjustSelectionBackgroundBlurFromWheel(-1);
+    commands.adjustSelectionBackgroundOpacityFromWheel(-1);
+    require(selection.backgroundBlurPercent() == 70 && selection.backgroundOpacityPercent() == 0,
+            "a second wheel uses the latest selection before the toolbar refreshes");
     commands.previewSelectionBackgroundBlur(84);
     selection.reset();
     interaction.beginCapture();
     Access::restoreSelectionPreferences(controller);
     require(!interaction.selectionBackgroundPreviewBlur() &&
-                selection.backgroundBlurPercent() == 61 &&
+                selection.backgroundBlurPercent() == 70 &&
                 selection.backgroundOpacityPercent() == 0,
             "capture initialization restores the committed blur and clears the abandoned preview");
 }
@@ -8924,6 +8955,7 @@ int runScreenshotControllerClipboardTests(int argc, char** argv) {
         if (resultCopy) {
             failedWriteAfterClipboardClearReportsError();
             captureResultCopyEntryPoints();
+            ocrGpuCrashWarning();
             backgroundRecognitionMessages();
 #if !SNOW_SHOT_EDITION_MINI
             backgroundToolMessages();
