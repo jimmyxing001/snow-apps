@@ -2695,14 +2695,16 @@ void dynamicToolbarLabelsUseEveryTranslationCatalog() {
                 "the recording popover trigger must retranslate its accessible name");
         const QString cursorLabel =
             QCoreApplication::translate("ScreenshotToolPalette", "Show cursor");
-        require(cursorLabel != QStringLiteral("Show cursor") &&
-                    cursorButton->toolTip().startsWith(cursorLabel),
-                "Show Cursor must retranslate with its configurable shortcut");
+        const auto cursorContent = adqt::widgets::AdTooltip::widgetContent(cursorButton);
+        require(cursorLabel != QStringLiteral("Show cursor") && cursorContent.text == cursorLabel &&
+                    !cursorContent.shortcut.isEmpty(),
+                "Show cursor must retranslate while retaining its shortcut badge");
         cursorPalette.setCursorAvailable(false);
         cursorPalette.refreshShortcutTooltips();
         const QString unavailable = QCoreApplication::translate(
             "ScreenshotToolPalette", "Cursor data is unavailable for this screenshot");
         require(cursorButton->toolTip() == unavailable &&
+                    adqt::widgets::AdTooltip::widgetContent(cursorButton).shortcut.isEmpty() &&
                     cursorButton->accessibleName() == cursorLabel &&
                     cursorButton->accessibleDescription() == unavailable &&
                     !cursorButton->isEnabled(),
@@ -4217,7 +4219,7 @@ void pinHoverDoesNotSurviveCaptureEnd() {
 
 bool tooltipShowsWidgetContent(const adqt::widgets::AdTooltip* tooltip, QWidget* target) {
     const auto content = adqt::widgets::AdTooltip::widgetContent(target);
-    return tooltip->isVisible() && tooltip->targetWidget() == target &&
+    return tooltip->isVisible() && tooltip->targetWidget() == target && !tooltip->arrowVisible() &&
            tooltip->text() == content.text && tooltip->shortcutText() == content.shortcut;
 }
 
@@ -4396,8 +4398,8 @@ void groupedDrawingOptionsShowShortcutTooltips() {
             const auto content = adqt::widgets::AdTooltip::widgetContent(trigger);
             require(content.text == trigger->accessibleName() &&
                         content.displayText() == expected &&
-                        adqt::widgets::AdTooltip::widgetContent(button).shortcut.isEmpty(),
-                    "only the main drawing trigger may render its shortcut in a badge");
+                        adqt::widgets::AdTooltip::widgetContent(button) == content,
+                    "drawing options and their main trigger must share the same shortcut badge");
             for (auto* target : {trigger, button}) {
                 const QPoint center = target->rect().center();
                 if (target == trigger) {
@@ -4513,10 +4515,10 @@ void groupedActionOptionsShowShortcutTooltips() {
                         "action trigger should retain the selected command's tooltip");
                 button = popoverButtonWithTooltip(popover, expected.toUtf8().constData());
                 require(button != nullptr, "reopened popup must expose the selected command");
-                require(adqt::widgets::AdTooltip::widgetContent(button).shortcut.isEmpty() &&
-                            adqt::widgets::AdTooltip::widgetContent(trigger).text ==
-                                trigger->accessibleName(),
-                        "only the main action trigger separates the shortcut from its title");
+                const auto content = adqt::widgets::AdTooltip::widgetContent(trigger);
+                require(content.text == trigger->accessibleName() &&
+                            adqt::widgets::AdTooltip::widgetContent(button) == content,
+                        "action options and their main trigger must share the same shortcut badge");
                 for (auto* target : {trigger, button}) {
                     const QPoint center = target->rect().center();
                     if (target == trigger) {
@@ -4595,6 +4597,15 @@ void screenshotActionTooltipsUseConfiguredShortcuts() {
     const snow_shot::storage::ScreenshotShortcutSettings shortcutSettings;
     const snow_shot::shortcuts::ShortcutBindingMap originalShortcuts =
         shortcutSettings.allShortcuts();
+    const auto copyId = QStringLiteral("copy_to_clipboard");
+    require(shortcutSettings.setShortcuts(copyId, {QStringLiteral("F8"), QStringLiteral("F9")}) &&
+                copy->toolTip() == shortcutTooltip(QStringLiteral("Copy to clipboard"),
+                                                   {QStringLiteral("F8"), QStringLiteral("F9"),
+                                                    QStringLiteral("Enter")}) &&
+                shortcutSettings.setShortcuts(copyId, {}) &&
+                copy->toolTip() ==
+                    shortcutTooltip(QStringLiteral("Copy to clipboard"), {QStringLiteral("Enter")}),
+            "the screenshot badge keeps Enter alongside two, one or zero configurable shortcuts");
     require(shortcutSettings.setShortcuts(QStringLiteral("pin_to_screen"),
                                           {QStringLiteral("Ctrl++"), QStringLiteral("Num+1")}),
             "pin shortcut fixture must support a non-default mapping");
@@ -6863,6 +6874,7 @@ void pinnedActionLayoutUsesGenericStacks() {
     options.showTextTranslationTool = options.showImageConversionTools = true;
     options.showSaveButton = options.saveButtonWithResultActions = true;
     options.showImageEditingAction = true;
+    options.showOpenInAnotherAppAction = true;
     options.showAirDropButton = true;
     options.actions = ScreenshotToolPalette::CopyAction | ScreenshotToolPalette::ConfirmAction;
     options.actionToolsLayoutKind = kind;
@@ -6875,11 +6887,11 @@ void pinnedActionLayoutUsesGenericStacks() {
                                       {translation}},
                                      {}};
     expected.positions.append({QStringLiteral("separator")});
-    QStringList saveStack{QStringLiteral("image-editing"), QStringLiteral("upload-to-cloud"),
-                          QStringLiteral("print"), QStringLiteral("quick-save"),
-                          QStringLiteral("save-as-file")};
+    QStringList saveStack{QStringLiteral("open-in-another-app"), QStringLiteral("image-editing"),
+                          QStringLiteral("upload-to-cloud"),     QStringLiteral("print"),
+                          QStringLiteral("quick-save"),          QStringLiteral("save-as-file")};
 #ifdef Q_OS_MACOS
-    saveStack.insert(2, QStringLiteral("airdrop"));
+    saveStack.insert(3, QStringLiteral("airdrop"));
 #endif
     expected.positions.append(saveStack);
     expected.positions.append({QStringLiteral("copy")});
@@ -7264,9 +7276,10 @@ void quickSaveStacksAndLayoutMigration() {
     const QString quick = QStringLiteral("quick-save");
     const QString save = QStringLiteral("save-as-file");
     const QString edit = QStringLiteral("image-editing");
-    QStringList storedSaveStack{edit, cloud, print, quick, save};
+    const QString open = QStringLiteral("open-in-another-app");
+    QStringList storedSaveStack{open, edit, cloud, print, quick, save};
 #ifdef Q_OS_MACOS
-    storedSaveStack.insert(2, QStringLiteral("airdrop"));
+    storedSaveStack.insert(3, QStringLiteral("airdrop"));
 #endif
     const auto positionFor = [](const ScreenshotToolbarLayout& layout,
                                 const QString& item) -> qsizetype {
@@ -7280,10 +7293,30 @@ void quickSaveStacksAndLayoutMigration() {
     const auto savePosition = [&](const ScreenshotToolbarLayout& layout) {
         return positionFor(layout, save);
     };
+    {
+        const auto editor = ScreenshotToolbarLayoutKind::ImageEditingActionTools;
+        const snow_shot::storage::ScreenshotToolbarSettings settings;
+        const auto previous = settings.layout(editor);
+        const auto restore = qScopeGuard([&] { settings.setLayout(editor, previous); });
+        const auto defaults = normalizedLayout({}, editor);
+        auto expected = storedSaveStack;
+        expected.removeAll(edit);
+        auto existing = defaults;
+        existing.positions[savePosition(existing)].removeAll(open);
+        require(defaults.positions.at(savePosition(defaults)) == expected &&
+                    normalizedLayout(existing, editor) == defaults &&
+                    settings.setLayout(editor, existing) && settings.layout(editor) == defaults,
+                "old editor layouts gain Open in another app at the right end of the save group");
+        existing.hidden.append(open);
+        require(normalizedLayout(existing, editor) == existing &&
+                    settings.setLayout(editor, existing) && settings.layout(editor) == existing,
+                "an explicitly hidden editor action stays hidden");
+    }
     auto legacy = normalizedLayout(ScreenshotToolbarLayout{}, kind);
     for (auto& position : legacy.positions) {
         position.removeAll(quick);
         position.removeAll(edit);
+        position.removeAll(open);
     }
     const auto upgraded = normalizedLayout(legacy, kind);
     require(upgraded.positions.at(savePosition(upgraded)) == storedSaveStack &&
@@ -7294,14 +7327,14 @@ void quickSaveStacksAndLayoutMigration() {
     custom.positions[savePosition(custom)].prepend(QStringLiteral("record-screen"));
     const auto customUpgraded = normalizedLayout(custom, kind);
     auto expectedCustomStack = storedSaveStack;
-    expectedCustomStack.insert(1, QStringLiteral("record-screen"));
+    expectedCustomStack.insert(2, QStringLiteral("record-screen"));
     require(customUpgraded.positions.at(savePosition(customUpgraded)) == expectedCustomStack,
             "legacy save actions join the user's custom stack in popover order");
     legacy.positions.removeAt(savePosition(legacy));
     legacy.hidden = {save};
     const auto hidden = normalizedLayout(legacy, kind);
     require(hidden.hidden.contains(save) && hidden.hidden.contains(quick) &&
-                hidden.hidden.contains(edit),
+                hidden.hidden.contains(edit) && hidden.hidden.contains(open),
             "hiding Save in a legacy layout hides the new save actions");
     auto explicitLayout = upgraded;
     explicitLayout.positions[savePosition(explicitLayout)].removeAll(quick);
@@ -7313,17 +7346,17 @@ void quickSaveStacksAndLayoutMigration() {
     require(normalizedLayout(explicitLayout, kind) == explicitLayout,
             "an explicitly moved Quick save must keep its placement");
     const snow_shot::storage::ScreenshotShortcutSettings screenshotShortcuts;
-    const snow_shot::storage::PinToScreenShortcutSettings pinShortcuts;
     const QString editShortcut = QStringLiteral("image_editing");
-    const auto previousScreenshotShortcut = screenshotShortcuts.shortcuts(editShortcut);
-    const auto previousPinShortcut = pinShortcuts.shortcuts(editShortcut);
+    const QString openShortcut = QStringLiteral("open_in_another_app");
+    const auto previousEdit = screenshotShortcuts.shortcuts(editShortcut);
+    const auto previousOpen = screenshotShortcuts.shortcuts(openShortcut);
     const auto restoreShortcuts = qScopeGuard([&] {
-        screenshotShortcuts.setShortcuts(editShortcut, previousScreenshotShortcut);
-        pinShortcuts.setShortcuts(editShortcut, previousPinShortcut);
+        screenshotShortcuts.setShortcuts(editShortcut, previousEdit);
+        screenshotShortcuts.setShortcuts(openShortcut, previousOpen);
     });
-    require(screenshotShortcuts.setShortcuts(editShortcut, {QStringLiteral("F9")}) &&
-                pinShortcuts.setShortcuts(editShortcut, {QStringLiteral("F10")}),
-            "configure distinct screenshot and pinned Image editing bindings");
+    require(screenshotShortcuts.setShortcuts(openShortcut, {QStringLiteral("F7")}) &&
+                screenshotShortcuts.setShortcuts(editShortcut, {QStringLiteral("F9")}),
+            "configure shared Open in another app and Image editing bindings");
     for (const bool pinned : {false, true}) {
         const auto layoutKind = pinned ? ScreenshotToolbarLayoutKind::PinnedActionTools : kind;
         const auto defaults = normalizedLayout({}, layoutKind);
@@ -7333,30 +7366,35 @@ void quickSaveStacksAndLayoutMigration() {
         auto customLayout = defaults;
         auto saveStack = customLayout.positions.takeAt(savePosition(customLayout));
         saveStack.removeAll(edit);
+        saveStack.removeAll(open);
         saveStack.swapItemsAt(0, 1);
         customLayout.positions.prepend(saveStack);
         auto expected = customLayout;
         expected.positions.first().prepend(edit);
+        expected.positions.first().prepend(open);
         require(normalizedLayout(customLayout, layoutKind) == expected &&
                     settings.setLayout(layoutKind, customLayout) &&
                     settings.layout(layoutKind) == expected &&
                     normalizedLayout(expected, layoutKind) == expected,
-                "both normalizers add Image editing to a moved save stack without reordering it");
+                "both normalizers add image actions to a moved save stack without reordering it");
         customLayout.positions.first().removeAll(save);
         customLayout.hidden.append(save);
         require(settings.setLayout(layoutKind, customLayout) &&
                     settings.layout(layoutKind) == normalizedLayout(customLayout, layoutKind) &&
-                    settings.layout(layoutKind).hidden.contains(edit),
-                "legacy layouts with hidden Save as file must hide Image editing");
+                    settings.layout(layoutKind).hidden.contains(edit) &&
+                    settings.layout(layoutKind).hidden.contains(open),
+                "legacy layouts with hidden Save as file must hide the new image actions");
         customLayout.positions.append({edit});
+        customLayout.positions.append({open});
         require(settings.setLayout(layoutKind, customLayout) &&
                     settings.layout(layoutKind) == customLayout &&
                     normalizedLayout(customLayout, layoutKind) == customLayout,
-                "both normalizers honor explicit Image editing placements");
+                "both normalizers honor explicit image action placements");
 
         ScreenshotToolPalette::Options options;
         options.showSaveButton = true;
         options.showImageEditingAction = true;
+        options.showOpenInAnotherAppAction = true;
         options.showAirDropButton = true;
         options.saveButtonWithResultActions = pinned;
         options.actions = ScreenshotToolPalette::CopyAction | ScreenshotToolPalette::ConfirmAction;
@@ -7376,6 +7414,9 @@ void quickSaveStacksAndLayoutMigration() {
         int saves = 0;
         int quickSaves = 0;
         int edits = 0;
+        int opens = 0;
+        QObject::connect(&palette, &ScreenshotToolPalette::openInAnotherAppRequested,
+                         [&] { ++opens; });
         QObject::connect(&palette, &ScreenshotToolPalette::saveRequested, [&] { ++saves; });
         QObject::connect(&palette, &ScreenshotToolPalette::quickSaveRequested,
                          [&] { ++quickSaves; });
@@ -7385,15 +7426,28 @@ void quickSaveStacksAndLayoutMigration() {
         auto* popover = popoverForTrigger(trigger);
         auto* editOption = popover->contentWidget()->findChild<adqt::widgets::AdButton*>(
             QStringLiteral("screenshotActionToolGroupOption-image-editing"));
-        require(editOption &&
-                    popover->contentWidget()->findChildren<adqt::widgets::AdButton*>().last() ==
-                        editOption &&
-                    editOption->toolTip().contains(pinned ? QStringLiteral("F10")
-                                                          : QStringLiteral("F9")),
-                "Image editing is the rightmost option and displays the host-specific shortcut");
+        require(editOption && editOption->toolTip().contains(QStringLiteral("F9")),
+                "Image editing displays the same shortcut on screenshots and pins");
         editOption->click();
         require(edits == 1 && trigger->accessibleName() == QStringLiteral("Save as file"),
                 "Image editing dispatches once and keeps the main Save as file button");
+        materializeLazyPopover(trigger);
+        auto* openOption = popoverButtonWithTooltip(popover, "Open in another app");
+        require(openOption &&
+                    popover->contentWidget()->findChildren<adqt::widgets::AdButton*>().last() ==
+                        openOption,
+                "Open in another app is rightmost in the save group");
+        auto* openButton = palette.findChild<adqt::widgets::AdButton*>(
+            QStringLiteral("screenshotOpenInAnotherAppButton"));
+        require(openButton && adqt::icons::describeIcon(openButton->iconRef()).key.name == open &&
+                    adqt::icons::describeIcon(openOption->iconRef()).key.name == open,
+                "the standalone button and save group use the Open in another app icon");
+        const auto openKey = QStringLiteral("F7");
+        require(openOption->toolTip().contains(openKey) && openButton->toolTip().contains(openKey),
+                "the save group and standalone button show the shortcut for this window");
+        openOption->click();
+        require(opens == 1 && trigger->accessibleName() == QStringLiteral("Save as file"),
+                "Open in another app dispatches once without replacing the save trigger");
         materializeLazyPopover(trigger);
         auto* quickOption = popoverButtonWithTooltip(popover, "Quick save");
         auto* saveOption = popoverButtonWithTooltip(popover, "Save as file");
@@ -7410,14 +7464,19 @@ void quickSaveStacksAndLayoutMigration() {
         saveOption = popoverButtonWithTooltip(popover, "Save as file");
         require(quickOption != nullptr && saveOption != nullptr,
                 "reopening the save stack should recreate both save options");
+        openOption = popoverButtonWithTooltip(popover, "Open in another app");
+        require(openOption, "the application chooser stays available after selecting Quick save");
         auto& language = snow_shot::presentation::LanguageManager::instance();
         for (const auto& entry : {std::pair{QStringLiteral("zh_CN"), QStringLiteral("快速保存")},
                                   std::pair{QStringLiteral("zh_TW"), QStringLiteral("快速儲存")}}) {
             require(language.setLanguage(entry.first), "quick-save language setup failed");
             QCoreApplication::processEvents();
-            require(trigger->accessibleName() == entry.second &&
-                        quickOption->accessibleName() == entry.second,
-                    "the current save trigger and materialized popover must retranslate");
+            require(
+                trigger->accessibleName() == entry.second &&
+                    quickOption->accessibleName() == entry.second &&
+                    openOption->accessibleName() ==
+                        QCoreApplication::translate("ScreenshotToolPalette", "Open in another app"),
+                "the current save trigger and materialized popover must retranslate");
         }
         require(language.setLanguage(QStringLiteral("en_US")), "restore quick-save test language");
         QCoreApplication::processEvents();
@@ -20925,13 +20984,62 @@ void eraserResetRemainsAvailableWithoutSelection() {
         for (auto* reset : palette.findChildren<adqt::widgets::AdButton*>(
                  QStringLiteral("screenshotResetCanvasButton"))) {
             const QString hint = snow_shot::presentation::formatShortcutListDisplayText(bindings);
+            require(adqt::widgets::AdTooltip::widgetContent(reset).shortcut == hint,
+                    "the reset shortcut badge must track the active binding");
             require(reset->toolTip() == (hint.isEmpty() ? QStringLiteral("Reset")
                                                         : QStringLiteral("Reset (%1)").arg(hint)),
                     "every materialized eraser reset tooltip must follow live shortcut changes");
         }
     }
-    require(settings.setShortcuts(QStringLiteral("reset_canvas"), original),
-            "restore the canvas reset shortcut");
+    auto& store = snow_shot::storage::ApplicationStorage::instance().configuration();
+    const auto redoKey = QStringLiteral("screenshot_shortcuts/redo");
+    const auto resetKey = QStringLiteral("drawing_shortcuts/reset_canvas");
+    const auto redo = store.value(redoKey);
+    require(!redo.toArray().isEmpty() && store.setValue(resetKey, redo),
+            "load a legacy Reset binding shared with Redo");
+    auto* reset =
+        palette.findChild<adqt::widgets::AdButton*>(QStringLiteral("screenshotResetCanvasButton"));
+    require(reset && reset->toolTip() == QStringLiteral("Reset") &&
+                adqt::widgets::AdTooltip::widgetContent(reset).shortcut.isEmpty(),
+            "a suppressed Reset must not advertise the Redo binding");
+    const auto hint = snow_shot::presentation::formatShortcutListDisplayText(
+        settings.shortcuts(QStringLiteral("reset_canvas")));
+    require(store.setValue(redoKey, QJsonArray{}) &&
+                adqt::widgets::AdTooltip::widgetContent(reset).shortcut == hint &&
+                reset->toolTip() == QStringLiteral("Reset (%1)").arg(hint),
+            "the toolbar must advertise the released shortcut immediately");
+    require(settings.setShortcuts(QStringLiteral("reset_canvas"), original) &&
+                store.setValue(redoKey, redo),
+            "restore the canvas reset and redo shortcuts");
+    {
+        auto pinnedOptions = options;
+        pinnedOptions.showMoveTool = true;
+        pinnedOptions.moveToolPresentation =
+            ScreenshotToolPalette::MoveToolPresentation::ResizeWindow;
+        ScreenshotToolPalette pinned(pinnedOptions);
+        pinned.setActiveTool(ScreenshotToolPalette::Tool::Eraser);
+        pinned.prepareForDisplay();
+        auto* pinnedReset = pinned.findChild<adqt::widgets::AdButton*>(
+            QStringLiteral("screenshotResetCanvasButton"));
+        const auto resizeKey = QStringLiteral("pin_to_screen_shortcuts/resize_window");
+        const auto savedResize = store.value(resizeKey);
+        const auto shared = QStringLiteral("Ctrl+Shift+Z");
+        const auto other = QStringLiteral("Ctrl+F4");
+        const auto both = shortcutTooltip(QStringLiteral("Reset"), {shared, other});
+        require(pinnedReset && store.setValue(resetKey, QJsonArray{shared, other}) &&
+                    store.setValue(resizeKey, QJsonArray{shared}) &&
+                    pinnedReset->toolTip() == shortcutTooltip(QStringLiteral("Reset"), {other}) &&
+                    reset->toolTip() == both,
+                "only the pinned toolbar must hide the Reset alias owned by Resize window");
+        require(adqt::widgets::AdTooltip::widgetContent(pinnedReset).shortcut ==
+                    snow_shot::presentation::formatShortcutListDisplayText({other}),
+                "the pinned Reset badge must show only the remaining shortcut");
+        require(store.setValue(resizeKey, savedResize) && pinnedReset->toolTip() == both &&
+                    adqt::widgets::AdTooltip::widgetContent(pinnedReset).shortcut ==
+                        snow_shot::presentation::formatShortcutListDisplayText({shared, other}) &&
+                    settings.setShortcuts(QStringLiteral("reset_canvas"), original),
+                "releasing Resize must restore the pinned Reset hint immediately");
+    }
     options.showEraserTool = false;
     ScreenshotToolPalette unavailable(options);
     require(!unavailable.canActivateDrawingShortcut(QStringLiteral("reset_canvas")) &&
@@ -23951,6 +24059,8 @@ void moveToolExposesCaptureCursorAndRecaptureOptions() {
     const auto subtractShortcut = QStringLiteral("subtract_screenshot_region");
     require(shortcuts.setShortcuts(addShortcut, {QStringLiteral("F6")}) &&
                 shortcuts.setShortcuts(subtractShortcut, {QStringLiteral("F7")}) &&
+                !adqt::widgets::AdTooltip::widgetContent(addRegion).shortcut.isEmpty() &&
+                !adqt::widgets::AdTooltip::widgetContent(subtractRegion).shortcut.isEmpty() &&
                 addRegion->toolTip() == shortcutTooltip(QStringLiteral("Add screenshot region"),
                                                         {QStringLiteral("F6")}) &&
                 subtractRegion->toolTip() ==
@@ -23989,8 +24099,10 @@ void moveToolExposesCaptureCursorAndRecaptureOptions() {
     require(cursorChanges == 1 && palette.cursorVisible(),
             "Show Cursor clicks must update session state and emit one visibility command");
     recapture->click();
-    require(recaptures == 1 && recapture->toolTip() == shortcutTooltip(QStringLiteral("Recapture"),
-                                                                       {QStringLiteral("Alt+R")}),
+    require(recaptures == 1 &&
+                !adqt::widgets::AdTooltip::widgetContent(recapture).shortcut.isEmpty() &&
+                recapture->toolTip() ==
+                    shortcutTooltip(QStringLiteral("Recapture"), {QStringLiteral("Alt+R")}),
             "Recapture must emit once and show its configurable default shortcut");
     hideSelectionToolbar->click();
     require(

@@ -1679,6 +1679,10 @@
             <translation>沒有隱藏的工具</translation>
         </message>
         <message>
+            <source>Open in another app</source>
+            <translation>在其他應用程式中開啟</translation>
+        </message>
+        <message>
             <source>Pin to screen</source>
             <translation>固定到螢幕</translation>
         </message>
@@ -1732,6 +1736,10 @@
         <message>
             <source>Another clipboard operation replaced the log export</source>
             <translation>其他剪貼簿操作取代了記錄匯出</translation>
+        </message>
+        <message>
+            <source>Could not load microphones. Reopen the list to try again</source>
+            <translation>無法載入麥克風清單。請重新開啟清單以重試</translation>
         </message>
         <message>
             <source>Could not restore the Windows context menu preference</source>
@@ -2189,6 +2197,22 @@
             <translation>開機自動啟動</translation>
         </message>
         <message>
+            <source>Available in all three windows. Enter also copies in the screenshot window</source>
+            <translation>適用於三個視窗。截圖視窗也可按 Enter 複製</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and Image editing</source>
+            <translation>適用於截圖和影像編輯</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and pinned images</source>
+            <translation>適用於截圖和固定到螢幕的影像</translation>
+        </message>
+        <message>
+            <source>Available in screenshots, pinned images and Image editing</source>
+            <translation>適用於截圖、固定到螢幕的影像和影像編輯</translation>
+        </message>
+        <message>
             <source>BMP</source>
             <translation>BMP</translation>
         </message>
@@ -2487,6 +2511,10 @@
         <message>
             <source>Choose the image alignment within this surface</source>
             <translation>選擇影像在此介面內的對齊位置</translation>
+        </message>
+        <message>
+            <source>Choose the microphone for MP4 and M4A recordings</source>
+            <translation>選擇錄製 MP4 和 M4A 時使用的麥克風</translation>
         </message>
         <message>
             <source>Choose the page size for manually and automatically saved PDF files</source>
@@ -2977,6 +3005,10 @@
             <translation>預設</translation>
         </message>
         <message>
+            <source>Default device</source>
+            <translation>預設裝置</translation>
+        </message>
+        <message>
             <source>Default formatting</source>
             <translation>預設格式</translation>
         </message>
@@ -3415,6 +3447,10 @@
         <message>
             <source>General</source>
             <translation>一般</translation>
+        </message>
+        <message>
+            <source>General actions</source>
+            <translation>通用操作</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -3937,6 +3973,10 @@
             <translation>麥克風</translation>
         </message>
         <message>
+            <source>Microphone device</source>
+            <translation>麥克風裝置</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>滑鼠中鍵動作</translation>
         </message>
@@ -4127,6 +4167,10 @@
         <message>
             <source>Open image stitching with selected image files, or an empty window if no images are selected</source>
             <translation>使用選取的影像檔案開啟影像拼接；未選取影像時開啟空白視窗</translation>
+        </message>
+        <message>
+            <source>Open in another app</source>
+            <translation>在其他應用程式中開啟</translation>
         </message>
         <message>
             <source>Open pin to screen management</source>
@@ -5201,6 +5245,10 @@
             <translation>截圖視窗和固定到螢幕視窗共用的影像匯出設定</translation>
         </message>
         <message>
+            <source>Shared shortcut</source>
+            <translation>共用快速鍵</translation>
+        </message>
+        <message>
             <source>Sharp</source>
             <translation>銳利</translation>
         </message>
@@ -5229,8 +5277,12 @@
             <translation>螢幕錄製控制快速鍵</translation>
         </message>
         <message>
-            <source>Shortcut keys for screenshot tools and cursor movement</source>
-            <translation>截圖工具與滑鼠指標移動的快速鍵</translation>
+            <source>Shortcut keys for screenshot tools and selection</source>
+            <translation>截圖工具和選取區的快速鍵</translation>
+        </message>
+        <message>
+            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
+            <translation>截圖、固定到螢幕和影像編輯共用的快速鍵</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -6231,6 +6283,11 @@
         <message>
             <source>%1: %2</source>
             <translation>%1：%2</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
+            <translation>&lt;p&gt;使用全域快速鍵可隨時在任何應用程式中執行已設定的操作。若只想在截圖視窗內執行操作，請至「%1」設定。&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>

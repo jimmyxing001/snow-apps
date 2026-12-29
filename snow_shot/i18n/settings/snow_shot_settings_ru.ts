@@ -1679,6 +1679,10 @@
             <translation>Скрытых инструментов нет</translation>
         </message>
         <message>
+            <source>Open in another app</source>
+            <translation>Открыть в другом приложении</translation>
+        </message>
+        <message>
             <source>Pin to screen</source>
             <translation>Закрепить на экране</translation>
         </message>
@@ -1732,6 +1736,10 @@
         <message>
             <source>Another clipboard operation replaced the log export</source>
             <translation>Другая операция с буфером обмена заменила экспорт журнала</translation>
+        </message>
+        <message>
+            <source>Could not load microphones. Reopen the list to try again</source>
+            <translation>Не удалось загрузить список микрофонов. Откройте его снова, чтобы повторить попытку</translation>
         </message>
         <message>
             <source>Could not restore the Windows context menu preference</source>
@@ -2189,6 +2197,22 @@
             <translation>Автозапуск</translation>
         </message>
         <message>
+            <source>Available in all three windows. Enter also copies in the screenshot window</source>
+            <translation>Доступно во всех трёх окнах. В окне скриншота для копирования также можно нажать Enter</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and Image editing</source>
+            <translation>Доступно при создании скриншотов и редактировании изображений</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and pinned images</source>
+            <translation>Доступно при создании скриншотов и в закреплённых изображениях</translation>
+        </message>
+        <message>
+            <source>Available in screenshots, pinned images and Image editing</source>
+            <translation>Доступно при создании скриншотов, в закреплённых изображениях и в редакторе изображений</translation>
+        </message>
+        <message>
             <source>BMP</source>
             <translation>BMP</translation>
         </message>
@@ -2487,6 +2511,10 @@
         <message>
             <source>Choose the image alignment within this surface</source>
             <translation>Выберите выравнивание изображения внутри этой поверхности</translation>
+        </message>
+        <message>
+            <source>Choose the microphone for MP4 and M4A recordings</source>
+            <translation>Выберите микрофон для записи в форматах MP4 и M4A</translation>
         </message>
         <message>
             <source>Choose the page size for manually and automatically saved PDF files</source>
@@ -2977,6 +3005,10 @@
             <translation>По умолчанию</translation>
         </message>
         <message>
+            <source>Default device</source>
+            <translation>Устройство по умолчанию</translation>
+        </message>
+        <message>
             <source>Default formatting</source>
             <translation>Форматирование по умолчанию</translation>
         </message>
@@ -3415,6 +3447,10 @@
         <message>
             <source>General</source>
             <translation>Общие</translation>
+        </message>
+        <message>
+            <source>General actions</source>
+            <translation>Общие действия</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -3937,6 +3973,10 @@
             <translation>Микрофон</translation>
         </message>
         <message>
+            <source>Microphone device</source>
+            <translation>Микрофон для записи</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>Действие средней кнопкой мыши</translation>
         </message>
@@ -4127,6 +4167,10 @@
         <message>
             <source>Open image stitching with selected image files, or an empty window if no images are selected</source>
             <translation>Открыть склейку изображений с выбранными файлами или пустое окно, если изображения не выбраны</translation>
+        </message>
+        <message>
+            <source>Open in another app</source>
+            <translation>Открыть в другом приложении</translation>
         </message>
         <message>
             <source>Open pin to screen management</source>
@@ -5201,6 +5245,10 @@
             <translation>Общие настройки экспорта изображений для окон скриншотов и закреплённых окон</translation>
         </message>
         <message>
+            <source>Shared shortcut</source>
+            <translation>Общая горячая клавиша</translation>
+        </message>
+        <message>
             <source>Sharp</source>
             <translation>Резкое</translation>
         </message>
@@ -5229,8 +5277,12 @@
             <translation>Горячие клавиши управления записью экрана</translation>
         </message>
         <message>
-            <source>Shortcut keys for screenshot tools and cursor movement</source>
-            <translation>Горячие клавиши инструментов скриншота и перемещения курсора</translation>
+            <source>Shortcut keys for screenshot tools and selection</source>
+            <translation>Горячие клавиши для инструментов скриншота и выделения</translation>
+        </message>
+        <message>
+            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
+            <translation>Общие горячие клавиши для скриншотов, закреплённых изображений и редактора изображений</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -6231,6 +6283,11 @@
         <message>
             <source>%1: %2</source>
             <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
+            <translation>&lt;p&gt;Глобальные горячие клавиши позволяют выполнять настроенные действия в любое время из любого приложения. Если действие нужно выполнять только в окне создания снимка экрана, настройте его в разделе «%1».&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>

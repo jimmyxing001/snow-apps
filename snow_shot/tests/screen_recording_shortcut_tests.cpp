@@ -33,6 +33,7 @@
 #include <QScreen>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QtCore/qtestsupport_core.h>
 #include <QTimer>
 
 #ifdef Q_OS_MACOS
@@ -1296,15 +1297,14 @@ void recordingShortcutsFollowBothWindowsAndConfiguredKeys() {
     require(shapes == before && undos == 3, "busy recording operations must block shortcuts");
     area.setDrawingBlocked(false);
 
+    // Let queued region-mode focus changes finish before starting the editor interaction.
+    focus(toolbar);
     QLineEdit editor(&toolbar);
     editor.show();
     ScreenshotFloatingToolPaletteWindowTestAccess::beginInputFocus(toolbar, editor);
-    // The OS may deny a background process the foreground, but the shortcut
-    // gating only consults the application focus widget, which Qt tracks
-    // independently of the OS foreground.
-    editor.setFocus(Qt::OtherFocusReason);
-    QCoreApplication::processEvents();
-    require(editor.hasFocus() && QApplication::focusWidget() == &editor,
+    focus(editor);
+    require(QTest::qWaitFor(
+                [&] { return editor.hasFocus() && QApplication::focusWidget() == &editor; }, 2000),
             "editable toolbar control should own keyboard focus");
     press(editor, Qt::Key_F10);
     press(editor, Qt::Key_Z, Qt::ControlModifier);
@@ -1517,6 +1517,25 @@ void recordingAreaHistoryShortcuts() {
     press(area, Qt::Key_F8);
     press(area, Qt::Key_Shift, Qt::ShiftModifier);
     require(next == 3, "disabled bindings stop dispatching immediately");
+#ifdef Q_OS_MACOS
+    int areaCloses = 0;
+    int toolbarCloses = 0;
+    QObject::connect(&area, &ScreenRecordingAreaWindow::closeRequested, [&] { ++areaCloses; });
+    QObject::connect(&toolbar, &ScreenRecordingToolbarWindow::closeRequested,
+                     [&] { ++toolbarCloses; });
+    require(storage::ScreenRecordingShortcutSettings().setShortcuts(
+                QStringLiteral("next_recording_area"), {QStringLiteral("Ctrl+F4")}),
+            "bind Command+F4 to recording area navigation");
+    press(toolbar, Qt::Key_F4, Qt::ControlModifier);
+    eligible = false;
+    press(area, Qt::Key_F4, Qt::ControlModifier);
+    require(next == 4 && areaCloses == 0 && toolbarCloses == 0,
+            "unavailable area navigation must not fall through to Close");
+    press(area, Qt::Key_W, Qt::ControlModifier);
+    press(toolbar, Qt::Key_W, Qt::ControlModifier);
+    require(areaCloses == 1 && toolbarCloses == 1,
+            "Command+W must still close only the targeted recording window");
+#endif
 }
 } // namespace
 

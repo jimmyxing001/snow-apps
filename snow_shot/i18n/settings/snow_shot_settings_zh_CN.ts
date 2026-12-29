@@ -1679,6 +1679,10 @@
             <translation>没有隐藏的工具</translation>
         </message>
         <message>
+            <source>Open in another app</source>
+            <translation>在其他应用中打开</translation>
+        </message>
+        <message>
             <source>Pin to screen</source>
             <translation>固定到屏幕</translation>
         </message>
@@ -1732,6 +1736,10 @@
         <message>
             <source>Another clipboard operation replaced the log export</source>
             <translation>其他剪贴板操作取代了日志导出</translation>
+        </message>
+        <message>
+            <source>Could not load microphones. Reopen the list to try again</source>
+            <translation>无法加载麦克风列表。请重新打开列表以重试</translation>
         </message>
         <message>
             <source>Could not restore the Windows context menu preference</source>
@@ -2189,6 +2197,22 @@
             <translation>开机自启</translation>
         </message>
         <message>
+            <source>Available in all three windows. Enter also copies in the screenshot window</source>
+            <translation>适用于三个窗口。截图窗口还可按 Enter 复制</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and Image editing</source>
+            <translation>适用于截图和图像编辑</translation>
+        </message>
+        <message>
+            <source>Available in screenshots and pinned images</source>
+            <translation>适用于截图和固定到屏幕的图像</translation>
+        </message>
+        <message>
+            <source>Available in screenshots, pinned images and Image editing</source>
+            <translation>适用于截图、固定到屏幕的图像和图像编辑</translation>
+        </message>
+        <message>
             <source>BMP</source>
             <translation>BMP</translation>
         </message>
@@ -2487,6 +2511,10 @@
         <message>
             <source>Choose the image alignment within this surface</source>
             <translation>选择图像在此界面内的对齐位置</translation>
+        </message>
+        <message>
+            <source>Choose the microphone for MP4 and M4A recordings</source>
+            <translation>选择录制 MP4 和 M4A 时使用的麦克风</translation>
         </message>
         <message>
             <source>Choose the page size for manually and automatically saved PDF files</source>
@@ -2977,6 +3005,10 @@
             <translation>默认</translation>
         </message>
         <message>
+            <source>Default device</source>
+            <translation>默认设备</translation>
+        </message>
+        <message>
             <source>Default formatting</source>
             <translation>默认格式</translation>
         </message>
@@ -3415,6 +3447,10 @@
         <message>
             <source>General</source>
             <translation>常规</translation>
+        </message>
+        <message>
+            <source>General actions</source>
+            <translation>通用操作</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -3937,6 +3973,10 @@
             <translation>麦克风</translation>
         </message>
         <message>
+            <source>Microphone device</source>
+            <translation>麦克风设备</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>鼠标中键操作</translation>
         </message>
@@ -4127,6 +4167,10 @@
         <message>
             <source>Open image stitching with selected image files, or an empty window if no images are selected</source>
             <translation>使用选中的图像文件打开图像拼接；未选中图像时打开空白窗口</translation>
+        </message>
+        <message>
+            <source>Open in another app</source>
+            <translation>在其他应用中打开</translation>
         </message>
         <message>
             <source>Open pin to screen management</source>
@@ -5201,6 +5245,10 @@
             <translation>截图窗口和固定到屏幕窗口共用的图像导出设置</translation>
         </message>
         <message>
+            <source>Shared shortcut</source>
+            <translation>共享快捷键</translation>
+        </message>
+        <message>
             <source>Sharp</source>
             <translation>锐利</translation>
         </message>
@@ -5229,8 +5277,12 @@
             <translation>屏幕录制控制快捷键</translation>
         </message>
         <message>
-            <source>Shortcut keys for screenshot tools and cursor movement</source>
-            <translation>截图工具和鼠标指针移动的快捷键</translation>
+            <source>Shortcut keys for screenshot tools and selection</source>
+            <translation>截图工具和选区的快捷键</translation>
+        </message>
+        <message>
+            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
+            <translation>截图、固定到屏幕和图像编辑共用的快捷键</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -6231,6 +6283,11 @@
         <message>
             <source>%1: %2</source>
             <translation>%1：%2</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
+            <translation>&lt;p&gt;使用全局快捷键可随时在任何应用中触发已配置的操作。如果只想在截图窗口内触发操作，请在“%1”中设置。&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>

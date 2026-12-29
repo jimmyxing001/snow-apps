@@ -63,6 +63,7 @@ enum class SettingsSelectSource {
     LanguageCatalog,
     FontFamilies,
     TranslationServices,
+    LocalDevices,
 };
 
 enum class SettingsSelectBinding {
@@ -101,6 +102,7 @@ enum class SettingsSelectBinding {
     PinDoubleClickAction,
     PinMiddleClickAction,
     ScreenRecordingClarity,
+    ScreenRecordingMicrophoneDevice,
     ScreenRecordingAudioQuality,
     ScreenRecordingFrameRate,
     AnimatedImageClarity,
@@ -136,6 +138,13 @@ struct SettingsSelectDefinition {
     SettingsSelectBinding binding = SettingsSelectBinding::Theme;
     SettingsSelectSource source = SettingsSelectSource::Fixed;
     QVector<SettingsOptionDefinition> options;
+    TranslatableText placeholder{};
+    bool fitPopupToContents = false;
+
+    [[nodiscard]] bool refreshOnOpen() const {
+        return source == SettingsSelectSource::TranslationServices ||
+               source == SettingsSelectSource::LocalDevices;
+    }
 };
 
 enum class SettingsSwitchBinding {
@@ -408,6 +417,8 @@ struct SettingsLocalShortcutDefinition {
     std::function<adqt::icons::IconRef()> iconFactory;
     SettingsLocalShortcutScope scope = SettingsLocalShortcutScope::Drawing;
     int maximumShortcutCount = 2;
+
+    [[nodiscard]] bool isShared() const;
 };
 
 enum class SettingsActionBinding {
@@ -563,6 +574,7 @@ enum class SettingsSectionReset {
     Toolbar,
     DrawingToolbar,
     DrawingQuickSelection,
+    SharedShortcuts,
     ScreenshotEditorShortcuts,
     ScreenshotOtherShortcuts,
     DrawingShortcuts,

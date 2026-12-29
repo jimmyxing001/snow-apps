@@ -310,6 +310,7 @@ class ScreenshotToolPalette final : public QWidget,
         bool showGlobalCanvasActions = false;
         bool showSaveButton = false;
         bool showImageEditingAction = false;
+        bool showOpenInAnotherAppAction = false;
         bool showAirDropButton = false;
         bool saveButtonWithResultActions = false;
         bool copyButtonWithNeutralIcon = false;
@@ -637,6 +638,7 @@ class ScreenshotToolPalette final : public QWidget,
     void scrollingImageSplittingRequested();
     void printRequested();
     void airDropRequested();
+    void openInAnotherAppRequested();
     void saveRequested();
     void imageEditingRequested();
     void cloudUploadRequested();
@@ -1013,16 +1015,14 @@ class ScreenshotToolPalette final : public QWidget,
     [[nodiscard]] ActionToolState actionToolState(const QString& itemId) const;
     [[nodiscard]] bool canActivateActionTool(const QString& itemId) const;
     bool activateActionTool(const QString& itemId, bool toggleVisibleButton = true);
-    void bindImageEditingAction(adqt::widgets::AdButton* button);
+    void bindActionToolButton(adqt::widgets::AdButton* button, const QString& itemId);
     void selectActionToolGroupEntry(const QString& itemId);
     adqt::widgets::AdButton* createActionToolGroup(const QStringList& itemIds);
     void refreshActionToolGroup(int groupIndex);
-    enum class ShortcutStyle { Badge, Inline };
     class ShortcutTooltips;
     std::unique_ptr<ShortcutTooltips> m_shortcutTooltips;
-    void bindDrawingShortcutTooltip(QWidget* button, const QString& itemId, const char* label,
-                                    ShortcutStyle style);
-    void bindActionShortcutTooltip(QWidget* widget, const QString& itemId, ShortcutStyle style);
+    void bindDrawingShortcutTooltip(QWidget* button, const QString& itemId, const char* label);
+    void bindActionShortcutTooltip(QWidget* widget, const QString& itemId);
     void refreshActionToolGroups();
 
     ScreenshotToolbarMainPanel* m_mainPanel = nullptr;
@@ -1140,6 +1140,7 @@ class ScreenshotToolPalette final : public QWidget,
     adqt::widgets::AdButton* m_airDropButton = nullptr;
     adqt::widgets::AdButton* m_saveButton = nullptr;
     adqt::widgets::AdButton* m_imageEditingButton = nullptr;
+    adqt::widgets::AdButton* m_openInAnotherAppButton = nullptr;
     adqt::widgets::AdButton* m_cloudUploadButton = nullptr;
     bool m_cloudUploadBusy = false;
     adqt::widgets::AdButton* m_quickSaveButton = nullptr;

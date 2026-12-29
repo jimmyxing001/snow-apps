@@ -32,6 +32,7 @@
 #include "snow_shot/shortcuts/menuaccesskey.h"
 #include "snow_shot/shortcuts/shortcutresolver.h"
 #include "snow_shot/presentation/screenshotclipboardservice.h"
+#include "snow_shot/runtime/runtimeactivitytracker.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -45,6 +46,7 @@
 #include <QMimeData>
 #include <QPalette>
 #include <QTimer>
+#include <QtConcurrentRun>
 #include <QUrl>
 #include <QUuid>
 
@@ -475,6 +477,26 @@ void BuiltInSettingsBackend::setTranslationService(translation::TranslationServi
 #endif
 
 void BuiltInSettingsBackend::requestSelectOptions(SettingsSelectBinding binding) {
+    if (binding == SettingsSelectBinding::ScreenRecordingMicrophoneDevice) {
+        if (!m_microphoneProvider || m_microphoneScan == MicrophoneScan::Loading)
+            return;
+        m_microphoneScan = MicrophoneScan::Loading;
+        emit selectOptionsChanged(binding);
+        // Only the function pointer travels to the worker. Closing the dialog cancels
+        // the context-bound continuation without waiting for the native device query.
+        QtConcurrent::run(runtime::trackRuntimeWork(m_microphoneProvider))
+            .then(this, [this, binding](const RecordingMicrophoneList& devices) {
+                if (devices) {
+                    m_microphoneOptions.clear();
+                    m_microphoneOptions.reserve(devices->size());
+                    for (const auto& device : *devices)
+                        m_microphoneOptions.append({device.id, device.name});
+                }
+                m_microphoneScan = devices ? MicrophoneScan::Idle : MicrophoneScan::Failed;
+                emit selectOptionsChanged(binding);
+            });
+        return;
+    }
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     if (binding == SettingsSelectBinding::TranslationService && m_translationService != nullptr)
         m_translationService->refreshModels();
@@ -484,6 +506,8 @@ void BuiltInSettingsBackend::requestSelectOptions(SettingsSelectBinding binding)
 }
 
 bool BuiltInSettingsBackend::selectOptionsLoading(SettingsSelectBinding binding) const {
+    if (binding == SettingsSelectBinding::ScreenRecordingMicrophoneDevice)
+        return m_microphoneScan == MicrophoneScan::Loading;
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     return binding == SettingsSelectBinding::TranslationService &&
            m_translationService != nullptr && m_translationService->loadingModels();
@@ -494,6 +518,10 @@ bool BuiltInSettingsBackend::selectOptionsLoading(SettingsSelectBinding binding)
 }
 
 QString BuiltInSettingsBackend::selectOptionsError(SettingsSelectBinding binding) const {
+    if (binding == SettingsSelectBinding::ScreenRecordingMicrophoneDevice &&
+        m_microphoneScan == MicrophoneScan::Failed)
+        return QCoreApplication::translate(
+            "SettingsBackend", "Could not load microphones. Reopen the list to try again");
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     if (binding == SettingsSelectBinding::TranslationService)
         return m_translationService != nullptr
@@ -684,6 +712,8 @@ QVariant BuiltInSettingsBackend::selectValue(SettingsSelectBinding binding) cons
         return storage::PinToScreenSettings().textSelectionOnRecognitionResults();
     case SettingsSelectBinding::PinMouseWheelZoomMode:
         return storage::PinToScreenSettings().mouseWheelZoomMode();
+    case SettingsSelectBinding::ScreenRecordingMicrophoneDevice:
+        return storage::RecordingSettings().microphoneDeviceId();
     case SettingsSelectBinding::ScreenRecordingAudioQuality:
         return storage::RecordingSettings().audioQuality();
     case SettingsSelectBinding::ScreenRecordingClarity:
@@ -728,6 +758,8 @@ QVariant BuiltInSettingsBackend::selectValue(SettingsSelectBinding binding) cons
 
 QVector<SettingsRuntimeOption>
 BuiltInSettingsBackend::dynamicSelectOptions(SettingsSelectBinding binding) const {
+    if (binding == SettingsSelectBinding::ScreenRecordingMicrophoneDevice)
+        return m_microphoneOptions;
     QVector<SettingsRuntimeOption> result;
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     if (binding == SettingsSelectBinding::TranslationService && m_translationService != nullptr) {
@@ -969,6 +1001,8 @@ bool BuiltInSettingsBackend::applySelectValue(SettingsSelectBinding binding,
             value.toString());
     case SettingsSelectBinding::PinMouseWheelZoomMode:
         return storage::PinToScreenSettings().setMouseWheelZoomMode(value.toString());
+    case SettingsSelectBinding::ScreenRecordingMicrophoneDevice:
+        return storage::RecordingSettings().setMicrophoneDeviceId(value.toString());
     case SettingsSelectBinding::ScreenRecordingAudioQuality:
         return storage::RecordingSettings().setAudioQuality(value.toString());
     case SettingsSelectBinding::ScreenRecordingClarity:
@@ -1200,7 +1234,7 @@ bool BuiltInSettingsBackend::applyContextMenuSettings(const QMap<QString, QJsonV
         requested.insert(it.key(), normalized.value);
         merged.insert(it.key(), normalized.value);
     }
-    if (!storage::localShortcutChangesValid(configuration.snapshot(), shortcuts))
+    if (!storage::validateLocalShortcutChanges(configuration.snapshot(), shortcuts).valid())
         return false;
     bool stored = false;
     auto result = m_shellContextMenu->change(m_shellContextMenu->preferences(merged), [&] {
@@ -2220,58 +2254,29 @@ GlobalShortcutValidationResult
 BuiltInSettingsBackend::validateLocalShortcut(SettingsLocalShortcutScope scope,
                                               const QString& shortcutId,
                                               const shortcuts::ShortcutBinding& shortcut) const {
-    if (scope == SettingsLocalShortcutScope::WindowsContextMenu) {
-        const shortcuts::ShortcutBinding canonical{
-            shortcuts::canonicalMenuAccessKey(shortcut.portableText)};
-        const bool valid =
-            storage::ConfigurationSchema::contains(kMenuShortcutPrefix + shortcutId) &&
-            !canonical.portableText.isEmpty();
-        if (valid) {
-            const QString key = kMenuShortcutPrefix + shortcutId;
-            const auto snapshot =
-                storage::ApplicationStorage::instance().configuration().snapshot();
-            if (!storage::localShortcutChangesValid(
-                    snapshot, {{key, shortcuts::shortcutBindingsToJson({canonical})}})) {
-                return {shortcut.portableText, false, GlobalShortcutFailureReason::AlreadyInUse,
-                        canonical, storage::localShortcutConflictKey(snapshot, key, canonical)};
-            }
-        }
-        return {shortcut.portableText, valid,
-                valid ? GlobalShortcutFailureReason::None
-                      : GlobalShortcutFailureReason::InvalidShortcut,
-                canonical};
-    }
     const QString key = localShortcutKey(scope, shortcutId);
-    const bool allowModifierOnlyShift = storage::ConfigurationSchema::allowsModifierOnlyShift(key);
-    const shortcuts::ShortcutBinding canonical =
-        shortcuts::canonicalBinding(shortcut, allowModifierOnlyShift,
-                                    key == QStringLiteral("screenshot_shortcuts/toggle_guides"),
-                                    shortcuts::ShortcutPolicy::Application);
-    if (canonical.portableText.isEmpty() || shortcuts::isUnmappedPortableShortcut(canonical)) {
+    const bool menu = scope == SettingsLocalShortcutScope::WindowsContextMenu;
+    const auto canonical =
+        menu ? shortcuts::ShortcutBinding{shortcuts::canonicalMenuAccessKey(shortcut.portableText)}
+             : shortcuts::canonicalBinding(
+                   shortcut, storage::ConfigurationSchema::allowsModifierOnlyShift(key),
+                   key == u"screenshot_shortcuts/toggle_guides",
+                   shortcuts::ShortcutPolicy::Application);
+    if (canonical.portableText.isEmpty() || !storage::ConfigurationSchema::contains(key))
         return {shortcut.portableText, false, GlobalShortcutFailureReason::InvalidShortcut,
                 canonical};
-    }
-    const bool reserved =
-        scope == SettingsLocalShortcutScope::Screenshot
-            ? storage::ScreenshotShortcutSettings::isReservedShortcut(canonical, shortcutId) &&
-                  !storage::ScreenshotShortcutSettings::isReservedShortcutAllowed(shortcutId,
-                                                                                  canonical)
-            : scope == SettingsLocalShortcutScope::Drawing &&
-                  storage::DrawingShortcutSettings::isReservedShortcut(canonical);
-    if (reserved) {
-        return {canonical.portableText, false, GlobalShortcutFailureReason::InvalidShortcut,
-                canonical};
-    }
-    const auto& configuration = storage::ApplicationStorage::instance().configuration();
-    const auto snapshot = configuration.snapshot();
-    if (!storage::localShortcutChangesValid(
-            snapshot, {{key, shortcuts::shortcutBindingsToJson({canonical})}}, true)) {
-        const bool pinnedReserved =
-            scope == SettingsLocalShortcutScope::PinToScreen &&
-            storage::PinToScreenShortcutSettings::isReservedShortcut(canonical);
-        return {canonical.portableText, false, GlobalShortcutFailureReason::AlreadyInUse, canonical,
-                pinnedReserved ? QString()
-                               : storage::localShortcutConflictKey(snapshot, key, canonical)};
+
+    const auto validation = storage::validateLocalShortcutChanges(
+        storage::ApplicationStorage::instance().configuration().snapshot(),
+        {{key, shortcuts::shortcutBindingsToJson({canonical})}},
+        menu ? storage::LocalShortcutValidationScope::ChangedValues
+             : storage::LocalShortcutValidationScope::EditedGroups);
+    if (!validation.valid()) {
+        const auto failure =
+            validation.failure == storage::LocalShortcutValidation::Failure::AlreadyInUse
+                ? GlobalShortcutFailureReason::AlreadyInUse
+                : GlobalShortcutFailureReason::InvalidShortcut;
+        return {canonical.portableText, false, failure, canonical, validation.conflictKey};
     }
     return {canonical.portableText, true, GlobalShortcutFailureReason::None, canonical};
 }
@@ -2289,23 +2294,10 @@ bool BuiltInSettingsBackend::applyLocalShortcuts(SettingsLocalShortcutScope scop
         return applyContextMenuSettings(
             {{kMenuShortcutPrefix + shortcutId, shortcuts::shortcutBindingsToJson(shortcuts)}});
     }
-    for (const shortcuts::ShortcutBinding& shortcut : shortcuts) {
-        const GlobalShortcutValidationResult validation =
-            validateLocalShortcut(scope, shortcutId, shortcut);
-        if (!validation.supported) {
-            return false;
-        }
-    }
-    if (scope == SettingsLocalShortcutScope::Screenshot) {
-        return storage::ScreenshotShortcutSettings().setShortcuts(shortcutId, shortcuts);
-    }
-    if (scope == SettingsLocalShortcutScope::Drawing) {
-        return storage::DrawingShortcutSettings().setShortcuts(shortcutId, shortcuts);
-    }
-    if (scope == SettingsLocalShortcutScope::ScreenRecording) {
-        return storage::ScreenRecordingShortcutSettings().setShortcuts(shortcutId, shortcuts);
-    }
-    return storage::PinToScreenShortcutSettings().setShortcuts(shortcutId, shortcuts);
+    // The storage transaction validates the complete replacement against one snapshot.
+    const auto value = shortcuts::shortcutBindingsToJson(shortcuts);
+    return value.size() == shortcuts.size() &&
+           storage::setLocalShortcutValuesAtomic({{localShortcutKey(scope, shortcutId), value}});
 }
 
 quint64 BuiltInSettingsBackend::suspendGlobalShortcuts() {
@@ -2870,6 +2862,7 @@ SettingsResetResult BuiltInSettingsBackend::resetSectionWithResults(SettingsSect
         }
         return resetValues(defaults);
     }
+    case SettingsSectionReset::SharedShortcuts:
     case SettingsSectionReset::ScreenshotEditorShortcuts:
     case SettingsSectionReset::ScreenshotOtherShortcuts:
     case SettingsSectionReset::DrawingShortcuts:
@@ -3334,6 +3327,9 @@ SettingsResetResult BuiltInSettingsBackend::resetSectionWithResults(SettingsSect
             {QStringLiteral("screen_recording/export_encoding_preset"),
              storage::ConfigurationSchema::defaultValue(
                  QStringLiteral("screen_recording/export_encoding_preset"))},
+            {QStringLiteral("screen_recording/microphone_device_id"),
+             storage::ConfigurationSchema::defaultValue(
+                 QStringLiteral("screen_recording/microphone_device_id"))},
             {QStringLiteral("screen_recording/audio_quality"),
              storage::ConfigurationSchema::defaultValue(
                  QStringLiteral("screen_recording/audio_quality"))},

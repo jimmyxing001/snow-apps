@@ -559,6 +559,12 @@ class SettingsPageWidget::Impl {
                                 [this, command = payload.command]() {
                                     emit q.commandRequested(command);
                                 });
+                        connect(control, &ShortcutKeyRow::applicationShortcutsRequested, &q,
+                                [this] {
+                                    emit q.commandRequested(
+                                        {settings::SettingsCommandKind::Navigate,
+                                         {QStringLiteral("shortcuts-mouse"), {}, {}}});
+                                });
                         connect(control, &ShortcutKeyRow::shortcutsChanged, &q,
                                 [this, action = payload.shortcutAction](const auto& shortcuts) {
                                     if (!runtimeSession.applyShortcuts(action, shortcuts)) {
@@ -597,7 +603,9 @@ class SettingsPageWidget::Impl {
                         configureShortcutConflictActions(config);
                         config.showRegistrationStatus = false;
                         config.validationScope =
-                            payload.scope == settings::SettingsLocalShortcutScope::Screenshot
+                            payload.isShared()
+                                ? ShortcutKeyRowConfig::ValidationScope::SharedShortcut
+                            : payload.scope == settings::SettingsLocalShortcutScope::Screenshot
                                 ? ShortcutKeyRowConfig::ValidationScope::ScreenshotShortcut
                             : payload.scope == settings::SettingsLocalShortcutScope::Drawing
                                 ? ShortcutKeyRowConfig::ValidationScope::DrawingShortcut
@@ -1292,6 +1300,10 @@ class SettingsPageWidget::Impl {
             if (runtime.shortcutControl != nullptr) {
                 runtime.shortcutControl->setTitle(title);
                 runtime.shortcutControl->setAccessibleDescription(description);
+                const auto* local =
+                    std::get_if<settings::SettingsLocalShortcutDefinition>(&definition.payload);
+                if (local && local->isShared())
+                    runtime.shortcutControl->setToolTip(description);
                 if (!initializing) {
                     runtime.shortcutControl->retranslateUi();
                 }
