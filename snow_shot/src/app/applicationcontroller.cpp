@@ -185,9 +185,9 @@ class ApplicationController::Impl {
                          [this](const QString& action) { dispatchFloatingAction(action); });
         QObject::connect(&floatingToolbar,
                          &presentation::FloatingToolbarController::customizeRequested, &q, [this] {
-                             ensureMainWindow().showSettingsLocation(
-                                 QStringLiteral("desktop-tools"),
-                                 QStringLiteral("floating-toolbar"));
+                             ensureMainWindow().showLocation({QStringLiteral("desktop-tools"),
+                                                              QStringLiteral("floating-toolbar"),
+                                                              {}});
                          });
         QObject::connect(
             &floatingToolbar, &presentation::FloatingToolbarController::contentDropped, &q,
@@ -226,7 +226,8 @@ class ApplicationController::Impl {
                             present(ensureImageSplitWindowCoordinator());
                             break;
                         case Action::Edit:
-                            present(ensureImageEditingWindowCoordinator());
+                            ensureImageEditingWindowCoordinator().presentDroppedImage(
+                                std::move(snapshot), std::move(reservation), std::move(paths));
                             break;
                         }
                     }));
@@ -407,7 +408,7 @@ class ApplicationController::Impl {
         auto* accountSession = AccountSessionService::forClient(translationClient.get());
         QObject::connect(accountSession, &AccountSessionService::registrationActivated, &q, [this] {
             static_cast<void>(actionGate.dispatch(
-                [this] { ensureMainWindow().showSettingsLocation(QStringLiteral("account")); }));
+                [this] { ensureMainWindow().showLocation({QStringLiteral("account"), {}, {}}); }));
         });
         translationService = &translation::TranslationService::forClient(
             *translationClient, applicationStorage.configuration(),
@@ -1306,8 +1307,8 @@ class ApplicationController::Impl {
                 if (page.isEmpty())
                     ensureMainWindow().showScreenshotSettings();
                 else if (settingsRegistry->catalog().page(page))
-                    ensureMainWindow().showSettingsLocation(
-                        page, params.value(QStringLiteral("section_id")).toString());
+                    ensureMainWindow().showLocation(
+                        {page, params.value(QStringLiteral("section_id")).toString(), {}});
                 else
                     return false;
             } else if (action == u"restart") {
@@ -1577,16 +1578,12 @@ class ApplicationController::Impl {
                 return floatingToolbar.beginCaptureActivity(QStringLiteral("selection"));
             });
             screenshotController->setImageEditingPresenter(
-                [this](QImage image, std::function<void(bool)> completion) {
+                [this](ScreenshotExportImageResult result, std::function<void(bool)> completion) {
                     bool presented = false;
                     static_cast<void>(actionGate.dispatch([&] {
-                        presentation::ImageEditingSource source;
-                        source.pixelSize = image.size();
-                        source.canvasRect = QRectF(QPointF(), QSizeF(source.pixelSize));
-                        source.image = std::move(image);
-                        source.flattened = true;
                         presented = ensureImageEditingWindowCoordinator().presentDocument(
-                            std::move(source), std::move(completion));
+                            presentation::completeImageEditingComposite({}, std::move(result)),
+                            std::move(completion));
                     }));
                     return presented;
                 });
@@ -2269,9 +2266,10 @@ class ApplicationController::Impl {
         if (!imageEditingWindowCoordinator) {
             presentation::ImageEditingServices services;
             services.pins = &groupManager;
-            services.pin = [this](QImage image, auto completion) {
+            services.pin = [this](ScreenshotExportImageResult rendered, auto completion) {
                 ScreenshotClipboardContent content;
-                content.image = std::move(image);
+                content.image = std::move(rendered.image);
+                content.appearance = std::move(rendered.appearance);
                 return ensureScreenshotController()->mcpPinContent(std::move(content),
                                                                    std::move(completion));
             };

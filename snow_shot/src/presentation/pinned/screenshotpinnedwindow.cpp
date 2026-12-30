@@ -1119,10 +1119,6 @@ ScreenshotPinnedWindow::ScreenshotPinnedWindow(QWidget* parent)
                     if (key == QStringLiteral("pin_to_screen/image_scaling_effect"))
                         updateImageUpscalingMode();
                     if (key ==
-                        QStringLiteral("pin_to_screen/text_selection_on_recognition_results")) {
-                        synchronizeHiddenTextSelection();
-                    }
-                    if (key ==
                         QStringLiteral("pin_to_screen/rectangular_text_selection_when_displayed"))
                         synchronizeRectangularTextSelection();
                     if (m_selectionPrompt && snow_shot::mouse::isKey(key))
@@ -1141,6 +1137,7 @@ ScreenshotPinnedWindow::ScreenshotPinnedWindow(QWidget* parent)
 
 void ScreenshotPinnedWindow::registerWindowShortcuts() {
     using ShortcutManager = snow_shot::presentation::WindowShortcutManager;
+    using Trigger = ShortcutManager::Binding::ActivationTrigger;
 
 #ifdef Q_OS_MACOS
     snow_shot::presentation::addWindowCloseShortcut(*m_shortcutManager, this,
@@ -1228,27 +1225,41 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
                                         m_shortcutManager->addBinding(this, std::move(binding)));
     }
 
-    ShortcutManager::Binding copyCurrent;
-    copyCurrent.id = QStringLiteral("pinned.copy_current");
-    copyCurrent.priority = ShortcutManager::StandardPriority::WindowCommand;
-    copyCurrent.canActivate = localCommandsAllowed;
-    copyCurrent.activate = [this](const auto&) {
-        copyCurrentViewport();
-        return true;
+    const auto bindCopy = [this, localCommandsAllowed](const QString& key, const QString& id,
+                                                       auto copy,
+                                                       Trigger trigger = Trigger::Command) {
+        ShortcutManager::Binding binding;
+        binding.id = id;
+        binding.activationTrigger = trigger;
+        binding.priority = ShortcutManager::StandardPriority::WindowCommand;
+        binding.canActivate = localCommandsAllowed;
+        binding.activate = [copy](const auto&) {
+            copy();
+            return true;
+        };
+        m_pinnedShortcutBindings.insert(key,
+                                        m_shortcutManager->addBinding(this, std::move(binding)));
     };
-    m_pinnedShortcutBindings.insert(QStringLiteral("copy_to_clipboard"),
-                                    m_shortcutManager->addBinding(this, std::move(copyCurrent)));
+    bindCopy(QStringLiteral("copy_to_clipboard"), QStringLiteral("pinned.copy_current"),
+             [this] { copyCurrentViewport(); });
+    bindCopy(QStringLiteral("copy_original_content"), QStringLiteral("pinned.copy_original"),
+             [this] { copyOriginalContent(); });
+    bindCopy(
+        QStringLiteral("copy_to_clipboard_and_close"), QStringLiteral("pinned.copy_and_close"),
+        [this] { copyCurrentAndMaybeClose(true); }, Trigger::Release);
 
-    ShortcutManager::Binding copyOriginal;
-    copyOriginal.id = QStringLiteral("pinned.copy_original");
-    copyOriginal.priority = ShortcutManager::StandardPriority::WindowCommand;
-    copyOriginal.canActivate = localCommandsAllowed;
-    copyOriginal.activate = [this](const auto&) {
-        copyOriginalContent();
+    ShortcutManager::Binding copyText;
+    copyText.id = QStringLiteral("pinned.copy_text");
+    copyText.priority = ShortcutManager::StandardPriority::WindowCommand;
+    copyText.canActivate = [this, localCommandsAllowed](const auto& context) {
+        return localCommandsAllowed(context) && hasBatchClipboardText(commandWindows());
+    };
+    copyText.activate = [this](const auto&) {
+        copyPinnedWindowText(commandWindows());
         return true;
     };
-    m_pinnedShortcutBindings.insert(QStringLiteral("copy_original_content"),
-                                    m_shortcutManager->addBinding(this, std::move(copyOriginal)));
+    m_pinnedShortcutBindings.insert(QStringLiteral("copy_text_to_clipboard"),
+                                    m_shortcutManager->addBinding(this, std::move(copyText)));
 
     ShortcutManager::Binding paste;
     paste.id = QStringLiteral("pinned.paste");
@@ -1453,7 +1464,7 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
 
     ShortcutManager::Binding closeWindow;
     closeWindow.id = QStringLiteral("pinned.close");
-    closeWindow.activationTrigger = ShortcutManager::Binding::ActivationTrigger::Release;
+    closeWindow.activationTrigger = Trigger::Release;
     closeWindow.priority = ShortcutManager::StandardPriority::WindowCommand + 1;
     closeWindow.canActivate = localCommandsAllowed;
     closeWindow.activate = [this](const auto&) {
@@ -1465,7 +1476,7 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
 
     ShortcutManager::Binding destroyWindow;
     destroyWindow.id = QStringLiteral("pinned.destroy");
-    destroyWindow.activationTrigger = ShortcutManager::Binding::ActivationTrigger::Release;
+    destroyWindow.activationTrigger = Trigger::Release;
     destroyWindow.priority = ShortcutManager::StandardPriority::WindowCommand + 1;
     destroyWindow.canActivate = localCommandsAllowed;
     destroyWindow.activate = [this](const auto&) {
@@ -1495,7 +1506,7 @@ void ScreenshotPinnedWindow::registerWindowShortcuts() {
         binding.id = QStringLiteral("pinned.") + actionId;
         binding.priority = ShortcutManager::StandardPriority::ContextualFallback;
         if (command == MenuCommand::CloseOtherWindows || command == MenuCommand::CloseAllWindows)
-            binding.activationTrigger = ShortcutManager::Binding::ActivationTrigger::Release;
+            binding.activationTrigger = Trigger::Release;
         binding.canActivate = [this, command, localCommandsAllowed](const auto& context) {
             const bool useToolbar = command == MenuCommand::ImageEditing && m_editController &&
                                     m_editController->editMode();
@@ -2055,6 +2066,7 @@ ScreenshotPinnedWindow::capturePersistenceRecord() const {
             ? serializeRecognitionResults(m_recognitionSession->recognitionResultsSnapshot())
             : serializeRecognitionResults(m_recognitionResults);
     record.textType = m_textType;
+    record.quickTextSelection = m_quickTextSelection;
     record.recognitionVisible =
         m_initialTextDisplay ||
         (m_ocrMode && m_recognitionSession != nullptr &&
@@ -2529,7 +2541,7 @@ bool ScreenshotPinnedWindow::present(const Config& requestedConfig,
     m_ocrReady = false;
     m_ocrMode = false;
     m_hiddenTextSelection = false;
-    initializeTextType(config);
+    initializeTextSettings(config);
     m_formattedTextDocument = config.formattedTextDocument;
     m_formattedPlainText = config.formattedPlainText;
     m_formattedTextDevicePixelRatio =
@@ -3808,8 +3820,9 @@ void ScreenshotPinnedWindow::resetContextMenuActions() {
     m_groupMenuAction = nullptr;
     m_batchActionsMenu = nullptr;
     m_ocrAction = nullptr;
-    m_textTypeAction = nullptr;
+    m_textSettingsAction = nullptr;
     m_textTypeActions = nullptr;
+    m_quickTextSelectionAction = nullptr;
     m_applyCropAction = nullptr;
     m_cancelCropAction = nullptr;
     m_drawingAction = nullptr;
@@ -3899,8 +3912,8 @@ void ScreenshotPinnedWindow::createContextMenu() {
                 deactivateRecognition();
             }
         });
-        m_textTypeAction = m_contextMenu->addLazySubMenu(
-            tr("Text type: %1").arg(tr("Recognition results")),
+        m_textSettingsAction = m_contextMenu->addLazySubMenu(
+            tr("Text settings: %1").arg(tr("Recognition results")),
             [this](auto* menu) {
                 menu->setObjectName(QStringLiteral("screenshotPinnedTextTypeMenu"));
                 m_textTypeActions = new QActionGroup(menu);
@@ -3921,10 +3934,22 @@ void ScreenshotPinnedWindow::createContextMenu() {
                 addType(QT_TRANSLATE_NOOP("ScreenshotPinnedWindow", "Translation results"),
                         QStringLiteral("screenshotPinnedTranslationResultsAction"),
                         snow_shot::storage::PinnedTextType::TranslationResults);
+                menu->addSeparator();
+                m_quickTextSelectionAction = menu->addItem(tr("Quick text selection"));
+                setActionTranslationSource(m_quickTextSelectionAction, "Quick text selection");
+                m_quickTextSelectionAction->setObjectName(
+                    QStringLiteral("screenshotPinnedQuickTextSelectionAction"));
+                m_quickTextSelectionAction->setCheckable(true);
+                connect(m_quickTextSelectionAction, &QAction::triggered, this,
+                        [this](bool enabled) {
+                            m_quickTextSelection = enabled;
+                            synchronizeHiddenTextSelection();
+                            schedulePersistence();
+                        });
                 refreshContextMenu();
             },
             custom_outlined_icons::TextType());
-        m_textTypeAction->setObjectName(QStringLiteral("screenshotPinnedTextTypeAction"));
+        m_textSettingsAction->setObjectName(QStringLiteral("screenshotPinnedTextTypeAction"));
     }
 
     m_contextMenu->addSeparator();
@@ -4466,13 +4491,16 @@ void ScreenshotPinnedWindow::refreshContextMenu() {
         m_ocrAction->setEnabled(textAvailable);
         const QSignalBlocker blocker(m_ocrAction);
         m_ocrAction->setChecked(activeText);
-        if (m_textTypeAction != nullptr) {
-            m_textTypeAction->setText(
-                tr("Text type: %1")
+        if (m_textSettingsAction != nullptr) {
+            m_textSettingsAction->setText(
+                tr("Text settings: %1")
                     .arg(m_textType == snow_shot::storage::PinnedTextType::TranslationResults
                              ? tr("Translation results")
                              : tr("Recognition results")));
-            m_textTypeAction->setEnabled(textAvailable);
+            m_textSettingsAction->setEnabled(textAvailable);
+        }
+        if (m_quickTextSelectionAction != nullptr) {
+            m_quickTextSelectionAction->setChecked(m_quickTextSelection);
         }
         if (m_textTypeActions != nullptr) {
             for (auto* action : m_textTypeActions->actions()) {
@@ -5768,8 +5796,11 @@ bool ScreenshotPinnedWindow::activateRecognitionMode(int mode,
     return true;
 }
 
-void ScreenshotPinnedWindow::initializeTextType(const Config& config) {
+void ScreenshotPinnedWindow::initializeTextSettings(const Config& config) {
     using snow_shot::storage::PinnedTextType;
+    m_quickTextSelection = config.restorePersistentState && config.persistedQuickTextSelection
+                               ? *config.persistedQuickTextSelection
+                               : snow_shot::storage::PinToScreenSettings().quickTextSelection();
     m_initialTextDisplay.reset();
     if (config.restorePersistentState ? config.persistedRecognitionVisible
                                       : config.recognitionVisible)
@@ -6676,12 +6707,10 @@ void ScreenshotPinnedWindow::synchronizeHiddenTextSelection() {
         synchronizeQuickTextAnnotationToolbar();
         return;
     }
-    const bool enabled =
-        !isClosing() && m_recognitionTargetReady && !m_thumbnailMode &&
-        m_recognitionSession != nullptr && !m_recognitionSession->active() &&
-        (m_editController == nullptr || !m_editController->editMode()) &&
-        snow_shot::storage::PinToScreenSettings().textSelectionOnRecognitionResults() ==
-            QStringLiteral("always");
+    const bool enabled = !isClosing() && m_recognitionTargetReady && !m_thumbnailMode &&
+                         m_recognitionSession != nullptr && !m_recognitionSession->active() &&
+                         (m_editController == nullptr || !m_editController->editMode()) &&
+                         m_quickTextSelection;
     const bool formatted = enabled && m_formattedTextAvailable && m_formattedTextDocument &&
                            !m_formattedTextDocument->isEmpty();
     const auto text =
@@ -6923,15 +6952,19 @@ std::optional<SnowCanvasRenderSnapshot> ScreenshotPinnedWindow::exportDocumentSn
     return snapshot;
 }
 
-ScreenshotExportSource
-ScreenshotPinnedWindow::cachedPinnedExportSource(ScreenshotPinnedViewportExportSource request,
-                                                 ScreenshotPinnedImageSnapshot& snapshot,
-                                                 bool recognitionImage) {
+ScreenshotExportSource ScreenshotPinnedWindow::cachedPinnedExportSource(
+    ScreenshotPinnedViewportExportSource request, ScreenshotPinnedImageSnapshot& snapshot,
+    bool recognitionImage, const QTransform& orientation) {
     const auto applyPlan = [&](const ScreenshotPinnedViewportRenderPlan& plan) {
         snapshot.outputSize = plan.outputSize();
         snapshot.renderingBytes = plan.workingBytes;
-        if (request.clipboardAppearance)
+        if (request.clipboardAppearance) {
             request.clipboardAppearance->rasterSize = snapshot.outputSize;
+            request.clipboardAppearance->borderAppearance =
+                screenshot_pinned_export::borderForViewport(
+                    m_borderAppearance, orientation, request.backgroundCanvasRect,
+                    plan.renderCanvasRect, snapshot.outputSize);
+        }
     };
     if (recognitionImage || request.recognitionOverlay || !request.presentationImage.isNull()) {
         if (!recognitionImage) {
@@ -7163,43 +7196,6 @@ ScreenshotPinnedImageSnapshot ScreenshotPinnedWindow::renderedImageSnapshot(View
     clipboardAppearance.checkerboardEnabled = m_checkerboardEnabled.value_or(false);
     clipboardAppearance.showBorder = m_showBorder;
     clipboardAppearance.showShadow = m_showShadow;
-    if (m_borderAppearance && !m_originalPixelSize.isEmpty()) {
-        auto border = *m_borderAppearance;
-        QTransform sourceScale;
-        sourceScale.scale(qreal(m_originalPixelSize.width()) / border.sourceSize.width(),
-                          qreal(m_originalPixelSize.height()) / border.sourceSize.height());
-        const auto rotation = QImage::trueMatrix(
-            background.imageTransform, m_originalPixelSize.width(), m_originalPixelSize.height());
-        const auto transformed = rotation.mapRect(QRectF(QPointF(), QSizeF(m_originalPixelSize)));
-        QTransform outputScale;
-        outputScale.scale(contentPixelSize.width() / transformed.width(),
-                          contentPixelSize.height() / transformed.height());
-        const auto mapping = sourceScale * rotation * outputScale;
-        const auto contentRect = mapping.mapRect(border.contentRect);
-        const qreal scale = std::max(std::hypot(mapping.m11(), mapping.m12()),
-                                     std::hypot(mapping.m21(), mapping.m22()));
-        if (border.region && (border.region->custom() || border.region->rectCount() != 1)) {
-            auto outline = border.region->custom()
-                               ? border.region->path(scale)
-                               : screenshotRegionPath(*border.region, border.cornerRadius);
-            outline.translate(border.contentRect.topLeft());
-            outline = mapping.map(outline);
-            outline.translate(-contentRect.topLeft());
-            border.region =
-                ScreenshotRegionGeometry::fromPath(outline, ScreenshotRegionType::Curve);
-            border.cornerRadius = 0;
-        } else {
-            // A rectangular outline remains rectangular after the pin's quarter-turn rotation.
-            border.region.reset();
-            border.cornerRadius *= scale;
-        }
-        border.sourceSize = contentPixelSize;
-        border.contentRect = contentRect;
-        clipboardAppearance.borderAppearance = std::move(border);
-    }
-    if (background.crop) {
-        clipboardAppearance.borderAppearance.reset();
-    }
     request.clipboardAppearance = std::move(clipboardAppearance);
     if (recognitionImage) {
         if (!recognitionImage->lines.isEmpty() || !recognitionImage->filteredImage.isNull()) {
@@ -7279,8 +7275,8 @@ ScreenshotPinnedImageSnapshot ScreenshotPinnedWindow::renderedImageSnapshot(View
             }
         }
     }
-    snapshot.source =
-        cachedPinnedExportSource(std::move(request), snapshot, recognitionImage.has_value());
+    snapshot.source = cachedPinnedExportSource(
+        std::move(request), snapshot, recognitionImage.has_value(), background.imageTransform);
     return snapshot.source.isValid() ? snapshot : fail();
 }
 

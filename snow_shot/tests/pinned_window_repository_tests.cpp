@@ -4,6 +4,7 @@
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 #include "snowimageqtcodec.h"
 #include "pinned_animation_fixtures.h"
+#include "warning_counter.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -1732,6 +1733,24 @@ void unwrittenFilePinsPreserveOriginalBytes() {
     unwrittenFilePinsPreserveOriginalBytes(QStringLiteral("poster.png"), apng, source->firstFrame);
 }
 
+void indexFailureWarnsOnceUntilSaved() {
+    QTemporaryDir root;
+    require(root.isValid(), "create pin retry fixture");
+    snow_shot::test::WarningCounter warnings(
+        QStringLiteral("Pinned-window index could not be saved"));
+    storage::PinnedWindowRepository repository(root.path(), true, 1);
+    const auto index = root.filePath(QStringLiteral("pinned_windows_v2/index.json"));
+    for (int episode = 1; episode <= 2; ++episode) {
+        require(QDir().mkpath(index), "obstruct the pin manifest");
+        (void)repository.allocateHideToTopAccent();
+        require(!repository.flush().success && !repository.flush().success &&
+                    warnings.count() == episode,
+                "repeated save attempts report one failure");
+        require(QDir().rmdir(index) && repository.flush().success && QFile::remove(index),
+                "a successful retry re-arms the next index warning");
+    }
+}
+
 void failedWritesBoundThePendingPayloadBacklog() {
     QTemporaryDir directory;
     require(directory.isValid(), "temporary storage directory is unavailable");
@@ -2282,6 +2301,7 @@ void textTypeRoundTripsAndMigratesLegacyVisibility() {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto record = recordWithId(id, patternedImage({24, 12}, 9));
     record.textType = storage::PinnedTextType::TranslationResults;
+    record.quickTextSelection = false;
     {
         storage::PinnedWindowRepository repository(directory.path());
         require(repository.upsert(record).success && repository.flush().success,
@@ -2290,10 +2310,13 @@ void textTypeRoundTripsAndMigratesLegacyVisibility() {
     {
         storage::PinnedWindowRepository repository(directory.path());
         const auto loaded = repository.loadRecord(id);
-        require(loaded && loaded->textType == storage::PinnedTextType::TranslationResults &&
-                    !loaded->recognitionVisible && !loaded->translationVisible,
-                "text type survives reopening independently of visibility");
+        require(
+            loaded && loaded->textType == storage::PinnedTextType::TranslationResults &&
+                loaded->quickTextSelection == false && !loaded->recognitionVisible &&
+                !loaded->translationVisible,
+            "text type and disabled quick selection survive reopening independently of visibility");
         record.textType = storage::PinnedTextType::RecognitionResults;
+        record.quickTextSelection = true;
         record.recognitionVisible = true;
         record.translationVisible = true;
         require(repository.updateState(record).success && repository.flush().success &&
@@ -2305,10 +2328,13 @@ void textTypeRoundTripsAndMigratesLegacyVisibility() {
         QDir(directory.path()).filePath(QStringLiteral("pinned_windows_v2/index.json"));
     auto root = QJsonDocument::fromJson(readBytes(manifest)).object();
     auto records = root.value(QStringLiteral("records")).toArray();
-    require(records.size() == 1, "one text type record is saved");
+    require(records.size() == 1 &&
+                records[0].toObject().value(QStringLiteral("quick_text_selection")) == true,
+            "the updated quick text selection choice reaches the manifest");
     for (int scenario : {0, 1, 2}) {
         auto legacy = records[0].toObject();
         legacy.remove(QStringLiteral("text_type"));
+        legacy.remove(QStringLiteral("quick_text_selection"));
         legacy.insert(QStringLiteral("translation_visible"), scenario == 0);
         if (scenario == 2)
             legacy.insert(QStringLiteral("text_type"), QStringLiteral("unknown"));
@@ -2322,6 +2348,8 @@ void textTypeRoundTripsAndMigratesLegacyVisibility() {
         file.close();
         storage::PinnedWindowRepository repository(directory.path());
         const auto loaded = repository.loadRecord(id);
+        require(loaded && !loaded->quickTextSelection.has_value(),
+                "older pins have no saved choice and can inherit the current default");
         require(loaded && loaded->textType == (scenario == 0
                                                    ? storage::PinnedTextType::TranslationResults
                                                    : storage::PinnedTextType::RecognitionResults),
@@ -2588,8 +2616,8 @@ void borderAndShadowStatesRoundTripWithLegacyDefaults() {
     auto record = recordWithId(id, patternedImage(QSize(200, 100), 5));
     record.showBorder = false;
     record.showShadow = true;
-    record.borderAppearance = storage::PinnedBorderAppearance{
-        QSize(200, 100), QRectF(8, 8, 184, 84), 16.0, false, {}, true};
+    record.borderAppearance =
+        snow_shot::ImageFrame{QSize(200, 100), QRectF(8, 8, 184, 84), 16.0, false, {}, true};
     const QString manifest =
         QDir(directory.path()).filePath(QStringLiteral("pinned_windows_v2/index.json"));
     {
@@ -2611,6 +2639,15 @@ void borderAndShadowStatesRoundTripWithLegacyDefaults() {
         require(loaded.has_value() && loaded->showBorder && !loaded->showShadow &&
                     loaded->borderAppearance == record.borderAppearance,
                 "show border state must survive repository recreation");
+        record.borderAppearance = snow_shot::ImageFrame::empty(record.image.size());
+        require(repository.updateState(record).success && repository.flush().success,
+                "save a pin cropped to the shadow");
+    }
+    {
+        storage::PinnedWindowRepository repository(directory.path());
+        const auto loaded = repository.loadRecord(id);
+        require(loaded && loaded->borderAppearance == record.borderAppearance,
+                "a known empty frame survives pin storage");
     }
 
     // Records saved before the preference existed always rendered their rim,
@@ -2693,7 +2730,7 @@ void malformedCustomBorderRejectsRecord() {
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto record = recordWithId(id, patternedImage(QSize(200, 100), 5));
     record.borderAppearance =
-        storage::PinnedBorderAppearance{QSize(200, 100), QRectF(0, 0, 200, 100), 0, false, {}};
+        snow_shot::ImageFrame{QSize(200, 100), QRectF(0, 0, 200, 100), 0, false, {}};
     QPainterPath shape;
     shape.addEllipse(QRectF(0, 0, 200, 100));
     record.borderAppearance->region =
@@ -4176,6 +4213,7 @@ int main(int argc, char* argv[]) {
     committedPayloadsAreServedFromDisk();
     unwrittenPreparedPinsReleaseDecodedPixels();
     unwrittenFilePinsPreserveOriginalBytes();
+    indexFailureWarnsOnceUntilSaved();
     failedWritesBoundThePendingPayloadBacklog();
     manifestFailuresReleaseWrittenPayloadsAndRetryMetadata();
     partialPayloadFailuresDemoteOnlyCompleteRevisions();

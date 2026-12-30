@@ -135,6 +135,11 @@ target_include_directories(snow_shot_runtime_activity PUBLIC include)
 set_target_properties(snow_shot_runtime_activity PROPERTIES AUTOMOC OFF)
 
 add_library(snow_shot_distribution STATIC
+    include/snow_shot/storage/internalpaths.h
+    src/storage/internalpaths.cpp
+    include/snow_shot/storage/storagelayout.h
+    include/snow_shot/storage/storagemigration.h
+    src/storage/storagemigration.cpp
     include/snow_shot/app/distribution.h
     src/app/distribution.cpp)
 target_include_directories(snow_shot_distribution PUBLIC include)
@@ -2007,6 +2012,9 @@ set(PROJECT_HEADERS
     include/snow_shot/presentation/screenshotselectiongeometry.h
     include/snow_shot/presentation/screenshotselectionlimits.h
     include/snow_shot/image/screenshotregiongeometry.h
+    include/snow_shot/image/imageframe.h
+    include/snow_shot/image/screenshotselectionrasterplan.h
+    include/snow_shot/image/imagecontentgeometry.h
     include/snow_shot/image/screenshotregionpoints.h
     include/snow_shot/presentation/screenshotregionpreferences.h
     include/snow_shot/presentation/screenshotregiontypecontrol.h
@@ -2140,6 +2148,9 @@ set(SNOW_SHOT_PALETTE_EDITOR_SOURCES
 set(SNOW_SHOT_IMAGE_EDITING_SOURCES
     include/snow_shot/presentation/imagecropedges.h
     src/presentation/imageediting/imagecropedges.cpp
+    src/presentation/imageediting/imagecropcoverage.cpp
+    src/presentation/imageediting/imagecropcoverage_p.h
+    src/presentation/imageediting/imagecroppixels_p.h
     include/snow_shot/presentation/imagecroppreview.h
     src/presentation/imageediting/imagecroppreview.cpp
     include/snow_shot/presentation/imageeditingdocument.h
@@ -3219,6 +3230,11 @@ if(SNOW_SHOT_BUILD_TESTS)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+    if(WIN32)
+        # The wrapped selection panel uses the installed fonts to measure its inline position.
+        set_property(TEST snow-shot-screenshot-history-page-tests snow-shot-history-sticky-selection-tests
+            APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    endif()
     set_tests_properties(snow-shot-history-entry-layout-tests PROPERTIES LABELS unit
         ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -3276,6 +3292,21 @@ if(SNOW_SHOT_BUILD_TESTS)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+
+    add_executable(snow-shot-internal-paths-tests
+        tests/internal_paths_tests.cpp
+        include/snow_shot/app/singleinstancecoordinator.h
+        src/app/singleinstancecoordinator.cpp)
+    target_link_libraries(snow-shot-internal-paths-tests PRIVATE
+        snow_shot_storage snow_shot_export_files snow_shot_translation Qt6::Network)
+    add_test(NAME snow-shot-internal-paths-tests COMMAND snow-shot-internal-paths-tests)
+    set_tests_properties(snow-shot-internal-paths-tests PROPERTIES LABELS unit TIMEOUT 60)
+    if(WIN32)
+        add_test(NAME snow-shot-packaged-account-migration-tests COMMAND snow-shot-internal-paths-tests --packaged)
+        add_test(NAME snow-shot-portable-account-migration-tests COMMAND snow-shot-internal-paths-tests --portable-account)
+        set_tests_properties(snow-shot-packaged-account-migration-tests snow-shot-portable-account-migration-tests
+            PROPERTIES LABELS "unit;windows" TIMEOUT 60)
+    endif()
 
     add_test(NAME snow-shot-storage-boundary-check
         COMMAND ${CMAKE_COMMAND}
@@ -3597,6 +3628,12 @@ if(SNOW_SHOT_BUILD_TESTS)
     endif()
     snow_shot_import_offscreen_platform(snow-shot-main-window-font-tests)
     add_test(NAME snow-shot-main-window-font-tests COMMAND snow-shot-main-window-font-tests)
+    add_test(NAME snow-shot-main-window-navigation-tests
+        COMMAND snow-shot-main-window-font-tests --initial-navigation-only -platform offscreen)
+    set_tests_properties(snow-shot-main-window-navigation-tests PROPERTIES
+        LABELS unit SNOW_TEST_CROSS_PLATFORM TRUE TIMEOUT 30
+        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_test(NAME snow-shot-translation-navigation-tests
         COMMAND snow-shot-main-window-font-tests --translation-navigation-only)
     set_tests_properties(snow-shot-translation-navigation-tests PROPERTIES
@@ -10307,19 +10344,18 @@ if(SNOW_SHOT_BUILD_TESTS)
     )
     set_tests_properties(snow-shot-recognition-session-controller-tests PROPERTIES
         TIMEOUT 120
-        ENVIRONMENT_MODIFICATION
-            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        ENVIRONMENT "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
     if(WIN32)
-        set_tests_properties(snow-shot-recognition-session-controller-tests PROPERTIES
-            ENVIRONMENT
-                "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>"
-        )
-    else()
-        set_tests_properties(snow-shot-recognition-session-controller-tests PROPERTIES
-            ENVIRONMENT
-                "${_SNOW_SHOT_OFFSCREEN_QPA_ENVIRONMENT}"
-        )
+        # The unit run owns its clipboard. Exercise the same assertions on the
+        # Windows desktop separately, where clipboard viewers can hold the lock.
+        add_test(NAME snow-shot-recognition-session-controller-native-tests
+            COMMAND snow-shot-recognition-session-controller-tests -platform windows)
+        set_tests_properties(snow-shot-recognition-session-controller-native-tests PROPERTIES
+            LABELS "interactive;windows" TIMEOUT 120 RESOURCE_LOCK snow-shot-system-clipboard
+            ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
 
     foreach(_original_image_test IN ITEMS screenshot-tool-palette recognition-window recognition-session-controller)
@@ -10349,6 +10385,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     if(WIN32)
         # Offscreen Qt needs real font metrics for both overlay and editor image copies.
         set_property(TEST snow-shot-original-image-translation-tests snow-shot-recognition-defaults-tests
+            snow-shot-recognition-session-controller-tests
             APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
     endif()
     add_test(NAME snow-shot-recognition-notification-lifetime-tests
@@ -10979,6 +11016,14 @@ if(APPLE AND SNOW_SHOT_BUILD_BENCHMARKS)
 endif()
 
 if(SNOW_SHOT_BUILD_BENCHMARKS)
+    add_executable(snow-shot-diagnostics-performance-benchmark
+        tests/diagnostics_performance_benchmark.cpp)
+    target_link_libraries(snow-shot-diagnostics-performance-benchmark PRIVATE snow_shot_diagnostics)
+    add_test(NAME snow-shot-diagnostics-performance-benchmark
+        COMMAND snow-shot-diagnostics-performance-benchmark)
+    set_tests_properties(snow-shot-diagnostics-performance-benchmark PROPERTIES LABELS benchmark
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
     add_executable(snow-shot-radial-menu-benchmark tests/radial_menu_benchmark.cpp
         src/presentation/radialmenu/radialmenupopup.h src/presentation/radialmenu/radialmenupopup.cpp
         ${SNOW_RADIAL_MENU_RENDER_SOURCES})
@@ -11756,6 +11801,19 @@ if(SNOW_SHOT_BUILD_BENCHMARKS AND (WIN32 OR APPLE))
         endif()
     endif()
     unset(_snow_recording_benchmark_environment)
+endif()
+
+# Build only. Running the benchmark needs an authorized desktop session.
+if(APPLE AND SNOW_SHOT_BUILD_BENCHMARKS)
+    add_custom_target(snow-shot-desktop-session-performance-benchmark
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
+            "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            "${CARGO_EXECUTABLE}" build --locked --release
+            --target ${SNOW_SHOT_RUST_TARGET}
+            --package snow-capture-c --example desktop_session_benchmark
+        WORKING_DIRECTORY "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
+        USES_TERMINAL VERBATIM)
 endif()
 
 # The same fixed-frame encoder experiment validates VideoToolbox on macOS.
@@ -15061,12 +15119,16 @@ if(SNOW_APPS_BUILD_BENCHMARKS AND TARGET snow-shot-pinned-window-tests)
     list(REMOVE_DUPLICATES _image_editing_benchmark_sources)
     add_executable(snow-shot-image-editing-benchmark tests/imageediting_performance_benchmark.cpp
         ${_image_editing_benchmark_sources})
+    set_property(SOURCE tests/imageediting_performance_benchmark.cpp APPEND PROPERTY
+        INCLUDE_DIRECTORIES "${SNOW_DRAW_QT_SOURCE_DIR}/src/rendering"
+                            "${SNOW_DRAW_ENGINE_DIR}/crates/snow-draw-engine-c/include")
     foreach(_property IN ITEMS INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
         get_target_property(_values snow-shot-pinned-window-tests ${_property})
         if(_values)
             set_property(TARGET snow-shot-image-editing-benchmark PROPERTY ${_property} "${_values}")
         endif()
     endforeach()
+    target_compile_definitions(snow-shot-image-editing-benchmark PRIVATE SNOW_SHOT_CROP_BENCHMARK)
     snow_shot_import_offscreen_platform(snow-shot-image-editing-benchmark)
     snow_shot_offscreen_qpa_environment(_image_editing_environment)
     add_test(NAME snow-shot-image-editing-benchmark

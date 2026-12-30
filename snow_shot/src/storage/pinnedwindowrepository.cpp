@@ -564,7 +564,7 @@ bool placementFromJson(const QJsonValue& value, PinnedWindowPlacement* placement
     return placement->isValid();
 }
 
-QJsonValue borderAppearanceToJson(const std::optional<PinnedBorderAppearance>& appearance) {
+QJsonValue borderAppearanceToJson(const std::optional<ImageFrame>& appearance) {
     if (!appearance) {
         return QJsonValue();
     }
@@ -573,6 +573,8 @@ QJsonValue borderAppearanceToJson(const std::optional<PinnedBorderAppearance>& a
                        {QStringLiteral("corner_radius"), appearance->cornerRadius},
                        {QStringLiteral("has_shadow"), appearance->hasShadow},
                        {QStringLiteral("has_border"), appearance->hasBorder}};
+    if (appearance->isEmpty())
+        result.insert(QStringLiteral("empty"), true);
     if (appearance->region && appearance->region->custom()) {
         result.insert(QStringLiteral("geometry"), appearance->region->toJson());
     } else if (appearance->region) {
@@ -584,9 +586,14 @@ QJsonValue borderAppearanceToJson(const std::optional<PinnedBorderAppearance>& a
     return result;
 }
 
-std::optional<PinnedBorderAppearance> borderAppearanceFromJson(const QJsonValue& value) {
+std::optional<ImageFrame> borderAppearanceFromJson(const QJsonValue& value) {
     const auto object = value.toObject();
-    PinnedBorderAppearance appearance;
+    ImageFrame appearance;
+    if (object.value(QStringLiteral("empty")).toBool()) {
+        if (!sizeFromJson(object.value(QStringLiteral("source_size")), &appearance.sourceSize))
+            return {};
+        return ImageFrame::empty(appearance.sourceSize);
+    }
     double radius = 0;
     if (!sizeFromJson(object.value(QStringLiteral("source_size")), &appearance.sourceSize) ||
         !rectFFromJson(object.value(QStringLiteral("content_rect")), &appearance.contentRect) ||
@@ -732,6 +739,8 @@ QJsonObject recordToJson(const PinnedWindowRecord& record, const QJsonObject& pa
         {QStringLiteral("border_appearance"), borderAppearanceToJson(record.borderAppearance)},
         {QStringLiteral("checkerboard_enabled"),
          record.checkerboardEnabled ? QJsonValue(*record.checkerboardEnabled) : QJsonValue()},
+        {QStringLiteral("quick_text_selection"),
+         record.quickTextSelection ? QJsonValue(*record.quickTextSelection) : QJsonValue()},
         {QStringLiteral("recognition_visible"), record.recognitionVisible},
         {QStringLiteral("translation_visible"), record.translationVisible},
         {QStringLiteral("text_type"), record.textType == PinnedTextType::TranslationResults
@@ -1424,6 +1433,9 @@ bool parseRecord(const QJsonObject& object, const QString& root, PinnedWindowRec
         record.clickThroughMode = false;
         record.lockedMode = false;
     }
+    const QJsonValue quickTextSelection = object.value(QStringLiteral("quick_text_selection"));
+    if (quickTextSelection.isBool())
+        record.quickTextSelection = quickTextSelection.toBool();
     record.recognitionVisible = object.value(QStringLiteral("recognition_visible")).toBool(false);
     record.translationVisible = object.value(QStringLiteral("translation_visible")).toBool(false);
     const QJsonValue textType = object.value(QStringLiteral("text_type"));
@@ -2084,7 +2096,8 @@ PinnedWindowRepository::PinnedWindowRepository(
                     }
                 } else {
                     impl->error = QStringLiteral("Pinned-window index could not be saved");
-                    qCWarning(storageLog) << impl->error << "root:" << impl->root;
+                    if (impl->error != previousError)
+                        qCWarning(storageLog) << impl->error << "root:" << impl->root;
                     if (impl->stopping) {
                         impl->dirty = false;
                         impl->flushRequested = false;

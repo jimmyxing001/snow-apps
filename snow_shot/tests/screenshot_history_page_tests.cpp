@@ -1,3 +1,4 @@
+#include "snow_shot/storage/internalpaths.h"
 #include "snow_shot/presentation/components/screenshothistorypagewidget.h"
 #include "snow_shot/presentation/components/historypagecommon.h"
 #include "legacy_thumbnail_test_support.h"
@@ -103,8 +104,11 @@ void recordFiltersPreserveLocalDateBoundaries() {
     const QDateTime timestamp(day, QTime(0, 30));
     const QVariant source = QStringLiteral("copy");
     const RecordFilter unrestricted;
-    require(unrestricted.matches(source, timestamp.toUTC()),
+    require(unrestricted.isEmpty() && unrestricted.matches(source, timestamp.toUTC()),
             "unfiltered history includes every source and date");
+    require(!RecordFilter{{source}, {}, {}}.isEmpty() && !RecordFilter{{}, day, {}}.isEmpty() &&
+                !RecordFilter{{}, {}, day}.isEmpty(),
+            "a source or either date boundary must disable unfiltered record sharing");
     const RecordFilter exact{{source}, day, day};
     require(exact.matches(source, timestamp.toUTC()),
             "date boundaries include the selected local day even for UTC records");
@@ -2755,7 +2759,7 @@ void thumbnailsIgnoreDiskCacheAndRespectCancellation() {
     require(image.save(source), "failed to write image fixture");
     adqt::widgets::AdImageLoadOptions options;
     options.targetPixelSize = QSize(26, 16);
-    const QString directory = storage::StorageUsageTracker::defaultThumbnailCacheDirectory();
+    const QString directory = storage::platformStorageLayout().thumbnailDirectory();
     const QString cache = thumbnailCachePath(record, QUrl::fromLocalFile(source), options);
     require(QDir().mkpath(directory), "create legacy thumbnail fixture directory");
     QImage stale(26, 16, QImage::Format_RGB32);

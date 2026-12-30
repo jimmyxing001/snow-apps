@@ -1949,10 +1949,6 @@
             <translation>Allow resizing the selection from its borders while non-move tools are active</translation>
         </message>
         <message>
-            <source>Always</source>
-            <translation>Always</translation>
-        </message>
-        <message>
             <source>Always hide</source>
             <translation>Always hide</translation>
         </message>
@@ -1983,10 +1979,6 @@
         <message>
             <source>Animated images</source>
             <translation>Animated images</translation>
-        </message>
-        <message>
-            <source>Annotate selected canvas text when text selection is set to always</source>
-            <translation>Annotate selected canvas text when text selection is set to always</translation>
         </message>
         <message>
             <source>Annotation</source>
@@ -2585,10 +2577,6 @@
             <translation>Choose what middle-clicking the tray icon does</translation>
         </message>
         <message>
-            <source>Choose when recognized text can be selected on pinned screenshots</source>
-            <translation>Choose when recognized text can be selected on pinned screenshots</translation>
-        </message>
-        <message>
             <source>Choose when to play the shutter sound</source>
             <translation>Choose when to play the shutter sound</translation>
         </message>
@@ -2853,6 +2841,10 @@
             <translation>Copy text and end screenshot (global)</translation>
         </message>
         <message>
+            <source>Copy text to clipboard</source>
+            <translation>Copy text to clipboard</translation>
+        </message>
+        <message>
             <source>Copy the confirmed screenshot selection to the clipboard</source>
             <translation>Copy the confirmed screenshot selection to the clipboard</translation>
         </message>
@@ -2871,6 +2863,10 @@
         <message>
             <source>Copy to clipboard (Scrolling screenshot)</source>
             <translation>Copy to clipboard (Scrolling screenshot)</translation>
+        </message>
+        <message>
+            <source>Copy to clipboard and close</source>
+            <translation>Copy to clipboard and close</translation>
         </message>
         <message>
             <source>Copy translation results as an image</source>
@@ -3159,6 +3155,10 @@
         <message>
             <source>Drag screenshot tools to reorder them or stack them in the same toolbar position</source>
             <translation>Drag screenshot tools to reorder them or stack them in the same toolbar position</translation>
+        </message>
+        <message>
+            <source>Drag to select text directly in a pinned window even when recognition results are hidden.</source>
+            <translation>Drag to select text directly in a pinned window even when recognition results are hidden.</translation>
         </message>
         <message>
             <source>Drag tools to reorder, group, or hide them on the floating toolbar</source>
@@ -4137,10 +4137,6 @@
             <translation>Off</translation>
         </message>
         <message>
-            <source>Only when displayed</source>
-            <translation>Only when displayed</translation>
-        </message>
-        <message>
             <source>Opacity</source>
             <translation>Opacity</translation>
         </message>
@@ -4491,6 +4487,10 @@
         <message>
             <source>Quick selection modification</source>
             <translation>Quick selection modification</translation>
+        </message>
+        <message>
+            <source>Quick text selection</source>
+            <translation>Quick text selection</translation>
         </message>
         <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
@@ -5357,6 +5357,10 @@
             <translation>Show the annotation and close buttons in the upper-right corner of pinned windows</translation>
         </message>
         <message>
+            <source>Show the annotation toolbar when you select text with recognition results hidden</source>
+            <translation>Show the annotation toolbar when you select text with recognition results hidden</translation>
+        </message>
+        <message>
             <source>Show the application icon and menu in the system tray</source>
             <translation>Show the application icon and menu in the system tray</translation>
         </message>
@@ -5675,10 +5679,6 @@
         <message>
             <source>Text recognition output settings</source>
             <translation>Text recognition output settings</translation>
-        </message>
-        <message>
-            <source>Text selection on recognition results</source>
-            <translation>Text selection on recognition results</translation>
         </message>
         <message>
             <source>Text style</source>
@@ -6580,6 +6580,10 @@ Unavailable: %2</translation>
             <translation>Migrating screenshot history — %1/%2</translation>
         </message>
         <message>
+            <source>No files will be moved. Keep using the default directory %1 instead of the unavailable directory %2?</source>
+            <translation>No files will be moved. Keep using the default directory %1 instead of the unavailable directory %2?</translation>
+        </message>
+        <message>
             <source>None</source>
             <translation>None</translation>
         </message>
@@ -6594,6 +6598,10 @@ Unavailable: %2</translation>
         <message>
             <source>OK</source>
             <translation>OK</translation>
+        </message>
+        <message>
+            <source>Only data from %1 is available. Files in %2 will stay there</source>
+            <translation>Only data from %1 is available. Files in %2 will stay there</translation>
         </message>
         <message>
             <source>Other app data disk usage</source>
@@ -6650,6 +6658,10 @@ Unavailable: %2</translation>
         <message>
             <source>Restore default directory</source>
             <translation>Restore default directory</translation>
+        </message>
+        <message>
+            <source>Runtime directory</source>
+            <translation>Runtime directory</translation>
         </message>
         <message>
             <source>Scanning…</source>

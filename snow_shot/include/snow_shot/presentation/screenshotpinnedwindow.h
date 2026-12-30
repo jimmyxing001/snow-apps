@@ -201,7 +201,7 @@ class ScreenshotPinnedWindow final : public QWidget {
         // The source bitmap includes selection effects. The outline is
         // retained separately for the window decoration and toolbar.
         QRectF canvasSourceRect;
-        std::optional<snow_shot::storage::PinnedBorderAppearance> borderAppearance;
+        std::optional<snow_shot::ImageFrame> borderAppearance;
         // Known from a selection's shape or rendered text. Imported images
         // with unknown opacity use their alpha capability conservatively.
         std::optional<bool> checkerboardEnabled;
@@ -264,6 +264,7 @@ class ScreenshotPinnedWindow final : public QWidget {
         QByteArray persistedRecognitionResults;
         QByteArray persistedTextAnnotations;
         std::optional<snow_shot::storage::PinnedTextType> persistedTextType;
+        std::optional<bool> persistedQuickTextSelection;
         bool persistedRecognitionVisible = false;
         bool persistedTranslationVisible = false;
         std::function<void(const snow_shot::storage::PinnedWindowRecord&)> persistenceWriter;
@@ -675,7 +676,7 @@ class ScreenshotPinnedWindow final : public QWidget {
                                  std::optional<Transition> openToolbar = Transition::Animated);
     void toggleTextRecognitionResults();
     void copyRecognizedText();
-    void initializeTextType(const Config& config);
+    void initializeTextSettings(const Config& config);
     void updateTextType(snow_shot::storage::PinnedTextType type);
     void setTextType(snow_shot::storage::PinnedTextType type);
     enum class TextDisplaySource { User, Capture, Restore, Crop };
@@ -769,7 +770,8 @@ class ScreenshotPinnedWindow final : public QWidget {
     viewportArtifact(ViewportExportMode mode, ExportOptions options);
     [[nodiscard]] ScreenshotExportSource
     cachedPinnedExportSource(ScreenshotPinnedViewportExportSource request,
-                             ScreenshotPinnedImageSnapshot& snapshot, bool recognitionImage);
+                             ScreenshotPinnedImageSnapshot& snapshot, bool recognitionImage,
+                             const QTransform& orientation);
     [[nodiscard]] std::optional<SnowCanvasRenderSnapshot> exportDocumentSnapshot() const;
     void quickSave();
     void quickSavePreparedImage(std::shared_ptr<ScreenshotExportArtifact> artifact,
@@ -1066,8 +1068,9 @@ class ScreenshotPinnedWindow final : public QWidget {
     QPointer<adqt::widgets::AdContextMenu> m_batchActionsMenu;
     QPointer<QAction> m_groupMenuAction;
     QPointer<QAction> m_ocrAction;
-    QPointer<QAction> m_textTypeAction;
+    QPointer<QAction> m_textSettingsAction;
     QPointer<QActionGroup> m_textTypeActions;
+    QPointer<QAction> m_quickTextSelectionAction;
     QPointer<QAction> m_applyCropAction;
     QPointer<QAction> m_cancelCropAction;
     QPointer<QAction> m_drawingAction;
@@ -1105,7 +1108,7 @@ class ScreenshotPinnedWindow final : public QWidget {
     snow_shot::storage::PinnedSourceIdentity m_sourceIdentity;
     QRectF m_canvasSourceRect;
     QRectF m_backgroundCanvasRect;
-    std::optional<snow_shot::storage::PinnedBorderAppearance> m_borderAppearance;
+    std::optional<snow_shot::ImageFrame> m_borderAppearance;
     ScreenshotImageSource m_imageSource;
     QImage m_originalImage;
     QImage m_transformedImage;
@@ -1224,6 +1227,7 @@ class ScreenshotPinnedWindow final : public QWidget {
     bool m_ocrSupported = false;
     bool m_formattedTextAvailable = false;
     bool m_ocrMode = false;
+    bool m_quickTextSelection = false;
     bool m_hiddenTextSelection = false;
     std::optional<TextDisplaySource> m_initialTextDisplay;
     bool m_selectionPromptPending = false;

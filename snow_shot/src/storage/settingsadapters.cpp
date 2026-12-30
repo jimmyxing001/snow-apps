@@ -15,6 +15,7 @@
 #include "snow_shot/storage/pinnedimageexportoptions.h"
 
 #include "capturehistorypolicy_p.h"
+#include "storagedirectoryutils_p.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -40,10 +41,6 @@ ConfigurationStore& cache() {
     }
     return storage.configuration();
 }
-
-constexpr auto kScrollingInterfaceAcknowledgment =
-    QLatin1StringView("scrolling-interface-acknowledged");
-constexpr auto kGlobalShortcutInfoDismissed = QLatin1StringView("global-shortcut-info-dismissed");
 
 bool hasDeviceMarker(QLatin1StringView name) {
     const auto directory = ApplicationStorage::instance().deviceStateDirectory();
@@ -153,6 +150,8 @@ const QStringList& screenshotShortcutActionIds() {
 const QStringList& pinToScreenShortcutActionIds() {
     static const QStringList ids = {
         QStringLiteral("copy_original_content"),
+        QStringLiteral("copy_to_clipboard_and_close"),
+        QStringLiteral("copy_text_to_clipboard"),
         QStringLiteral("drawing_mode"),
         QStringLiteral("resize_window"),
         QStringLiteral("toggle_playback"),
@@ -3352,15 +3351,15 @@ bool PinToScreenSettings::setDuplicateContentAction(const QString& value) const 
     return cache().setValue(QStringLiteral("pin_to_screen/duplicate_content_action"), value);
 }
 
-QString PinToScreenSettings::textSelectionOnRecognitionResults() const {
+bool PinToScreenSettings::quickTextSelection() const {
     return cache()
         .value(QStringLiteral("pin_to_screen/text_selection_on_recognition_results"))
-        .toString();
+        .toBool();
 }
 
-bool PinToScreenSettings::setTextSelectionOnRecognitionResults(const QString& mode) const {
+bool PinToScreenSettings::setQuickTextSelection(bool enabled) const {
     return cache().setValue(QStringLiteral("pin_to_screen/text_selection_on_recognition_results"),
-                            mode);
+                            enabled);
 }
 
 bool PinToScreenSettings::rectangularTextSelectionWhenDisplayed() const {

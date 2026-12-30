@@ -1949,10 +1949,6 @@
             <translation>启用非移动工具时，允许从选区边缘调整选区大小</translation>
         </message>
         <message>
-            <source>Always</source>
-            <translation>始终</translation>
-        </message>
-        <message>
             <source>Always hide</source>
             <translation>始终隐藏</translation>
         </message>
@@ -1983,10 +1979,6 @@
         <message>
             <source>Animated images</source>
             <translation>动图</translation>
-        </message>
-        <message>
-            <source>Annotate selected canvas text when text selection is set to always</source>
-            <translation>当文字选择设为“始终”时，为画布上选中的文字添加标注</translation>
         </message>
         <message>
             <source>Annotation</source>
@@ -2585,10 +2577,6 @@
             <translation>选择中键单击托盘图标时执行的操作</translation>
         </message>
         <message>
-            <source>Choose when recognized text can be selected on pinned screenshots</source>
-            <translation>选择何时可以在固定到屏幕的截图上选择识别出的文本</translation>
-        </message>
-        <message>
             <source>Choose when to play the shutter sound</source>
             <translation>选择在哪些截图场景播放快门声</translation>
         </message>
@@ -2853,6 +2841,10 @@
             <translation>复制文本并结束截图（全局）</translation>
         </message>
         <message>
+            <source>Copy text to clipboard</source>
+            <translation>复制文本到剪贴板</translation>
+        </message>
+        <message>
             <source>Copy the confirmed screenshot selection to the clipboard</source>
             <translation>将已确认的截图选区复制到剪贴板</translation>
         </message>
@@ -2871,6 +2863,10 @@
         <message>
             <source>Copy to clipboard (Scrolling screenshot)</source>
             <translation>复制到剪贴板（滚动截图）</translation>
+        </message>
+        <message>
+            <source>Copy to clipboard and close</source>
+            <translation>复制到剪贴板并关闭</translation>
         </message>
         <message>
             <source>Copy translation results as an image</source>
@@ -3159,6 +3155,10 @@
         <message>
             <source>Drag screenshot tools to reorder them or stack them in the same toolbar position</source>
             <translation>拖动截图工具可重新排序，或将它们堆叠到同一工具栏位置</translation>
+        </message>
+        <message>
+            <source>Drag to select text directly in a pinned window even when recognition results are hidden.</source>
+            <translation>即使识别结果已隐藏，也可以直接在固定到屏幕的窗口中拖动鼠标选择文本</translation>
         </message>
         <message>
             <source>Drag tools to reorder, group, or hide them on the floating toolbar</source>
@@ -4137,10 +4137,6 @@
             <translation>关闭</translation>
         </message>
         <message>
-            <source>Only when displayed</source>
-            <translation>仅在显示时</translation>
-        </message>
-        <message>
             <source>Opacity</source>
             <translation>不透明度</translation>
         </message>
@@ -4491,6 +4487,10 @@
         <message>
             <source>Quick selection modification</source>
             <translation>快速修改选区</translation>
+        </message>
+        <message>
+            <source>Quick text selection</source>
+            <translation>快速选择文本</translation>
         </message>
         <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
@@ -5357,6 +5357,10 @@
             <translation>显示固定到屏幕窗口右上角的标注和关闭按钮</translation>
         </message>
         <message>
+            <source>Show the annotation toolbar when you select text with recognition results hidden</source>
+            <translation>识别结果隐藏时，选中文本后显示标注工具栏</translation>
+        </message>
+        <message>
             <source>Show the application icon and menu in the system tray</source>
             <translation>在系统托盘中显示应用图标和菜单</translation>
         </message>
@@ -5675,10 +5679,6 @@
         <message>
             <source>Text recognition output settings</source>
             <translation>文本识别输出设置</translation>
-        </message>
-        <message>
-            <source>Text selection on recognition results</source>
-            <translation>识别结果文本选择</translation>
         </message>
         <message>
             <source>Text style</source>
@@ -6580,6 +6580,10 @@ Unavailable: %2</source>
             <translation>正在迁移截图历史 — %1/%2</translation>
         </message>
         <message>
+            <source>No files will be moved. Keep using the default directory %1 instead of the unavailable directory %2?</source>
+            <translation>不会移动任何文件。是否继续使用默认目录 %1，替代无法访问的目录 %2？</translation>
+        </message>
+        <message>
             <source>None</source>
             <translation>无</translation>
         </message>
@@ -6594,6 +6598,10 @@ Unavailable: %2</source>
         <message>
             <source>OK</source>
             <translation>确定</translation>
+        </message>
+        <message>
+            <source>Only data from %1 is available. Files in %2 will stay there</source>
+            <translation>仅能使用目录 %1 中的数据。目录 %2 中的文件将留在原处</translation>
         </message>
         <message>
             <source>Other app data disk usage</source>
@@ -6650,6 +6658,10 @@ Unavailable: %2</source>
         <message>
             <source>Restore default directory</source>
             <translation>恢复默认目录</translation>
+        </message>
+        <message>
+            <source>Runtime directory</source>
+            <translation>运行时目录</translation>
         </message>
         <message>
             <source>Scanning…</source>

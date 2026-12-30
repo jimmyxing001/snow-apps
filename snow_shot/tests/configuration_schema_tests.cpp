@@ -1,4 +1,5 @@
 #include "snow_shot/storage/cloudsyncconfiguration.h"
+#include "snow_shot/storage/configurationarchive.h"
 #include "snow_shot/storage/configurationschema.h"
 #include "snow_shot/storage/shortcutmigration.h"
 #include "snow_shot/shortcuts/screenshotshortcut.h"
@@ -126,6 +127,56 @@ void customLayoutSettingsAreValidated() {
             "obsolete independent grid dimensions are no longer stored");
 }
 
+void quickTextSelectionMigratesLegacyModes() {
+    using namespace snow_shot::storage;
+    const auto key = QStringLiteral("pin_to_screen/text_selection_on_recognition_results");
+    const auto* entry = ConfigurationSchema::entry(key);
+    require(entry && entry->valueKind == ConfigurationValueKind::Boolean &&
+                entry->defaultValue == true && entry->allowedStringValues.isEmpty() &&
+                !ConfigurationSchema::normalize(key, QStringLiteral("invalid")).valid,
+            "quick text selection is an enabled switch and rejects unknown modes");
+    for (const bool enabled : {false, true}) {
+        const auto mode =
+            enabled ? QStringLiteral("always") : QStringLiteral("only_when_displayed");
+        const auto migrated = ConfigurationSchema::normalize(key, mode);
+        const auto current = ConfigurationSchema::normalize(key, enabled);
+        require(migrated.valid && migrated.changed && migrated.value == enabled && current.valid &&
+                    !current.changed && current.value == enabled,
+                "both legacy modes migrate once to matching Boolean preferences");
+        QTemporaryDir directory;
+        const auto path = directory.filePath(QStringLiteral("config.json"));
+        QFile file(path);
+        const QJsonObject pin{{QStringLiteral("text_selection_on_recognition_results"), mode}};
+        const QJsonObject storage{
+            {QStringLiteral("schema_version"), ConfigurationSchema::currentVersion()}};
+        const QJsonDocument document(QJsonObject{{QStringLiteral("storage"), storage},
+                                                 {QStringLiteral("pin_to_screen"), pin}});
+        require(directory.isValid() && file.open(QIODevice::WriteOnly) &&
+                    file.write(document.toJson()) > 0,
+                "write the legacy text selection preference");
+        file.close();
+        ConfigurationStore store(path, true, true);
+        require(store.value(key) == enabled && store.flushNow().success &&
+                    ConfigurationStore(path, true, false).value(key) == enabled,
+                "the migrated preference survives a configuration reload");
+
+        const auto archive = directory.filePath(QStringLiteral("pins.zip"));
+        require(ConfigurationArchive::write(archive, {{key, mode}},
+                                            ConfigurationSchema::currentVersion())
+                    .isEmpty(),
+                "write an archive containing the legacy preference");
+        const auto imported = ConfigurationArchive::read(archive);
+        require(imported.isValid() && imported.explicitlyImported.contains(key) &&
+                    imported.values.value(key) == enabled,
+                "importing a legacy archive preserves the quick selection preference");
+        if constexpr (!snow_shot::app::edition::isMini) {
+            require(cloudSettingLocalValue(key, mode, !enabled) == enabled &&
+                        cloudSettingValue(key, enabled) == enabled,
+                    "sync reads legacy modes and publishes a Boolean preference");
+        }
+    }
+}
+
 void publicMetadataMatchesOriginal(const QJsonArray& metadata,
                                    [[maybe_unused]] bool exportTasksOnly = false) {
 #ifdef Q_OS_MACOS
@@ -141,6 +192,9 @@ void publicMetadataMatchesOriginal(const QJsonArray& metadata,
     const auto includeEntry = [exportTasksOnly](QStringView key) {
         if (snow_shot::storage::shortcutMigration::retiredPinKey(key) ||
             key == u"screenshot_shortcuts/copy_to_clipboard" || key == u"storage/schema_version")
+            return false;
+        // The frozen schema predates the switch. Both editions test the migration separately.
+        if (key == u"pin_to_screen/text_selection_on_recognition_results")
             return false;
         // The frozen schema has two grid dimensions and a flag. Their replacements
         // are covered by customLayoutSettingsAreValidated in both editions.
@@ -464,7 +518,7 @@ void cloudSyncConfiguration() {
             "microphone IDs default to empty and preserve opaque device identifiers");
     const auto exportPresetKey = QStringLiteral("screen_recording/export_encoding_preset");
     require(
-        keys.size() == 367 &&
+        keys.size() == 369 &&
             unique.contains(QStringLiteral("screenshot_ui/toolbar_tooltip_delay")) &&
             unique.contains(QStringLiteral("global_shortcuts/screenshot_repeat_last_capture")) &&
             unique.contains(QStringLiteral("screen_recording/audio_quality")) &&
@@ -473,10 +527,11 @@ void cloudSyncConfiguration() {
             unique.contains(QStringLiteral("global_shortcuts/radial_menu")) &&
             unique.contains(QStringLiteral("global_mouse/radial_menu")) &&
             unique.size() == keys.size() &&
-            std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 197,
-        "cloud allowlist requires all 367 unique schema keys and 197 platform records");
+            std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 199,
+        "cloud allowlist requires all 369 unique schema keys and 199 platform records");
     for (const auto& key :
-         {QStringLiteral("pin_to_screen/rectangular_text_selection_when_displayed"),
+         {QStringLiteral("pin_to_screen/text_selection_on_recognition_results"),
+          QStringLiteral("pin_to_screen/rectangular_text_selection_when_displayed"),
           QStringLiteral("pin_to_screen/rectangular_text_selection_prompt_shown"),
           QStringLiteral("screenshot/auto_execute_after_text_recognition"),
           QStringLiteral("screenshot/copy_after_recognition_prompt_shown")})
@@ -491,12 +546,14 @@ void cloudSyncConfiguration() {
             "radial menu preferences and the image editor toolbar sync across platforms in Full");
     }
     for (const auto* name :
-         {"pin_to_screen_shortcuts/apply_crop", "pin_to_screen_shortcuts/cancel_crop",
-          "pin_to_screen_mouse/apply_crop", "pin_to_screen_mouse/cancel_crop"}) {
+         {"pin_to_screen_shortcuts/copy_to_clipboard_and_close",
+          "pin_to_screen_shortcuts/copy_text_to_clipboard", "pin_to_screen_shortcuts/apply_crop",
+          "pin_to_screen_shortcuts/cancel_crop", "pin_to_screen_mouse/apply_crop",
+          "pin_to_screen_mouse/cancel_crop"}) {
         const auto key = QString::fromLatin1(name);
         require(unique.contains(key) && cloudSettingPlatformSpecific(key) &&
                     cloudSettingSupported(key) == !snow_shot::app::edition::isMini,
-                "pinned crop bindings sync per platform in Full");
+                "pinned clipboard and crop bindings sync per platform in Full");
     }
     require(unique.contains(exportPresetKey) && !cloudSettingPlatformSpecific(exportPresetKey) &&
                 cloudSettingSupported(exportPresetKey) == !snow_shot::app::edition::isMini,
@@ -878,6 +935,7 @@ int main(int argc, char** argv) {
     }
 #endif
     publicMetadataMatchesOriginal(before);
+    quickTextSelectionMigratesLegacyModes();
     const auto mergeText = QStringLiteral("screen_recording/merge_consecutive_text");
     require(ConfigurationSchema::defaultValue(mergeText) == false &&
                 ConfigurationSchema::normalize(mergeText, true).valid &&
