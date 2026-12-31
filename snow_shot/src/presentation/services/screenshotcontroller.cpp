@@ -15,6 +15,7 @@
 #include "snow_shot/presentation/screenshotautofiltercontroller.h"
 #include "snow_shot/presentation/screenshotsourceimagecomposer.h"
 #include "snow_shot/presentation/screenshotcontroller.h"
+#include "snow_shot/presentation/shortcutupdates.h"
 #include "snow_shot/presentation/globalmousedragkeys.h"
 #include "snow_shot/presentation/imagesplitwindow.h"
 #include "snow_shot/presentation/screenshotexporttasks.h"
@@ -1141,6 +1142,12 @@ ScreenshotController::Impl::Impl(ScreenshotController& controller,
         });
     auto& storage = snow_shot::storage::ApplicationStorage::instance();
     if (storage.isInitialized()) {
+        snow_shot::presentation::observeShortcutChanges(
+            storage.configuration(), &owner,
+            snow_shot::storage::ScreenshotShortcutSettings::affectsActiveShortcuts, [this] {
+                if (m_presentationServices)
+                    m_presentationServices->reloadConfiguredShortcuts();
+            });
         QObject::connect(
             &storage.configuration(), &snow_shot::storage::ConfigurationStore::valueChanged, &owner,
             [this](const QString& key, const QJsonValue& value) {
@@ -1162,13 +1169,6 @@ ScreenshotController::Impl::Impl(ScreenshotController& controller,
                     synchronizeQrToolbar();
                 } else if (key.startsWith(QStringLiteral("screenshot_ui/"))) {
                     reloadUiPreferences();
-                } else if ((key == QStringLiteral("capture_history/retention_mode") ||
-                            key.startsWith(QStringLiteral("screenshot_shortcuts/"))) &&
-                           m_presentationServices != nullptr) {
-                    m_presentationServices->reloadConfiguredShortcuts();
-                    if (!m_interaction.inactive()) {
-                        m_presentationServices->updateOverlayState();
-                    }
                 } else if (key == QStringLiteral("text_recognition/model_type") &&
                            m_ownedOcrRecognition != nullptr) {
                     m_ownedOcrRecognition->setModelType(
@@ -1812,6 +1812,7 @@ bool ScreenshotController::Impl::ensureScrollingFeature() {
             []() {
                 return snow_shot::storage::ScreenshotSettings().captureUiInScrollingScreenshot();
             },
+            [] { return snow_shot::storage::ScreenshotSettings().preciseScrollingCrop(); },
             [this](const snow_shot::CaptureFailure& failure) {
                 if (m_shuttingDown || !m_interaction.scrollingCapture())
                     return;
@@ -2551,6 +2552,10 @@ void ScreenshotController::Impl::createOverlayInputPipeline() {
                 toolbar->suppressRememberedDrawingTool();
             }
         },
+    };
+    actions.toolOptionsShortcutContext = [this] {
+        const auto* toolbar = m_overlayCoordinator->toolbar();
+        return toolbar && toolbar->palette() && toolbar->palette()->toolOptionsShortcutContext();
     };
     actions.canNavigateHistoryPrevious = [this] {
         return m_historyService && m_historyService->canNavigatePrevious();
@@ -5840,7 +5845,7 @@ void ScreenshotController::Impl::saveSelectionToFile() {
     }
     const bool scrolling = activeScrollingViewport().has_value();
     if ((!scrolling && !m_selection.hasPixelSelection()) || !ensureExportFeature() ||
-        !prepareCanvasForImageExport())
+        !prepareCanvasForImageExport(/*preserveTool=*/true))
         return;
     const bool fileOnly = imageAvailability() == ScreenshotImageAvailability::FileOnly;
     auto history = std::make_shared<std::optional<ScreenshotHistoryEntry>>();
@@ -6085,7 +6090,7 @@ void ScreenshotController::Impl::saveSelectionWithSnowDialog() {
     const auto names = captureExportContext(namingSettings.imageSaveDirectory(),
                                             namingSettings.manualSaveFilenameFormat());
     if (owner.property("saveDialogOpen").toBool() || !ensureExportFeature() ||
-        !prepareCanvasForImageExport())
+        !prepareCanvasForImageExport(/*preserveTool=*/true))
         return;
     rememberKeyboardOwner(QApplication::focusWidget());
     const QPointer<ScreenshotOverlayWindow> keyboardOwner(keyboardOwnerOverlay());

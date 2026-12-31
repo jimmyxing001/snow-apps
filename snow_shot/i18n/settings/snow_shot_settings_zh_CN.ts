@@ -1116,6 +1116,25 @@
         </message>
     </context>
     <context>
+        <name>MicrophoneNoiseReduction</name>
+        <message>
+            <source>Disabled</source>
+            <translation>禁用</translation>
+        </message>
+        <message>
+            <source>High</source>
+            <translation>高</translation>
+        </message>
+        <message>
+            <source>Low</source>
+            <translation>低</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>中</translation>
+        </message>
+    </context>
+    <context>
         <name>MouseOperationRow</name>
         <message>
             <source>Keyboard modifiers</source>
@@ -2157,8 +2176,8 @@
             <translation>自动禁用</translation>
         </message>
         <message>
-            <source>Automatic disabling in fullscreen windows</source>
-            <translation>全屏窗口自动禁用</translation>
+            <source>Automatic disabling based on the focused window</source>
+            <translation>根据焦点窗口自动禁用</translation>
         </message>
         <message>
             <source>Automatic text recognition</source>
@@ -2169,8 +2188,8 @@
             <translation>根据菜单栏背景自动调整图标颜色。使用图像的透明度确定形状，忽略其原始颜色</translation>
         </message>
         <message>
-            <source>Automatically disable when a focused fullscreen window exists</source>
-            <translation>焦点窗口全屏时自动禁用</translation>
+            <source>Automatically disable based on the focused window</source>
+            <translation>根据焦点窗口自动禁用</translation>
         </message>
         <message>
             <source>Automatically downscale exported screenshots based on the display scale factor. Enabling this option will blur the image, so use it with caution</source>
@@ -2187,10 +2206,6 @@
         <message>
             <source>Autostart</source>
             <translation>开机自启</translation>
-        </message>
-        <message>
-            <source>Available in all three windows. Enter also copies in the screenshot window</source>
-            <translation>适用于三个窗口。截图窗口还可按 Enter 复制</translation>
         </message>
         <message>
             <source>Available in screenshots and Image editing</source>
@@ -2305,6 +2320,10 @@
             <translation>画笔马赛克</translation>
         </message>
         <message>
+            <source>Brush tip style preview</source>
+            <translation>笔尖样式预览</translation>
+        </message>
+        <message>
             <source>Button size</source>
             <translation>按钮大小</translation>
         </message>
@@ -2393,6 +2412,10 @@
             <translation>右侧居中</translation>
         </message>
         <message>
+            <source>Change the shortcut for %1 or %2 before removing %3</source>
+            <translation>移除 %3 前，请先更改“%1”或“%2”的快捷键</translation>
+        </message>
+        <message>
             <source>Check automatically</source>
             <translation>自动检查</translation>
         </message>
@@ -2431,6 +2454,10 @@
         <message>
             <source>Choose how the area behind recognized text is filled</source>
             <translation>选择识别文字后方区域的填充方式</translation>
+        </message>
+        <message>
+            <source>Choose how the cursor previews the active tool's stroke</source>
+            <translation>选择光标如何预览当前工具的描边</translation>
         </message>
         <message>
             <source>Choose how the dragged selection border follows the mouse while resizing</source>
@@ -2601,16 +2628,16 @@
             <translation>选择哪些文件类型显示 Snow Shot 操作</translation>
         </message>
         <message>
-            <source>Choose which fullscreen windows trigger automatic disabling</source>
-            <translation>选择哪些全屏窗口会触发自动禁用</translation>
-        </message>
-        <message>
             <source>Choose which inputs to disable</source>
             <translation>选择要禁用的输入功能</translation>
         </message>
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>选择图像导出成功后执行的任务</translation>
+        </message>
+        <message>
+            <source>Choose which types of fullscreen windows trigger automatic disabling</source>
+            <translation>选择哪些类型的全屏窗口会触发自动禁用</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -2879,6 +2906,14 @@
         <message>
             <source>Crash reports</source>
             <translation>崩溃报告</translation>
+        </message>
+        <message>
+            <source>Crop the image based on the actual distance the mouse moves for finer control over the crop position</source>
+            <translation>根据鼠标实际移动的距离裁剪图像，更精细地控制裁剪位置</translation>
+        </message>
+        <message>
+            <source>Crosshair cursor type</source>
+            <translation>十字光标类型</translation>
         </message>
         <message>
             <source>Current monitor</source>
@@ -3305,10 +3340,6 @@
             <translation>将识别结果导出为图像</translation>
         </message>
         <message>
-            <source>Export recording content</source>
-            <translation>导出录制内容</translation>
-        </message>
-        <message>
             <source>Export settings</source>
             <translation>导出设置</translation>
         </message>
@@ -3377,6 +3408,10 @@
             <translation>焦点窗口</translation>
         </message>
         <message>
+            <source>Focused window settings</source>
+            <translation>焦点窗口设置</translation>
+        </message>
+        <message>
             <source>Follow guide visibility</source>
             <translation>跟随辅助线显示状态</translation>
         </message>
@@ -3409,12 +3444,12 @@
             <translation>全屏画布（开启/关闭鼠标穿透）</translation>
         </message>
         <message>
-            <source>Fullscreen input settings</source>
-            <translation>全屏输入设置</translation>
-        </message>
-        <message>
             <source>Fullscreen suppression</source>
             <translation>全屏抑制</translation>
+        </message>
+        <message>
+            <source>Fullscreen window filter type</source>
+            <translation>全屏窗口筛选类型</translation>
         </message>
         <message>
             <source>Function settings</source>
@@ -3447,6 +3482,10 @@
         <message>
             <source>General</source>
             <translation>常规</translation>
+        </message>
+        <message>
+            <source>General action shortcut</source>
+            <translation>通用操作快捷键</translation>
         </message>
         <message>
             <source>General actions</source>
@@ -3619,6 +3658,10 @@
         <message>
             <source>Image recognition</source>
             <translation>图像识别</translation>
+        </message>
+        <message>
+            <source>Image recognition shortcut</source>
+            <translation>图像识别快捷键</translation>
         </message>
         <message>
             <source>Image rendering</source>
@@ -3977,6 +4020,10 @@
             <translation>麦克风设备</translation>
         </message>
         <message>
+            <source>Microphone noise reduction</source>
+            <translation>麦克风降噪</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>鼠标中键操作</translation>
         </message>
@@ -4249,8 +4296,12 @@
             <translation>暂停或恢复全局鼠标</translation>
         </message>
         <message>
-            <source>Pause the selected inputs while a matching focused window occupies an entire monitor</source>
-            <translation>当前焦点窗口符合筛选条件且占据整个显示器时，暂停所选的输入功能</translation>
+            <source>Pause the selected inputs when a window of any selected app gains focus</source>
+            <translation>所选任一应用的窗口获得焦点时，暂停所选的输入功能</translation>
+        </message>
+        <message>
+            <source>Pause the selected inputs when the focused window matches either rule below</source>
+            <translation>焦点窗口符合以下任一规则时，暂停所选的输入功能</translation>
         </message>
         <message>
             <source>Performance</source>
@@ -4397,6 +4448,10 @@
             <translation>固定到屏幕窗口快捷键</translation>
         </message>
         <message>
+            <source>Plain</source>
+            <translation>普通</translation>
+        </message>
+        <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>循环播放保存的 GIF、APNG 和 WebP 录制文件</translation>
         </message>
@@ -4419,6 +4474,10 @@
         <message>
             <source>Power saving</source>
             <translation>节能</translation>
+        </message>
+        <message>
+            <source>Precise cropping for scrolling screenshots</source>
+            <translation>滚动截图精确裁剪</translation>
         </message>
         <message>
             <source>Preload the selected model for faster recognition. Requires a resident process and uses additional memory</source>
@@ -4603,6 +4662,10 @@
         <message>
             <source>Redo</source>
             <translation>重做</translation>
+        </message>
+        <message>
+            <source>Reduce background noise and keyboard clicks in microphone recordings</source>
+            <translation>减少麦克风录音中的背景噪声和键盘敲击声</translation>
         </message>
         <message>
             <source>Remember last used tool</source>
@@ -5197,6 +5260,14 @@
             <translation>设置鼠标滚轮使用的缩放百分比档位</translation>
         </message>
         <message>
+            <source>Set up to two shortcuts for this annotation action</source>
+            <translation>为此标注操作设置最多两个快捷键</translation>
+        </message>
+        <message>
+            <source>Set up to two shortcuts for this image recognition action</source>
+            <translation>为此图像识别操作设置最多两个快捷键</translation>
+        </message>
+        <message>
             <source>Set up to two shortcuts for this pinned window action</source>
             <translation>为此固定到屏幕窗口操作设置最多两个快捷键</translation>
         </message>
@@ -5207,10 +5278,6 @@
         <message>
             <source>Set up to two shortcuts for this screenshot action</source>
             <translation>为此截图操作设置最多两个快捷键</translation>
-        </message>
-        <message>
-            <source>Set up to two shortcuts for this screenshot annotation tool</source>
-            <translation>为此截图标注工具设置最多两个快捷键</translation>
         </message>
         <message>
             <source>Settings</source>
@@ -5245,10 +5312,6 @@
             <translation>截图窗口和固定到屏幕窗口共用的图像导出设置</translation>
         </message>
         <message>
-            <source>Shared shortcut</source>
-            <translation>共享快捷键</translation>
-        </message>
-        <message>
             <source>Sharp</source>
             <translation>锐利</translation>
         </message>
@@ -5259,10 +5322,6 @@
         <message>
             <source>Shortcut hint opacity</source>
             <translation>快捷键提示不透明度</translation>
-        </message>
-        <message>
-            <source>Shortcut keys for annotation tools</source>
-            <translation>标注工具快捷键</translation>
         </message>
         <message>
             <source>Shortcut keys for image recognition tools</source>
@@ -5281,8 +5340,12 @@
             <translation>截图工具和选区的快捷键</translation>
         </message>
         <message>
-            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
-            <translation>截图、固定到屏幕和图像编辑共用的快捷键</translation>
+            <source>Shortcuts for actions available in multiple windows</source>
+            <translation>可在多个窗口中使用的操作快捷键</translation>
+        </message>
+        <message>
+            <source>Shortcuts for drawing tools, Undo and Redo</source>
+            <translation>绘图工具、撤销和重做的快捷键</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -5493,6 +5556,10 @@
             <translation>源语言</translation>
         </message>
         <message>
+            <source>Specific apps</source>
+            <translation>特定应用</translation>
+        </message>
+        <message>
             <source>Speech bubble</source>
             <translation>对话气泡</translation>
         </message>
@@ -5577,6 +5644,10 @@
             <translation>拼接选中的图像</translation>
         </message>
         <message>
+            <source>Stop recording</source>
+            <translation>停止录制</translation>
+        </message>
+        <message>
             <source>Storage and privacy</source>
             <translation>存储与隐私</translation>
         </message>
@@ -5599,6 +5670,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>描边颜色预设</translation>
+        </message>
+        <message>
+            <source>Stroke style preview</source>
+            <translation>描边样式预览</translation>
         </message>
         <message>
             <source>Subtract screenshot region</source>
@@ -5721,12 +5796,8 @@
             <translation>切换鼠标指针所在窗口的置顶状态</translation>
         </message>
         <message>
-            <source>Toggle automatic disabling in fullscreen windows</source>
-            <translation>切换全屏自动禁用</translation>
-        </message>
-        <message>
-            <source>Toggle automatic disabling of the selected inputs in fullscreen windows. This shortcut stays active while automatic disabling is enabled</source>
-            <translation>切换全屏时自动禁用所选输入功能。启用自动禁用后，此快捷键仍然有效</translation>
+            <source>Toggle automatic disabling based on the focused window</source>
+            <translation>切换根据焦点窗口自动禁用的开关</translation>
         </message>
         <message>
             <source>Toggle cursor visibility</source>
@@ -5883,6 +5954,10 @@
         <message>
             <source>Turn every global shortcut off or back on; this shortcut stays active while global shortcuts are disabled</source>
             <translation>关闭或重新开启所有全局快捷键；即使全局快捷键已被禁用，此快捷键仍然有效</translation>
+        </message>
+        <message>
+            <source>Turn the fullscreen and specific app rules on or off. This shortcut stays active while automatic disabling is enabled</source>
+            <translation>启用或停用全屏窗口和特定应用规则。开启自动禁用时，此快捷键仍然可用</translation>
         </message>
         <message>
             <source>UIA</source>
@@ -6067,10 +6142,6 @@
         <message>
             <source>Window element API</source>
             <translation>窗口元素 API</translation>
-        </message>
-        <message>
-            <source>Window filter type</source>
-            <translation>窗口筛选类型</translation>
         </message>
         <message>
             <source>Window grouping</source>
@@ -6281,13 +6352,17 @@
             <translation>%1（%2 秒）</translation>
         </message>
         <message>
+            <source>%1 shortcut</source>
+            <translation>%1快捷键</translation>
+        </message>
+        <message>
             <source>%1: %2</source>
             <translation>%1：%2</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <source>&lt;p&gt;Global shortcuts work in any app. To use shortcuts only in Snow Shot, configure %1.&lt;/p&gt;</source>
             <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
-            <translation>&lt;p&gt;使用全局快捷键可随时在任何应用中触发已配置的操作。如果只想在截图窗口内触发操作，请在“%1”中设置。&lt;/p&gt;</translation>
+            <translation>&lt;p&gt;全局快捷键可在任意应用中使用。&lt;br/&gt;仅在 Snow Shot 内使用请设置「%1」&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>
@@ -6296,6 +6371,10 @@
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
+        </message>
+        <message>
+            <source>Could not save shortcuts. Check the assignments and try again</source>
+            <translation>无法保存快捷键。请检查快捷键分配后重试</translation>
         </message>
         <message>
             <source>Delay: %1 seconds</source>
@@ -6334,6 +6413,10 @@ Change the shortcut and try again</source>
             <translation>部分注册</translation>
         </message>
         <message>
+            <source>Reassign</source>
+            <translation>重新分配</translation>
+        </message>
+        <message>
             <source>Registered</source>
             <translation>已注册</translation>
         </message>
@@ -6348,10 +6431,6 @@ Change the shortcut and try again</source>
         <message>
             <source>Set access key for "%1"</source>
             <translation>为“%1”设置访问键</translation>
-        </message>
-        <message>
-            <source>Set shortcut for "%1"</source>
-            <translation>为“%1”设置快捷键</translation>
         </message>
         <message>
             <source>Some shortcuts are unavailable
@@ -6376,6 +6455,68 @@ Unavailable: %2</source>
         <message>
             <source>This shortcut is temporarily disabled and released for use by other applications. It will be restored when global shortcuts are enabled and the focused window allows them</source>
             <translation>此快捷键已暂时禁用并解除注册，其他应用程序可以使用该组合键。启用全局快捷键且当前焦点窗口允许使用时，将恢复此快捷键</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettings</name>
+        <message>
+            <source>Add app</source>
+            <translation>添加应用</translation>
+        </message>
+        <message>
+            <source>Applications (*.exe)</source>
+            <translation>应用程序 (*.exe)</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettingsWidget</name>
+        <message>
+            <source>Add app</source>
+            <translation>添加应用</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Could not save the app list. Try again</source>
+            <translation>无法保存应用列表，请重试</translation>
+        </message>
+        <message>
+            <source>Manage apps (%1)</source>
+            <translation>管理应用 (%1)</translation>
+        </message>
+        <message>
+            <source>No apps added</source>
+            <translation>尚未添加应用</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>Remove %1</source>
+            <translation>移除 %1</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Select a local application bundle (.app)</source>
+            <translation>请选择本地应用程序包 (.app)</translation>
+        </message>
+        <message>
+            <source>Select a local executable file (.exe)</source>
+            <translation>请选择本地可执行文件 (.exe)</translation>
+        </message>
+        <message>
+            <source>The app list changed. Reopen the dialog to review it</source>
+            <translation>应用列表已更改，请重新打开对话框查看</translation>
+        </message>
+        <message>
+            <source>This app is already in the list</source>
+            <translation>此应用已在列表中</translation>
         </message>
     </context>
     <context>

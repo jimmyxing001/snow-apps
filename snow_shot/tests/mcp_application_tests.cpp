@@ -454,12 +454,29 @@ void runMcpApplicationTests() {
         return QVector<presentation::RecordingMicrophone>{
             {QStringLiteral(" USB \u03a9 "), QStringLiteral("Headset")}};
     });
+    const auto* apps = registry.fieldForCustom(settings::SettingsCustomRenderer::SpecificApps);
+#ifdef Q_OS_WIN
+    const QString privateApp = QStringLiteral("C:/Private/LocalEditor.exe");
+#else
+    const QString privateApp = QStringLiteral("/Private/LocalEditor.app");
+#endif
+    require(apps && session.submitDraft(apps->id, QStringList{privateApp}),
+            "store a local app for settings discovery");
     const auto snapshot = call(QStringLiteral("settings_get"));
     require(snapshot.ok && snapshot.result.value(QStringLiteral("fields")).toArray().size() ==
                                registry.fields().size() + 1,
             "every catalog field has discoverable runtime state");
     require(!QJsonDocument(snapshot.result).toJson().contains("api_key"),
             "settings discovery never exposes credential keys");
+    QJsonObject appSummary;
+    for (const auto& field : snapshot.result.value(QStringLiteral("fields")).toArray()) {
+        if (field.toObject().value(QStringLiteral("id")) == apps->id)
+            appSummary = field.toObject().value(QStringLiteral("value")).toObject();
+    }
+    require(appSummary.value(QStringLiteral("app_count")).toInt() == 1 &&
+                !QJsonDocument(snapshot.result).toJson().contains("LocalEditor") &&
+                session.submitDraft(apps->id, QStringList{}),
+            "settings discovery exposes only the number of apps on this device");
     const auto microphone = QStringLiteral("screen-recording.microphone-device");
     const auto microphoneField = [&](const ScreenshotMcpResponse& response) {
         for (const auto& field : response.result.value(QStringLiteral("fields")).toArray()) {
@@ -588,6 +605,38 @@ void runMcpApplicationTests() {
                     "invalid palette shapes and colors are rejected before runtime mutation");
         }
     }
+    const auto checkBindingReset = [&](const QString& targetKey, const QString& ownerKey,
+                                       const QJsonValue& empty) {
+        const auto* target = registry.fieldForConfigurationKey(targetKey);
+        const auto* owner = registry.fieldForConfigurationKey(ownerKey);
+        const auto binding = configuration.defaultValue(targetKey);
+        require(target && owner && binding != empty &&
+                    configuration.setValues({{targetKey, empty}, {ownerKey, binding}}),
+                "move a screenshot default to a different section");
+        session.refreshField(target->id);
+        session.refreshField(owner->id);
+        const QJsonObject params{{QStringLiteral("page_id"), target->pageId},
+                                 {QStringLiteral("section_id"), target->sectionId}};
+        const auto reset = call(QStringLiteral("settings_reset"), params, configuration.revision());
+        const auto applied = reset.result.value(QStringLiteral("applied_fields")).toArray();
+        require(reset.ok && !reset.result.contains(QStringLiteral("job_id")) &&
+                    applied.size() == registry.fieldsForReset(target->reset).size() + 1 &&
+                    applied.contains(target->id) && applied.contains(owner->id) &&
+                    configuration.value(targetKey) == binding &&
+                    configuration.value(ownerKey) == empty,
+                "MCP reports the displaced field along with the reset section");
+        const auto again = call(QStringLiteral("settings_reset"), params, configuration.revision());
+        require(
+            again.ok &&
+                !again.result.value(QStringLiteral("applied_fields")).toArray().contains(owner->id),
+            "a later reset must not report an already cleared owner");
+    };
+    checkBindingReset(QStringLiteral("global_shortcuts/screenshot"),
+                      QStringLiteral("global_shortcuts/screen_record"), QJsonArray{});
+#ifndef Q_OS_MACOS
+    checkBindingReset(QStringLiteral("global_mouse/screenshot_copy"),
+                      QStringLiteral("global_mouse/screen_recording"), QJsonObject{});
+#endif
     const auto* field = registry.field(QStringLiteral("quick.screenshot-delay"));
     require(field != nullptr, "delay shortcut field registered");
     const auto auxiliary = auxiliaryIntegerSetting(*field);
@@ -616,21 +665,19 @@ void runMcpApplicationTests() {
     require(jobs.list(71).isEmpty(), "synchronous settings patches release reserved job capacity");
 
     {
-        const auto* copy = registry.field(QStringLiteral("screenshot-shortcut.copy_to_clipboard"));
+        const auto* copy = registry.field(QStringLiteral("general-shortcut.copy_to_clipboard"));
         const auto* pinned = registry.field(QStringLiteral("pin-to-screen-shortcut.always_on_top"));
         require(copy && pinned &&
                     !registry.field(QStringLiteral("pin-to-screen-shortcut.copy_to_clipboard")),
                 "MCP exposes the shared Copy field exactly once");
         const auto before = configuration.snapshot();
         for (const auto& key : {QStringLiteral("F13"), QStringLiteral("Num+Enter")}) {
-            const QJsonObject values{{copy->id, QJsonArray{key}},
-                                     {pinned->id, QJsonArray{QStringLiteral("F13")}}};
+            const QJsonObject values{{copy->id, QJsonArray{key}}, {pinned->id, QJsonArray{key}}};
             const auto result = call(QStringLiteral("settings_update"),
                                      {{QStringLiteral("values"), values}}, committed);
-            require(
-                !result.ok && configuration.revision() == committed &&
-                    configuration.snapshot() == before,
-                "MCP rejects conflicting or reserved shared keys without applying part of a batch");
+            require(!result.ok && configuration.revision() == committed &&
+                        configuration.snapshot() == before,
+                    "MCP rejects conflicting shared keys without applying part of a batch");
         }
     }
 
@@ -642,7 +689,7 @@ void runMcpApplicationTests() {
                 backend.applySelectValue(settings::SettingsSelectBinding::ContextMenuMode,
                                          QStringLiteral("images_only")),
             "enable two actions in the isolated Explorer menu");
-    constexpr auto menuScope = settings::SettingsLocalShortcutScope::WindowsContextMenu;
+    constexpr auto menuScope = snow_shot::shortcuts::LocalShortcutCategory::WindowsContextMenu;
     const auto* pinField = registry.fieldForLocalShortcut(menuScope, pinId);
     const auto* editField = registry.fieldForLocalShortcut(menuScope, editId);
     require(pinField && editField, "both Explorer shortcuts are discoverable through MCP");

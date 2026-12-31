@@ -1,7 +1,10 @@
+#include "snow_shot/microphonenoisereduction.h"
 #include "snow_shot/globalmouseactivationkeys.h"
 #include "snow_shot/image/screenshotselectioneffect.h"
 #include "snow_shot/mouseoperations.h"
+#include "snow_shot/platform/applicationpath.h"
 #include "snow_shot/storage/configurationschema.h"
+#include "snow_shot/storage/drawingcursor.h"
 #include "snow_shot/storage/shortcutmigration.h"
 #include "snow_shot/storage/exporttasks.h"
 #include "snow_shot/ocrtextoptions.h"
@@ -22,10 +25,13 @@
 #include "snow_shot/storage/capturehistorytypes.h"
 #include "snow_shot/storage/persistedselectioncodec.h"
 #include "snow_shot/storage/recordingareahistory.h"
+#include "snow_shot/storage/localshortcutconfiguration.h"
 #include "snow_shot/storage/settingsadapters.h"
+#include "windowmemorykeys_p.h"
 #include "snow_shot/shortcuts/shortcutbinding.h"
 #include "snow_shot/shortcuts/shortcutresolver.h"
 #include "snow_shot/shortcuts/localshortcutcontext.h"
+#include "snow_shot/shortcuts/localshortcutcatalog.h"
 #include "snow_shot/shortcuts/menuaccesskey.h"
 #include "snow_shot/shortcuts/screenshotregiontypeshortcut.h"
 #include "snow_draw_engine.h"
@@ -313,7 +319,7 @@ constexpr SchemaString kSchemaStrings20[] = {u"F1"};
 constexpr SchemaString kSchemaStrings21[] = {u"Ctrl+F1"};
 constexpr SchemaString kSchemaStrings22[] = {u"F3"};
 constexpr SchemaString kSchemaStrings23[] = {u"Ctrl+F3"};
-constexpr SchemaString kSchemaStrings24[] = {u"all_windows", u"game_windows"};
+constexpr SchemaString kFullscreenWindowFilters[] = {u"all_windows", u"game_windows", u"none"};
 constexpr SchemaString kScreenshotScenarios[] = {u"normal_screenshot", u"current_monitor",
                                                  u"focused_window", u"repeat_last_capture"};
 constexpr SchemaAllowedValues kScreenshotScenariosAllowed = {kScreenshotScenarios,
@@ -332,14 +338,15 @@ constexpr SchemaString kSilentActionValues[] = {u"copy_to_clipboard", u"pin_to_s
                                                 u"text_recognition_copy", u"quick_save"};
 constexpr SchemaAllowedValues kSilentActions = {kSilentActionValues,
                                                 std::size(kSilentActionValues)};
-constexpr SchemaString kDefaultFullscreenDisableScope[] = {u"global_shortcuts"};
-constexpr SchemaString kFullscreenDisableScopeValues[] = {u"global_shortcuts", u"global_mouse"};
-constexpr SchemaAllowedValues kFullscreenDisableScopeAllowed = {
-    kFullscreenDisableScopeValues, std::size(kFullscreenDisableScopeValues)};
+constexpr SchemaString kDefaultWindowDisableScope[] = {u"global_shortcuts"};
+constexpr SchemaString kWindowDisableScopeValues[] = {u"global_shortcuts", u"global_mouse"};
+constexpr SchemaAllowedValues kWindowDisableScopeAllowed = {kWindowDisableScopeValues,
+                                                            std::size(kWindowDisableScopeValues)};
 constexpr SchemaString kIgnoredPinExportProcessingValues[] = {u"opacity", u"scale", u"transform"};
 constexpr SchemaAllowedValues kIgnoredPinExportProcessingAllowed = {
     kIgnoredPinExportProcessingValues, std::size(kIgnoredPinExportProcessingValues)};
-constexpr SchemaAllowedValues kSchemaAllowed20 = {kSchemaStrings24, std::size(kSchemaStrings24)};
+constexpr SchemaAllowedValues kFullscreenWindowFiltersAllowed = {
+    kFullscreenWindowFilters, std::size(kFullscreenWindowFilters)};
 [[maybe_unused]] constexpr SchemaProperty kSchemaProperties0[] = {{u"activation_key", u"windows"},
                                                                   {u"mouse_button", u"left_drag"}};
 [[maybe_unused]] constexpr SchemaProperty kSchemaProperties1[] = {{u"activation_key", u"windows"},
@@ -357,6 +364,20 @@ constexpr SchemaString kRecordingFormatChoices[] = {u"mp4",  u"m4a",  u"gif",
                                                     u"apng", u"webp", u"choose_at_export"};
 constexpr SchemaAllowedValues kRecordingFormatAllowed = {kRecordingFormatChoices,
                                                          std::size(kRecordingFormatChoices)};
+consteval SchemaString schemaLiteral(QStringView id) {
+    return {id.utf16(), static_cast<quint16>(id.size())};
+}
+
+template <std::size_t N> consteval auto schemaLiterals(const std::array<QStringView, N>& ids) {
+    std::array<SchemaString, N> values{};
+    for (std::size_t i = 0; i < N; ++i)
+        values[i] = schemaLiteral(ids[i]);
+    return values;
+}
+
+constexpr auto kMicrophoneNoiseLevels = schemaLiterals(microphoneNoiseReductionIds);
+constexpr SchemaAllowedValues kMicrophoneNoiseAllowed = {kMicrophoneNoiseLevels.data(),
+                                                         kMicrophoneNoiseLevels.size()};
 constexpr SchemaString kRecordingAudioQualities[] = {u"medium", u"high", u"highest"};
 constexpr SchemaAllowedValues kRecordingAudioQualityAllowed = {kRecordingAudioQualities,
                                                                std::size(kRecordingAudioQualities)};
@@ -401,6 +422,9 @@ constexpr SchemaString kSchemaStrings36[] = {
     u"pen-filter",    u"text",         u"serial-number", u"eraser",
     u"watermark",     u"speech-bubble"};
 constexpr SchemaAllowedValues kSchemaAllowed30 = {kSchemaStrings36, std::size(kSchemaStrings36)};
+constexpr auto kDrawingCursorModes = schemaLiterals(drawing_cursor::options);
+constexpr SchemaAllowedValues kDrawingCursorAllowed{kDrawingCursorModes.data(),
+                                                    kDrawingCursorModes.size()};
 constexpr SchemaProperty kSchemaProperties3[] = {{u"text", {}}, {u"template_value", {}}};
 constexpr SchemaString kSchemaStrings37[] = {u"V"};
 constexpr SchemaString kSchemaStrings38[] = {u"1"};
@@ -861,12 +885,10 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::String, nullptr, &kHistoryViewModeValues},
     {u"interface/pinned_window_management_view_mode", stringDefault(u"list"),
      ConfigurationValueKind::String, nullptr, &kHistoryViewModeValues},
-    {u"interface/main_window_geometry", emptyObjectDefault(), ConfigurationValueKind::Structured},
+    {window_memory::mainGeometry, emptyObjectDefault(), ConfigurationValueKind::Structured},
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
-    {u"interface/translation_window_geometry", emptyObjectDefault(),
-     ConfigurationValueKind::Structured},
-    {u"interface/translation_window_size", emptyObjectDefault(),
-     ConfigurationValueKind::Structured},
+    {window_memory::translationGeometry, emptyObjectDefault(), ConfigurationValueKind::Structured},
+    {window_memory::translationSize, emptyObjectDefault(), ConfigurationValueKind::Structured},
     {u"interface/translation_text_font_size", integerDefault(0), ConfigurationValueKind::Integer,
      &kTranslationTextFontSizeRange},
 #endif
@@ -963,9 +985,10 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"global_shortcuts/disable_on_focused_fullscreen_window", booleanDefault(false),
      ConfigurationValueKind::Boolean},
     {u"global_shortcuts/fullscreen_window_filter", stringDefault(u"game_windows"),
-     ConfigurationValueKind::String, nullptr, &kSchemaAllowed20},
-    {u"global_shortcuts/fullscreen_disable_scope", stringsDefault(kDefaultFullscreenDisableScope),
-     ConfigurationValueKind::StringList, nullptr, &kFullscreenDisableScopeAllowed},
+     ConfigurationValueKind::String, nullptr, &kFullscreenWindowFiltersAllowed},
+    {u"global_shortcuts/specific_apps", emptyArrayDefault(), ConfigurationValueKind::Structured},
+    {u"global_shortcuts/fullscreen_disable_scope", stringsDefault(kDefaultWindowDisableScope),
+     ConfigurationValueKind::StringList, nullptr, &kWindowDisableScopeAllowed},
 
     {u"silent_execution/applies_to", emptyArrayDefault(), ConfigurationValueKind::StringList,
      nullptr, &kSilentScenarios},
@@ -1092,6 +1115,9 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"screen_recording/encoder", stringDefault(u"h264"), ConfigurationValueKind::String, nullptr,
      &kSchemaAllowed26},
     {u"screen_recording/microphone_device_id", stringDefault(u""), ConfigurationValueKind::String},
+    {u"screen_recording/microphone_noise_reduction",
+     stringDefault(schemaLiteral(microphoneNoiseReductionId(defaultMicrophoneNoiseReduction))),
+     ConfigurationValueKind::String, nullptr, &kMicrophoneNoiseAllowed},
     {u"screen_recording/audio_quality", stringDefault(u"high"), ConfigurationValueKind::String,
      nullptr, &kRecordingAudioQualityAllowed},
     {u"screen_recording/video_quality", integerDefault(80), ConfigurationValueKind::Integer,
@@ -1135,6 +1161,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
     {u"drawing/quick_selection_disabled_tools", stringsDefault(kSchemaStrings35),
      ConfigurationValueKind::StringList, nullptr, &kSchemaAllowed30},
     {u"drawing/delete_text_after_cursor", booleanDefault(true), ConfigurationValueKind::Boolean},
+    {drawing_cursor::key, stringDefault(schemaLiteral(drawing_cursor::defaultId)),
+     ConfigurationValueKind::String, nullptr, &kDrawingCursorAllowed},
     {u"drawing/remember_last_used_tool", booleanDefault(false), ConfigurationValueKind::Boolean},
     {u"drawing/sync_tool_colors", booleanDefault(false), ConfigurationValueKind::Boolean},
     {u"drawing/shared_tool_color", stringDefault(u""), ConfigurationValueKind::String},
@@ -1625,6 +1653,7 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed57},
     {u"screenshot/quick_selection_modification", booleanDefault(true),
      ConfigurationValueKind::Boolean},
+    {u"screenshot/precise_scrolling_crop", booleanDefault(true), ConfigurationValueKind::Boolean},
     {u"screenshot/hidpi_image_scaling", stringDefault(u"disabled"), ConfigurationValueKind::String,
      nullptr, &kHiDpiImageScalingAllowed},
     {u"screenshot/selection_resize_mode", stringDefault(u"follow_mouse_movement"),
@@ -1818,20 +1847,18 @@ bool shortcutConfigurationKey(const QString& key) {
     if (key == QStringLiteral("global_shortcuts/fullscreen_disable_scope"))
         return false;
     return key.startsWith(QStringLiteral("global_shortcuts/")) ||
-           key.startsWith(QStringLiteral("drawing_shortcuts/")) ||
-           key.startsWith(QStringLiteral("screenshot_shortcuts/")) ||
-           key.startsWith(QStringLiteral("screen_recording_shortcuts/")) ||
-           key.startsWith(QStringLiteral("pin_to_screen_shortcuts/"));
+           shortcuts::isApplicationShortcut(key);
 }
 
-QJsonArray shortcutDefaults(const QString& key, const QJsonValue& value) {
-    return snow_shot::shortcuts::shortcutBindingsToJson(
-        snow_shot::shortcuts::shortcutBindingsFromJson(
-            value, true, -1, nullptr, nullptr,
-            key == QStringLiteral("screenshot_shortcuts/toggle_guides"),
-            key.startsWith(QStringLiteral("global_shortcuts/"))
-                ? snow_shot::shortcuts::ShortcutPolicy::Native
-                : snow_shot::shortcuts::ShortcutPolicy::Application));
+shortcuts::ShortcutBindingList parseShortcutBindings(const ConfigurationSchemaEntry& entry,
+                                                     const QJsonValue& value, bool* valid = nullptr,
+                                                     bool* changed = nullptr) {
+    const auto policy = entry.key.startsWith(u"global_shortcuts/")
+                            ? shortcuts::ShortcutPolicy::Native
+                            : shortcuts::ShortcutPolicy::Application;
+    return shortcuts::shortcutBindingsFromJson(value, shortcuts::allowsModifierOnlyShift(entry.key),
+                                               entry.maximumListItems, valid, changed,
+                                               shortcuts::allowsModifierOnlyAlt(entry.key), policy);
 }
 
 #ifdef Q_OS_MACOS
@@ -1844,9 +1871,13 @@ QJsonArray macGlobalShortcutDefault(const QString& portableText, quint32 virtual
 
 QVector<ConfigurationSchemaEntry> buildEntries() {
     QVector<ConfigurationSchemaEntry> result;
-    result.reserve(static_cast<qsizetype>(std::size(kEntryDescriptors) + exportTaskRows.size()));
+    result.reserve(static_cast<qsizetype>(std::size(kEntryDescriptors) + exportTaskRows.size() +
+                                          window_memory::pinPreferences.size()));
     for (const SchemaEntryDescriptor& descriptor : kEntryDescriptors)
         result.push_back(materializeEntry(descriptor));
+    for (const auto& pin : window_memory::pinPreferences)
+        result.push_back(
+            {window_memory::keyString(pin.key), pin.defaultValue, ConfigurationValueKind::Boolean});
     for (const auto& row : exportTaskRows) {
         result.push_back({row.key.toString(), QJsonArray{}, ConfigurationValueKind::StringList,
                           std::nullopt, exportTaskIds(row.allowed)});
@@ -1866,7 +1897,8 @@ QVector<ConfigurationSchemaEntry> buildEntries() {
             continue;
         }
         entry.valueKind = ConfigurationValueKind::ShortcutList;
-        entry.defaultValue = shortcutDefaults(entry.key, entry.defaultValue);
+        entry.defaultValue =
+            shortcuts::shortcutBindingsToJson(parseShortcutBindings(entry, entry.defaultValue));
     }
 #ifdef Q_OS_MACOS
     const auto replaceDefault = [&result](const QString& key, const QJsonArray& value) {
@@ -1991,10 +2023,29 @@ ConfigurationNormalization normalizeShortcuts(const QString& key, const QJsonVal
         unmapped == ConfigurationSchema::UnmappedShortcuts::Reject &&
         std::ranges::any_of(bindings, shortcuts::isUnmappedPortableShortcut))
         return {};
-    if (std::ranges::any_of(
-            bindings, [&](const auto& binding) { return isReservedLocalShortcut(key, binding); }))
+    if (std::ranges::any_of(bindings, [&](const auto& binding) {
+            return shortcuts::isReservedPaste(key, binding);
+        }))
         return {};
     return {shortcuts::shortcutBindingsToJson(bindings), valid, changed};
+}
+
+ConfigurationNormalization normalizeSpecificApps(const QJsonValue& value) {
+    if (!value.isArray())
+        return {};
+    QJsonArray paths;
+    QSet<QString> seen;
+    for (const auto& item : value.toArray()) {
+        const QString path = platform::normalizedApplicationPath(item.toString());
+        if (path.isEmpty())
+            return {};
+        const QString key = platform::applicationPathKey(path);
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
+        paths.append(path);
+    }
+    return {paths, true, paths != value.toArray()};
 }
 
 ConfigurationNormalization normalizeAllowedStringList(const ConfigurationSchemaEntry& schemaEntry,
@@ -2524,6 +2575,8 @@ ConfigurationNormalization ConfigurationSchema::normalize(const QString& key,
     if (key == QStringLiteral("drawing/draw_templates")) {
         return normalizeDrawTemplates(value);
     }
+    if (key == u"global_shortcuts/specific_apps")
+        return normalizeSpecificApps(value);
     if (key == QStringLiteral("screenshot/save_path_shortcuts")) {
         if (!value.isArray()) {
             return {};
@@ -2709,17 +2762,7 @@ shortcuts::ShortcutBindingList ConfigurationSchema::shortcutBindings(const QStri
             *changed = false;
         return {};
     }
-    const auto policy = key.startsWith(u"global_shortcuts/")
-                            ? shortcuts::ShortcutPolicy::Native
-                            : shortcuts::ShortcutPolicy::Application;
-    return shortcuts::shortcutBindingsFromJson(
-        value, allowsModifierOnlyShift(key), setting->maximumListItems, valid, changed,
-        key == u"screenshot_shortcuts/toggle_guides", policy);
-}
-
-bool ConfigurationSchema::allowsModifierOnlyShift(const QString& key) {
-    return key.startsWith(QStringLiteral("screenshot_shortcuts/")) ||
-           key.startsWith(QStringLiteral("screen_recording_shortcuts/"));
+    return parseShortcutBindings(*setting, value, valid, changed);
 }
 
 bool ConfigurationSchema::parseIntegerVersion(const QJsonValue& value, int* version) {
@@ -2755,7 +2798,7 @@ void migratePinnedOcrShortcut(QMap<QString, QJsonValue>& values) {
     QMap<QString, QJsonValue> otherShortcuts;
     for (const auto& entry : ConfigurationSchema::entries()) {
         if (entry.valueKind != ConfigurationValueKind::ShortcutList || entry.key == key ||
-            shortcuts::localShortcutOverlap(key, entry.key) == shortcuts::ShortcutOverlap::None)
+            !shortcuts::localShortcut(entry.key))
             continue;
         const auto stored =
             ConfigurationSchema::normalize(entry.key, values.value(entry.key), restore);
@@ -2826,7 +2869,7 @@ ConfigurationSchema::migrateLegacyValues(QMap<QString, QJsonValue> values, int v
             values.insert(newKey, values.value(oldKey));
         values.remove(oldKey);
     }
-    shortcutMigration::migrate(values, explicitlyMigrated);
+    shortcutMigration::migrate(values, version, explicitlyMigrated);
     repairOcrCopyShortcut(values);
     migratePinnedOcrShortcut(values);
     mouse::migrate(values);

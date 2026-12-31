@@ -10,8 +10,8 @@
 #include "snow_shot/texttranslationconfiguration.h"
 #endif
 #include "snow_shot/shortcuts/shortcutbinding.h"
+#include "snow_shot/shortcuts/localshortcutcatalog.h"
 #include "snow_shot/selectiontransitionanimation.h"
-#include "snow_shot/storage/persistedwindowgeometry.h"
 #include "snow_shot/storage/recordingareahistory.h"
 
 #include <QColor>
@@ -27,6 +27,10 @@
 #include <QMetaType>
 
 #include <optional>
+
+namespace snow_shot::presentation {
+enum class GlobalShortcutAction;
+}
 
 namespace snow_shot::storage {
 class ConfigurationStore;
@@ -151,112 +155,22 @@ class InterfaceSettings final {
     bool setPinnedWindowManagementViewMode(HistoryViewMode mode) const;
 };
 
-class WindowMemorySettings final {
-  public:
-    [[nodiscard]] std::optional<PersistedWindowGeometry> mainWindowGeometry() const;
-    bool setMainWindowGeometry(const QRect& normalGeometry, bool maximized) const;
-#if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
-    [[nodiscard]] std::optional<PersistedWindowGeometry> translationWindowGeometry() const;
-    bool setTranslationWindowGeometry(const QRect& normalGeometry) const;
-    [[nodiscard]] std::optional<QSize> translationWindowSize() const;
-    bool setTranslationWindowSize(const QSize& size) const;
-#endif
-};
-
-class ShortcutSettings final {
-  public:
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshot() const;
-    bool setScreenshot(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotDelay() const;
-    bool setScreenshotDelay(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotPinToScreen() const;
-    bool setScreenshotPinToScreen(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotOcr() const;
-    bool setScreenshotOcr(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotOcrCopy() const;
-    bool setScreenshotOcrCopy(const shortcuts::ShortcutBindingList& bindings) const;
-#if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotTranslation() const;
-    bool setScreenshotTranslation(const shortcuts::ShortcutBindingList& bindings) const;
-#endif
-
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotScrolling() const;
-    bool setScreenshotScrolling(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotCopy() const;
-    bool setScreenshotCopy(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotSave() const;
-    bool setScreenshotSave(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotQuickSave() const;
-    bool setScreenshotQuickSave(const shortcuts::ShortcutBindingList& bindings) const;
-    shortcuts::ShortcutBindingList screenshotPinWindowToScreen() const;
-    bool setScreenshotPinWindowToScreen(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotFullScreen() const;
-    bool setScreenshotFullScreen(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotFocusedWindow() const;
-    bool setScreenshotFocusedWindow(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenshotRepeatLastCapture() const;
-    bool setScreenshotRepeatLastCapture(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenRecord() const;
-    bool setScreenRecord(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList screenRecordCopy() const;
-    bool setScreenRecordCopy(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList openScreenRecordingFolder() const;
-    bool setOpenScreenRecordingFolder(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList openCaptureHistory() const;
-    bool setOpenCaptureHistory(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList switchWindowGroup() const;
-    bool setSwitchWindowGroup(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList radialMenu() const;
-    bool setRadialMenu(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList globalCanvas() const;
-    bool setGlobalCanvas(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList stitchSelectedImages() const;
-    bool setStitchSelectedImages(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList splitSelectedImages() const;
-    bool setSplitSelectedImages(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList editSelectedImages() const;
-    bool setEditSelectedImages(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList compressSelectedImages() const;
-    bool setCompressSelectedImages(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList openPinToScreenManagement() const;
-    bool setOpenPinToScreenManagement(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList openSettings() const;
-    bool setOpenSettings(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList pinClipboardContent() const;
-    bool setPinClipboardContent(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList pinSelectedFiles() const;
-    bool setPinSelectedFiles(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList restoreLastClosedWindows() const;
-    bool setRestoreLastClosedWindows(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList hideShowAllWindows() const;
-    bool setHideShowAllWindows(const shortcuts::ShortcutBindingList& bindings) const;
-#if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
-    [[nodiscard]] shortcuts::ShortcutBindingList translateSelectedText() const;
-    bool setTranslateSelectedText(const shortcuts::ShortcutBindingList& bindings) const;
-#endif
-
-    [[nodiscard]] shortcuts::ShortcutBindingList toggleWindowUnderCursorAlwaysOnTop() const;
-    bool
-    setToggleWindowUnderCursorAlwaysOnTop(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList toggleGlobalShortcuts() const;
-    bool setToggleGlobalShortcuts(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList toggleGlobalMouse() const;
-    bool setToggleGlobalMouse(const shortcuts::ShortcutBindingList& bindings) const;
-    [[nodiscard]] shortcuts::ShortcutBindingList toggleDisableOnFocusedFullscreenWindow() const;
-    bool
-    setToggleDisableOnFocusedFullscreenWindow(const shortcuts::ShortcutBindingList& bindings) const;
-};
-
 class GlobalShortcutSettings final {
   public:
+    [[nodiscard]] shortcuts::ShortcutBindingList
+    bindings(presentation::GlobalShortcutAction action) const;
+    bool setBindings(presentation::GlobalShortcutAction action,
+                     const shortcuts::ShortcutBindingList& bindings) const;
     [[nodiscard]] bool infoAlertDismissed() const;
     bool dismissInfoAlert() const;
-    [[nodiscard]] bool disableOnFocusedFullscreenWindow() const;
-    bool setDisableOnFocusedFullscreenWindow(bool disabled) const;
+    [[nodiscard]] bool focusedWindowRulesEnabled() const;
+    bool setFocusedWindowRulesEnabled(bool enabled) const;
     [[nodiscard]] QString fullscreenWindowFilter() const;
     bool setFullscreenWindowFilter(const QString& filter) const;
-    [[nodiscard]] QStringList fullscreenDisableScope() const;
-    bool setFullscreenDisableScope(const QStringList& scope) const;
+    [[nodiscard]] QStringList specificApps() const;
+    bool setSpecificApps(const QStringList& paths) const;
+    [[nodiscard]] QStringList windowDisableScope() const;
+    bool setWindowDisableScope(const QStringList& scope) const;
 };
 
 class SilentExecutionSettings final {
@@ -309,6 +223,8 @@ class ScreenshotSettings final {
     bool setMiddleMouseButtonAction(const QString& action) const;
     [[nodiscard]] bool quickSelectionModification() const;
     bool setQuickSelectionModification(bool enabled) const;
+    [[nodiscard]] bool preciseScrollingCrop() const;
+    bool setPreciseScrollingCrop(bool enabled) const;
     [[nodiscard]] QString hiDpiImageScaling() const;
     bool setHiDpiImageScaling(const QString& mode) const;
     [[nodiscard]] QString selectionResizeMode() const;
@@ -371,28 +287,27 @@ class DrawingSettings final {
     bool setAlwaysShowFirstToolbarGroupButton(bool enabled) const;
 };
 
+[[nodiscard]] const QStringList& localShortcutIds(shortcuts::LocalShortcutCategory category);
+[[nodiscard]] shortcuts::ShortcutBindingList localShortcutBindings(const QString& key);
+// Host action IDs are unique within a context. Keep only the aliases this host can display.
+[[nodiscard]] shortcuts::ShortcutBindingMap
+visibleLocalShortcuts(shortcuts::LocalShortcutContext context);
+
+struct GlobalMouseConflict {
+    QString key;
+    QString ownerKey;
+};
+
+// Compare normalized gestures after the whole batch, including releases and swaps.
+[[nodiscard]] std::optional<GlobalMouseConflict>
+globalMouseConflict(const QMap<QString, QJsonValue>& current,
+                    const QMap<QString, QJsonValue>& changes);
+
 // Applies partial updates across local shortcut scopes in one commit. Each affected
 // scope is validated against its complete resulting assignment before any values change.
 [[nodiscard]] bool setLocalShortcutValuesAtomic(const QMap<QString, QJsonValue>& values);
 [[nodiscard]] bool setLocalShortcutValuesAtomic(const QMap<QString, QJsonValue>& values,
                                                 ConfigurationWriteOrigin origin);
-struct LocalShortcutValidation {
-    enum class Failure { None, Invalid, AlreadyInUse };
-    Failure failure = Failure::None;
-    QString conflictKey;
-
-    [[nodiscard]] bool valid() const {
-        return failure == Failure::None;
-    }
-};
-
-enum class LocalShortcutValidationScope { ChangedValues, EditedGroups };
-
-[[nodiscard]] bool isReservedLocalShortcut(QStringView key,
-                                           const shortcuts::ShortcutBinding& binding);
-[[nodiscard]] LocalShortcutValidation validateLocalShortcutChanges(
-    const QMap<QString, QJsonValue>& current, const QMap<QString, QJsonValue>& changes,
-    LocalShortcutValidationScope scope = LocalShortcutValidationScope::ChangedValues);
 
 // Keeps the shared color and per-tool appearance preferences consistent in one commit.
 // Also accepts drawing section reset values; disabling materializes the current color.
@@ -430,9 +345,9 @@ class ScreenshotShortcutSettings final {
     [[nodiscard]] shortcuts::ShortcutBindingList shortcuts(const QString& actionId) const;
     bool setShortcuts(const QString& actionId,
                       const shortcuts::ShortcutBindingList& bindings) const;
-    // Only the screenshot window adds the built-in Enter binding to Copy.
-    [[nodiscard]] shortcuts::ShortcutBindingList activeShortcutsFor(const QString& id) const;
+    // Only the screenshot window adds an unassigned Enter to Copy.
     [[nodiscard]] shortcuts::ShortcutBindingMap activeShortcuts() const;
+    [[nodiscard]] static bool affectsActiveShortcuts(QStringView key);
     [[nodiscard]] shortcuts::ShortcutBindingMap allShortcuts() const;
     bool setAllShortcutsAtomic(const shortcuts::ShortcutBindingMap& shortcutsByAction) const;
 };
@@ -454,12 +369,7 @@ class DrawingShortcutSettings final {
     bool setAllShortcutsAtomic(const shortcuts::ShortcutBindingMap& shortcutsByTool) const;
 };
 
-// Resolve conflicts after restoring settings from disk, an archive or the cloud.
-// Only conflicting alternatives are removed. Explicit edits use validation instead.
-[[nodiscard]] QMap<QString, QJsonValue>
-displacedPinShortcuts(const QMap<QString, QJsonValue>& values);
-
-// Effective canvas bindings. Saved assignments remain available to the settings editor.
+// Register every configured alias. Ownership can change without re-registering a window.
 struct CanvasShortcutBindings {
     shortcuts::ShortcutBindingMap history;
     shortcuts::ShortcutBindingMap drawing;
@@ -473,18 +383,10 @@ struct PinnedEditorShortcutBindings {
 
 [[nodiscard]] PinnedEditorShortcutBindings pinnedEditorShortcuts();
 
-enum class PinnedShortcutMode { View, Edit, Playback };
-
-// Window and editor bindings are resolved together so exclusive chords have a
-// single owner. In view mode the editor maps are empty.
-struct PinnedShortcutBindings {
-    shortcuts::ShortcutBindingMap window;
-    PinnedEditorShortcutBindings editor;
-};
-
 class PinToScreenShortcutSettings final {
   public:
-    [[nodiscard]] PinnedShortcutBindings activeShortcuts(PinnedShortcutMode mode) const;
+    [[nodiscard]] shortcuts::ShortcutBindingMap
+    windowShortcuts(shortcuts::LocalShortcutContext context) const;
     [[nodiscard]] shortcuts::ShortcutBindingList shortcuts(const QString& actionId) const;
     bool setShortcuts(const QString& actionId,
                       const shortcuts::ShortcutBindingList& bindings) const;
@@ -700,6 +602,8 @@ class RecordingSettings final {
     bool setEncoder(const QString& encoder) const;
     [[nodiscard]] QString microphoneDeviceId() const;
     bool setMicrophoneDeviceId(const QString& id) const;
+    [[nodiscard]] QString microphoneNoiseReduction() const;
+    bool setMicrophoneNoiseReduction(const QString& level) const;
     [[nodiscard]] QString audioQuality() const;
     bool setAudioQuality(const QString& quality) const;
     [[nodiscard]] int videoQuality() const;

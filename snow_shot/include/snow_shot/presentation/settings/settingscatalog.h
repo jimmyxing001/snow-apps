@@ -3,6 +3,7 @@
 
 #include "icon_core.h"
 #include "snow_shot/mouseoperations.h"
+#include "snow_shot/shortcuts/localshortcutcatalog.h"
 #include "snow_shot/presentation/globalshortcuttypes.h"
 #include "snow_shot/presentation/globalmousetypes.h"
 #include "snow_shot/presentation/translatabletext.h"
@@ -87,6 +88,7 @@ enum class SettingsSelectBinding {
     ScreenshotToolbarSize,
     ToolbarTooltipDelay,
     SelectionTransitionAnimation,
+    DrawingCursorMode,
     OcrFillStyle,
     OcrDefaultFormatting,
     OcrDefaultPunctuation,
@@ -102,6 +104,7 @@ enum class SettingsSelectBinding {
     PinMiddleClickAction,
     ScreenRecordingClarity,
     ScreenRecordingMicrophoneDevice,
+    ScreenRecordingMicrophoneNoiseReduction,
     ScreenRecordingAudioQuality,
     ScreenRecordingFrameRate,
     AnimatedImageClarity,
@@ -161,6 +164,7 @@ enum class SettingsSwitchBinding {
     TrayUseSystemIconColor,
     FloatingToolbarEnabled,
     ScreenshotQuickSelectionModification,
+    ScreenshotPreciseScrollingCrop,
     ScreenshotCaptureUiInScrollingScreenshot,
     ScreenshotPlayShutterSoundOnExport,
     SilentExecutionMinimalMode,
@@ -198,7 +202,7 @@ enum class SettingsSwitchBinding {
     ScreenRecordingAutoExitAfterRecordingEnds,
     ScreenRecordingNotifyAfterExportCompletes,
     ScreenRecordingDeleteFilesOnRecordingClose,
-    DisableShortcutsOnFocusedFullscreen,
+    FocusedWindowRulesEnabled,
     ContextMenuMerge,
     McpEnabled,
     AutoStartAtBoot,
@@ -232,15 +236,15 @@ enum class SettingsMultiSelectBinding {
     DrawingQuickSelectionDisabledTools,
     TrayMenuOptions,
     ContextMenuOptions,
-    FullscreenDisableScope,
+    WindowDisableScope,
     ScreenshotShowCursor,
     ScreenshotShutterSoundNotification,
     SilentExecutionScenarios,
     SilentExecutionExcludedActions,
     PinIgnoredExportImageProcessing,
     FirstExportTask,
-    LastExportTask = static_cast<int>(FirstExportTask) +
-        static_cast<int>(storage::exportTaskRows.size()) - 1,
+    LastExportTask =
+        static_cast<int>(FirstExportTask) + static_cast<int>(storage::exportTaskRows.size()) - 1,
 };
 
 constexpr SettingsMultiSelectBinding exportTaskBinding(storage::ExportTrigger trigger) {
@@ -404,21 +408,11 @@ struct ShortcutToolPresentation {
     [[nodiscard]] QString title(int screenshotDelaySeconds) const;
 };
 
-enum class SettingsLocalShortcutScope {
-    Screenshot,
-    Drawing,
-    PinToScreen,
-    ScreenRecording,
-    WindowsContextMenu,
-};
-
 struct SettingsLocalShortcutDefinition {
     QString shortcutId;
     std::function<adqt::icons::IconRef()> iconFactory;
-    SettingsLocalShortcutScope scope = SettingsLocalShortcutScope::Drawing;
+    shortcuts::LocalShortcutCategory category = shortcuts::LocalShortcutCategory::Unknown;
     int maximumShortcutCount = 2;
-
-    [[nodiscard]] bool isShared() const;
 };
 
 enum class SettingsActionBinding {
@@ -485,6 +479,7 @@ enum class SettingsCustomRenderer {
     RadialMenuEditor,
     TrayMenuOptions,
     CloudSettingsSync,
+    SpecificApps,
 };
 
 struct SettingsGlobalMouseActionDefinition {
@@ -556,7 +551,9 @@ enum class SettingsSectionReset {
     Server,
     None,
     ScreenshotShortcuts,
-    GlobalMouse,
+    GlobalMouseScreenshot,
+    GlobalMouseScreenRecording,
+    GlobalMouseOther,
     ScreenshotMouse,
     PinnedMouse,
     OtherShortcuts,
@@ -573,11 +570,11 @@ enum class SettingsSectionReset {
     TextRecognitionBehavior,
     Toolbar,
     DrawingToolbar,
-    DrawingQuickSelection,
-    SharedShortcuts,
+    AnnotationTools,
+    GeneralShortcuts,
     ScreenshotEditorShortcuts,
-    ScreenshotOtherShortcuts,
-    DrawingShortcuts,
+    ImageRecognitionShortcuts,
+    AnnotationShortcuts,
     PinToScreenShortcuts,
     ScreenRecordingShortcuts,
     PinToScreen,

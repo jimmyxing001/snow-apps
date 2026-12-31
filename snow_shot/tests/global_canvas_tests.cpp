@@ -1,6 +1,6 @@
 #include "canvas_automatic_selection_test_support.h"
 #include "angle_wheel_host_test_support.h"
-#include "canvas_text_editing_preferences_test_support.h"
+#include "canvas_preferences_test_support.h"
 #include "../../test-support/canvas_quick_selection_test_support.h"
 #include "snow_shot/presentation/globalcanvascontroller.h"
 #include "snow_shot/presentation/crosshaircursor.h"
@@ -12,6 +12,7 @@
 #include "snow_shot/presentation/styles/thememanager.h"
 #include "snow_shot/storage/applicationstorage.h"
 #include "snow_shot/storage/settingsadapters.h"
+#include "snow_shot/shortcuts/globalactioncatalog.h"
 #include "snow_draw_qt/snow_canvas_widget.h"
 #include "snow_draw_qt/snow_canvas_runtime.h"
 #include "widgets/button.h"
@@ -1141,11 +1142,12 @@ void canvasHistoryShortcuts(QApplication& app) {
         press(canvas, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
         require(canvas->canvasWatermarkConfig().text == edited.text,
                 "Ctrl+Shift+Z must redo the edit immediately after reassignment");
-        require(drawing.setArrow({QStringLiteral("Ctrl+F11")}),
-                "an ordinary tool can share a custom history shortcut");
+        const auto previousTool = canvas->canvasTool();
+        require(!drawing.setArrow({QStringLiteral("Ctrl+F11")}) && drawing.arrow() == originalArrow,
+                "an Arrow binding that can never beat Redo must be rejected");
         press(canvas, Qt::Key_F11, Qt::ControlModifier);
-        require(canvas->canvasTool() == SnowCanvasTool::Arrow && drawing.setArrow(originalArrow),
-                "unavailable Redo still falls through to an ordinary drawing tool");
+        require(canvas->canvasTool() == previousTool,
+                "unavailable Redo must leave the current tool selected");
         require(settings.setShortcuts(QStringLiteral("undo"), {QStringLiteral("Ctrl+Shift+C")}) &&
                     settings.setShortcuts(QStringLiteral("redo"), {QStringLiteral("Ctrl+Alt+Z")}),
                 "assign modified copy and undo keys while the canvas is open");
@@ -1615,8 +1617,8 @@ int main(int argc, char** argv) {
         storage.shutdown();
         return 0;
     }
-    if (app.arguments().contains(QStringLiteral("--delete-text-after-cursor-only"))) {
-        canvas_text_editing_preferences_test::exercise([&](auto verify) {
+    if (app.arguments().contains(QStringLiteral("--canvas-preferences-only"))) {
+        canvas_preferences_test::exercise([&](auto verify) {
             presentation::GlobalCanvasController controller(
                 nullptr,
                 {[&] { return app.primaryScreen(); }, [](QWidget*, bool) { return true; }});
@@ -1742,10 +1744,12 @@ int main(int argc, char** argv) {
     const QString escapeHint = presentation::formatShortcutListDisplayText({QStringLiteral("Esc")});
     require(exit->toolTip() == QStringLiteral("Exit (%1)").arg(escapeHint),
             "exit tooltip displays the fixed Escape shortcut");
-    require(storage::ShortcutSettings().setGlobalCanvas({QStringLiteral("Ctrl+F8")}),
+    require(storage::GlobalShortcutSettings().setBindings(
+                presentation::GlobalShortcutAction::GlobalCanvas, {QStringLiteral("Ctrl+F8")}),
             "set shortcut");
     require(toggle->toolTip().contains(presentation::formatShortcutListDisplayText(
-                storage::ShortcutSettings().globalCanvas())),
+                storage::GlobalShortcutSettings().bindings(
+                    presentation::GlobalShortcutAction::GlobalCanvas))),
             "shortcut hint updates immediately");
     CanvasTranslator translator;
     app.installTranslator(&translator);

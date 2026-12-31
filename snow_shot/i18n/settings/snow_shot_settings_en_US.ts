@@ -1116,6 +1116,25 @@
         </message>
     </context>
     <context>
+        <name>MicrophoneNoiseReduction</name>
+        <message>
+            <source>Disabled</source>
+            <translation>Disabled</translation>
+        </message>
+        <message>
+            <source>High</source>
+            <translation>High</translation>
+        </message>
+        <message>
+            <source>Low</source>
+            <translation>Low</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Medium</translation>
+        </message>
+    </context>
+    <context>
         <name>MouseOperationRow</name>
         <message>
             <source>Keyboard modifiers</source>
@@ -2157,8 +2176,8 @@
             <translation>Automatic disabling</translation>
         </message>
         <message>
-            <source>Automatic disabling in fullscreen windows</source>
-            <translation>Automatic disabling in fullscreen windows</translation>
+            <source>Automatic disabling based on the focused window</source>
+            <translation>Automatic disabling based on the focused window</translation>
         </message>
         <message>
             <source>Automatic text recognition</source>
@@ -2169,8 +2188,8 @@
             <translation>Automatically adapt the icon color to the menu bar background. Uses the image's transparency as its shape and ignores its original colors</translation>
         </message>
         <message>
-            <source>Automatically disable when a focused fullscreen window exists</source>
-            <translation>Automatically disable when a focused fullscreen window exists</translation>
+            <source>Automatically disable based on the focused window</source>
+            <translation>Automatically disable based on the focused window</translation>
         </message>
         <message>
             <source>Automatically downscale exported screenshots based on the display scale factor. Enabling this option will blur the image, so use it with caution</source>
@@ -2187,10 +2206,6 @@
         <message>
             <source>Autostart</source>
             <translation>Autostart</translation>
-        </message>
-        <message>
-            <source>Available in all three windows. Enter also copies in the screenshot window</source>
-            <translation>Available in all three windows. Enter also copies in the screenshot window</translation>
         </message>
         <message>
             <source>Available in screenshots and Image editing</source>
@@ -2305,6 +2320,10 @@
             <translation>Brush mosaic</translation>
         </message>
         <message>
+            <source>Brush tip style preview</source>
+            <translation>Brush tip style preview</translation>
+        </message>
+        <message>
             <source>Button size</source>
             <translation>Button size</translation>
         </message>
@@ -2393,6 +2412,10 @@
             <translation>Center right</translation>
         </message>
         <message>
+            <source>Change the shortcut for %1 or %2 before removing %3</source>
+            <translation>Change the shortcut for %1 or %2 before removing %3</translation>
+        </message>
+        <message>
             <source>Check automatically</source>
             <translation>Check automatically</translation>
         </message>
@@ -2431,6 +2454,10 @@
         <message>
             <source>Choose how the area behind recognized text is filled</source>
             <translation>Choose how the area behind recognized text is filled</translation>
+        </message>
+        <message>
+            <source>Choose how the cursor previews the active tool's stroke</source>
+            <translation>Choose how the cursor previews the active tool's stroke</translation>
         </message>
         <message>
             <source>Choose how the dragged selection border follows the mouse while resizing</source>
@@ -2601,16 +2628,16 @@
             <translation>Choose which file types show Snow Shot actions in File Explorer</translation>
         </message>
         <message>
-            <source>Choose which fullscreen windows trigger automatic disabling</source>
-            <translation>Choose which fullscreen windows trigger automatic disabling</translation>
-        </message>
-        <message>
             <source>Choose which inputs to disable</source>
             <translation>Choose which inputs to disable</translation>
         </message>
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>Choose which tasks run after a successful image export</translation>
+        </message>
+        <message>
+            <source>Choose which types of fullscreen windows trigger automatic disabling</source>
+            <translation>Choose which types of fullscreen windows trigger automatic disabling</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -2879,6 +2906,14 @@
         <message>
             <source>Crash reports</source>
             <translation>Crash reports</translation>
+        </message>
+        <message>
+            <source>Crop the image based on the actual distance the mouse moves for finer control over the crop position</source>
+            <translation>Crop the image based on the actual distance the mouse moves for finer control over the crop position</translation>
+        </message>
+        <message>
+            <source>Crosshair cursor type</source>
+            <translation>Crosshair cursor type</translation>
         </message>
         <message>
             <source>Current monitor</source>
@@ -3305,10 +3340,6 @@
             <translation>Export recognition result as image</translation>
         </message>
         <message>
-            <source>Export recording content</source>
-            <translation>Export recording content</translation>
-        </message>
-        <message>
             <source>Export settings</source>
             <translation>Export settings</translation>
         </message>
@@ -3377,6 +3408,10 @@
             <translation>Focused window</translation>
         </message>
         <message>
+            <source>Focused window settings</source>
+            <translation>Focused window settings</translation>
+        </message>
+        <message>
             <source>Follow guide visibility</source>
             <translation>Follow guide visibility</translation>
         </message>
@@ -3409,12 +3444,12 @@
             <translation>Full-screen canvas (enable/disable click-through)</translation>
         </message>
         <message>
-            <source>Fullscreen input settings</source>
-            <translation>Fullscreen input settings</translation>
-        </message>
-        <message>
             <source>Fullscreen suppression</source>
             <translation>Fullscreen suppression</translation>
+        </message>
+        <message>
+            <source>Fullscreen window filter type</source>
+            <translation>Fullscreen window filter type</translation>
         </message>
         <message>
             <source>Function settings</source>
@@ -3447,6 +3482,10 @@
         <message>
             <source>General</source>
             <translation>General</translation>
+        </message>
+        <message>
+            <source>General action shortcut</source>
+            <translation>General action shortcut</translation>
         </message>
         <message>
             <source>General actions</source>
@@ -3619,6 +3658,10 @@
         <message>
             <source>Image recognition</source>
             <translation>Image recognition</translation>
+        </message>
+        <message>
+            <source>Image recognition shortcut</source>
+            <translation>Image recognition shortcut</translation>
         </message>
         <message>
             <source>Image rendering</source>
@@ -3977,6 +4020,10 @@
             <translation>Microphone device</translation>
         </message>
         <message>
+            <source>Microphone noise reduction</source>
+            <translation>Microphone noise reduction</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>Middle mouse button action</translation>
         </message>
@@ -4249,8 +4296,12 @@
             <translation>Pause or resume configured global mouse gestures</translation>
         </message>
         <message>
-            <source>Pause the selected inputs while a matching focused window occupies an entire monitor</source>
-            <translation>Pause the selected inputs while a matching focused window occupies an entire monitor</translation>
+            <source>Pause the selected inputs when a window of any selected app gains focus</source>
+            <translation>Pause the selected inputs when a window of any selected app gains focus</translation>
+        </message>
+        <message>
+            <source>Pause the selected inputs when the focused window matches either rule below</source>
+            <translation>Pause the selected inputs when the focused window matches either rule below</translation>
         </message>
         <message>
             <source>Performance</source>
@@ -4397,6 +4448,10 @@
             <translation>Pinned-window shortcuts</translation>
         </message>
         <message>
+            <source>Plain</source>
+            <translation>Plain</translation>
+        </message>
+        <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>Play saved GIF, APNG, and WebP recordings repeatedly</translation>
         </message>
@@ -4419,6 +4474,10 @@
         <message>
             <source>Power saving</source>
             <translation>Power saving</translation>
+        </message>
+        <message>
+            <source>Precise cropping for scrolling screenshots</source>
+            <translation>Precise cropping for scrolling screenshots</translation>
         </message>
         <message>
             <source>Preload the selected model for faster recognition. Requires a resident process and uses additional memory</source>
@@ -4603,6 +4662,10 @@
         <message>
             <source>Redo</source>
             <translation>Redo</translation>
+        </message>
+        <message>
+            <source>Reduce background noise and keyboard clicks in microphone recordings</source>
+            <translation>Reduce background noise and keyboard clicks in microphone recordings</translation>
         </message>
         <message>
             <source>Remember last used tool</source>
@@ -5197,6 +5260,14 @@
             <translation>Set the zoom percentage levels used by the mouse wheel</translation>
         </message>
         <message>
+            <source>Set up to two shortcuts for this annotation action</source>
+            <translation>Set up to two shortcuts for this annotation action</translation>
+        </message>
+        <message>
+            <source>Set up to two shortcuts for this image recognition action</source>
+            <translation>Set up to two shortcuts for this image recognition action</translation>
+        </message>
+        <message>
             <source>Set up to two shortcuts for this pinned window action</source>
             <translation>Set up to two shortcuts for this pinned window action</translation>
         </message>
@@ -5207,10 +5278,6 @@
         <message>
             <source>Set up to two shortcuts for this screenshot action</source>
             <translation>Set up to two shortcuts for this screenshot action</translation>
-        </message>
-        <message>
-            <source>Set up to two shortcuts for this screenshot annotation tool</source>
-            <translation>Set up to two shortcuts for this screenshot annotation tool</translation>
         </message>
         <message>
             <source>Settings</source>
@@ -5245,10 +5312,6 @@
             <translation>Shared image export settings for screenshot and pin-to-screen windows</translation>
         </message>
         <message>
-            <source>Shared shortcut</source>
-            <translation>Shared shortcut</translation>
-        </message>
-        <message>
             <source>Sharp</source>
             <translation>Sharp</translation>
         </message>
@@ -5259,10 +5322,6 @@
         <message>
             <source>Shortcut hint opacity</source>
             <translation>Shortcut hint opacity</translation>
-        </message>
-        <message>
-            <source>Shortcut keys for annotation tools</source>
-            <translation>Shortcut keys for annotation tools</translation>
         </message>
         <message>
             <source>Shortcut keys for image recognition tools</source>
@@ -5281,8 +5340,12 @@
             <translation>Shortcut keys for screenshot tools and selection</translation>
         </message>
         <message>
-            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
-            <translation>Shortcuts shared by Screenshots, Pin to screen and Image editing</translation>
+            <source>Shortcuts for actions available in multiple windows</source>
+            <translation>Shortcuts for actions available in multiple windows</translation>
+        </message>
+        <message>
+            <source>Shortcuts for drawing tools, Undo and Redo</source>
+            <translation>Shortcuts for drawing tools, Undo and Redo</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -5493,6 +5556,10 @@
             <translation>Source language</translation>
         </message>
         <message>
+            <source>Specific apps</source>
+            <translation>Specific apps</translation>
+        </message>
+        <message>
             <source>Speech bubble</source>
             <translation>Speech bubble</translation>
         </message>
@@ -5577,6 +5644,10 @@
             <translation>Stitch selected images</translation>
         </message>
         <message>
+            <source>Stop recording</source>
+            <translation>Stop recording</translation>
+        </message>
+        <message>
             <source>Storage and privacy</source>
             <translation>Storage and privacy</translation>
         </message>
@@ -5599,6 +5670,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>Stroke color presets</translation>
+        </message>
+        <message>
+            <source>Stroke style preview</source>
+            <translation>Stroke style preview</translation>
         </message>
         <message>
             <source>Subtract screenshot region</source>
@@ -5721,12 +5796,8 @@
             <translation>Toggle always on top for the window under the cursor</translation>
         </message>
         <message>
-            <source>Toggle automatic disabling in fullscreen windows</source>
-            <translation>Toggle automatic disabling in fullscreen windows</translation>
-        </message>
-        <message>
-            <source>Toggle automatic disabling of the selected inputs in fullscreen windows. This shortcut stays active while automatic disabling is enabled</source>
-            <translation>Toggle automatic disabling of the selected inputs in fullscreen windows. This shortcut stays active while automatic disabling is enabled</translation>
+            <source>Toggle automatic disabling based on the focused window</source>
+            <translation>Toggle automatic disabling based on the focused window</translation>
         </message>
         <message>
             <source>Toggle cursor visibility</source>
@@ -5883,6 +5954,10 @@
         <message>
             <source>Turn every global shortcut off or back on; this shortcut stays active while global shortcuts are disabled</source>
             <translation>Turn every global shortcut off or back on; this shortcut stays active while global shortcuts are disabled</translation>
+        </message>
+        <message>
+            <source>Turn the fullscreen and specific app rules on or off. This shortcut stays active while automatic disabling is enabled</source>
+            <translation>Turn the fullscreen and specific app rules on or off. This shortcut stays active while automatic disabling is enabled</translation>
         </message>
         <message>
             <source>UIA</source>
@@ -6067,10 +6142,6 @@
         <message>
             <source>Window element API</source>
             <translation>Window element API</translation>
-        </message>
-        <message>
-            <source>Window filter type</source>
-            <translation>Window filter type</translation>
         </message>
         <message>
             <source>Window grouping</source>
@@ -6281,13 +6352,17 @@
             <translation>%1 (%2 s)</translation>
         </message>
         <message>
+            <source>%1 shortcut</source>
+            <translation>%1 shortcut</translation>
+        </message>
+        <message>
             <source>%1: %2</source>
             <translation>%1: %2</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <source>&lt;p&gt;Global shortcuts work in any app. To use shortcuts only in Snow Shot, configure %1.&lt;/p&gt;</source>
             <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
-            <translation>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</translation>
+            <translation>&lt;p&gt;Global shortcuts work in any app. To use shortcuts only in Snow Shot, configure %1.&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>
@@ -6296,6 +6371,10 @@
         <message>
             <source>Cancel</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Could not save shortcuts. Check the assignments and try again</source>
+            <translation>Could not save shortcuts. Check the assignments and try again</translation>
         </message>
         <message>
             <source>Delay: %1 seconds</source>
@@ -6334,6 +6413,10 @@ Change the shortcut and try again</translation>
             <translation>Partially registered</translation>
         </message>
         <message>
+            <source>Reassign</source>
+            <translation>Reassign</translation>
+        </message>
+        <message>
             <source>Registered</source>
             <translation>Registered</translation>
         </message>
@@ -6348,10 +6431,6 @@ Change the shortcut and try again</translation>
         <message>
             <source>Set access key for "%1"</source>
             <translation>Set access key for "%1"</translation>
-        </message>
-        <message>
-            <source>Set shortcut for "%1"</source>
-            <translation>Set shortcut for "%1"</translation>
         </message>
         <message>
             <source>Some shortcuts are unavailable
@@ -6376,6 +6455,68 @@ Unavailable: %2</translation>
         <message>
             <source>This shortcut is temporarily disabled and released for use by other applications. It will be restored when global shortcuts are enabled and the focused window allows them</source>
             <translation>This shortcut is temporarily disabled and released for use by other applications. It will be restored when global shortcuts are enabled and the focused window allows them</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettings</name>
+        <message>
+            <source>Add app</source>
+            <translation>Add app</translation>
+        </message>
+        <message>
+            <source>Applications (*.exe)</source>
+            <translation>Applications (*.exe)</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettingsWidget</name>
+        <message>
+            <source>Add app</source>
+            <translation>Add app</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Could not save the app list. Try again</source>
+            <translation>Could not save the app list. Try again</translation>
+        </message>
+        <message>
+            <source>Manage apps (%1)</source>
+            <translation>Manage apps (%1)</translation>
+        </message>
+        <message>
+            <source>No apps added</source>
+            <translation>No apps added</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Remove</translation>
+        </message>
+        <message>
+            <source>Remove %1</source>
+            <translation>Remove %1</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Save</translation>
+        </message>
+        <message>
+            <source>Select a local application bundle (.app)</source>
+            <translation>Select a local application bundle (.app)</translation>
+        </message>
+        <message>
+            <source>Select a local executable file (.exe)</source>
+            <translation>Select a local executable file (.exe)</translation>
+        </message>
+        <message>
+            <source>The app list changed. Reopen the dialog to review it</source>
+            <translation>The app list changed. Reopen the dialog to review it</translation>
+        </message>
+        <message>
+            <source>This app is already in the list</source>
+            <translation>This app is already in the list</translation>
         </message>
     </context>
     <context>

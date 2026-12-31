@@ -2,6 +2,7 @@
 #include "snow_shot/storage/configurationarchive.h"
 #include "snow_shot/storage/configurationschema.h"
 #include "snow_shot/storage/shortcutmigration.h"
+#include "snow_shot/shortcuts/localshortcutcatalog.h"
 #include "snow_shot/shortcuts/screenshotshortcut.h"
 #include "snow_shot/storage/configurationstore.h"
 #include "snow_shot/storage/floatingtoolbarsettings.h"
@@ -102,6 +103,44 @@ const QStringList& historyViewModeKeys() {
     static const QStringList keys{QStringLiteral("interface/screenshot_history_view_mode"),
                                   QStringLiteral("interface/pinned_window_management_view_mode")};
     return keys;
+}
+
+const QStringList& alwaysOnTopKeys() {
+    static const QStringList keys{
+        QStringLiteral("interface/image_editing_window_always_on_top"),
+        QStringLiteral("interface/image_stitching_window_always_on_top"),
+        QStringLiteral("interface/image_splitting_window_always_on_top"),
+        QStringLiteral("interface/image_compression_window_always_on_top"),
+        QStringLiteral("interface/translation_window_always_on_top")};
+    return keys;
+}
+
+void alwaysOnTopPreferencesSurviveReload() {
+    using namespace snow_shot::storage;
+    QTemporaryDir directory;
+    require(directory.isValid(), "isolate window preferences");
+    const QString file = directory.filePath(QStringLiteral("config.json"));
+    ConfigurationStore store(file, true, true);
+    const auto translation = QStringLiteral("interface/translation_window_always_on_top");
+    for (const auto& key : alwaysOnTopKeys()) {
+        if (key == translation && !snow_shot::app::edition::textTranslation) {
+            require(!ConfigurationSchema::contains(key), "Mini omits standalone Translation");
+            continue;
+        }
+        const auto* entry = ConfigurationSchema::entry(key);
+        require(entry && entry->valueKind == ConfigurationValueKind::Boolean &&
+                    entry->defaultValue == (key != translation) &&
+                    !ConfigurationSchema::normalize(key, QStringLiteral("true")).valid,
+                "only the four image windows start on top");
+        require(store.setValue(key, key == translation), "toggle the window preference");
+    }
+    require(store.flushNow().success, "flush window preferences");
+    ConfigurationStore reopened(file, true, false);
+    for (const auto& key : alwaysOnTopKeys()) {
+        if (ConfigurationSchema::contains(key))
+            require(reopened.value(key) == (key == translation),
+                    "each window preference survives a settings reload");
+    }
 }
 
 void customLayoutSettingsAreValidated() {
@@ -213,10 +252,14 @@ void publicMetadataMatchesOriginal(const QJsonArray& metadata,
         }
 #endif
         if (includeEntry(key) && key != snow_shot::storage::radialMenuButtonSizeKey() &&
+            key != u"drawing/crosshair_cursor_type" &&
+            key != u"screenshot/precise_scrolling_crop" &&
             key != u"screenshot_ui/toolbar_tooltip_delay" &&
             key != u"screen_recording/merge_consecutive_text" &&
+            key != u"screen_recording/microphone_noise_reduction" &&
             !historyViewModeKeys().contains(key) && !selectionOffsetKeys().contains(key) &&
-            !key.startsWith(u"silent_execution/") && key != u"image_editing/crop_effect" &&
+            !alwaysOnTopKeys().contains(key) && !key.startsWith(u"silent_execution/") &&
+            key != u"image_editing/crop_effect" &&
             key != u"screenshot_shortcuts/open_in_another_app")
             actual.append(entry);
     }
@@ -468,6 +511,31 @@ void nativeDefaultsRemainIntact(const QString& movies, const QString& pictures) 
 #endif
 }
 
+void shortcutDefaultsRespectBindingRules() {
+    for (const auto& entry : ConfigurationSchema::entries()) {
+        if (entry.valueKind != snow_shot::storage::ConfigurationValueKind::ShortcutList)
+            continue;
+        bool valid = false;
+        bool changed = false;
+        const auto bindings =
+            ConfigurationSchema::shortcutBindings(entry.key, entry.defaultValue, &valid, &changed);
+        require(valid && !changed &&
+                    snow_shot::shortcuts::shortcutBindingsToJson(bindings) == entry.defaultValue,
+                "factory shortcuts must load without dropping or rewriting bindings");
+    }
+    const auto constrain =
+        QStringLiteral("screenshot_shortcuts/keep_selection_width_and_height_consistent");
+    const QJsonArray shift{QStringLiteral("Shift")};
+    const auto defaults = ConfigurationSchema::shortcutBindings(
+        constrain, ConfigurationSchema::defaultValue(constrain));
+    require(defaults.size() == 1 && defaults.first().portableText == QStringLiteral("Shift") &&
+                defaults == ConfigurationSchema::shortcutBindings(constrain, shift) &&
+                ConfigurationSchema::shortcutBindings(QStringLiteral("global_shortcuts/screenshot"),
+                                                      shift)
+                    .isEmpty(),
+            "standalone Shift is a selection default and cannot be a global shortcut");
+}
+
 void cloudSyncConfiguration() {
     using namespace snow_shot::storage;
     const auto& keys = cloudSettingKeys();
@@ -477,17 +545,34 @@ void cloudSyncConfiguration() {
         ConfigurationSchema::currentVersion() == 14 &&
             ConfigurationSchema::defaultValue(copy) ==
                 ConfigurationSchema::normalize(copy, QJsonArray{QStringLiteral("Ctrl+C")}).value,
-        "v14 reserves Enter and leaves only Ctrl+C in the Copy setting");
+        "the implicit screenshot Enter must stay out of the shared Copy default");
+    QMap<snow_shot::shortcuts::LocalShortcutCategory, int> counts;
+    for (const auto& action : snow_shot::shortcuts::localShortcuts()) {
+        const auto key = action.key();
+        if (const auto* entry = ConfigurationSchema::entry(key)) {
+            if (action.category == snow_shot::shortcuts::LocalShortcutCategory::WindowsContextMenu)
+                continue;
+            require(unique.contains(key) && cloudSettingPlatformSpecific(key) &&
+                        entry->valueKind == ConfigurationValueKind::ShortcutList,
+                    "all application shortcuts retain platform-specific cloud keys");
+            ++counts[action.category];
+        }
+    }
+    using Category = snow_shot::shortcuts::LocalShortcutCategory;
+    require(counts.value(Category::General) == 12 && counts.value(Category::Annotation) == 21 &&
+                counts.value(Category::ImageRecognition) ==
+                    (snow_shot::app::edition::isMini ? 2 : 5),
+            "Full and Mini expose every shortcut in the appropriate settings category");
     QSet<QString> registered;
-    for (const auto& action : snow_shot::shortcuts::screenshotShortcuts) {
+    for (const auto& action : snow_shot::shortcuts::screenshotShortcuts()) {
         require(!registered.contains(action.key()) &&
                     action.targets != snow_shot::shortcuts::ShortcutTargets{},
                 "each shortcut has one registration descriptor with at least one target");
         registered.insert(action.key());
-        if (action.section != snow_shot::shortcuts::ShortcutSection::Shared)
+        if (action.category != snow_shot::shortcuts::LocalShortcutCategory::General)
             continue;
         const auto id = action.id;
-        const auto key = QStringLiteral("screenshot_shortcuts/") + id;
+        const auto key = action.key();
         const auto old = QStringLiteral("pin_to_screen_shortcuts/") + id;
         require(unique.contains(key) && cloudSettingPlatformSpecific(key) &&
                     ConfigurationSchema::contains(key) && !unique.contains(old) &&
@@ -505,11 +590,29 @@ void cloudSyncConfiguration() {
                     .valid &&
                 !unique.contains(cropKey),
             "crop preferences are stored as a local object in both editions");
+    const auto appsKey = QStringLiteral("global_shortcuts/specific_apps");
+    require(ConfigurationSchema::defaultValue(appsKey) == QJsonArray{} &&
+                !unique.contains(appsKey) && !cloudSettingSupported(appsKey) &&
+                cloudSettingValue(appsKey, QJsonArray{}).isUndefined() &&
+                cloudSettingLocalValue(appsKey, QJsonArray{}, QJsonArray{}).isUndefined(),
+            "specific app paths are never uploaded or overwritten by sync");
     const auto shutterOnExportKey = QStringLiteral("screenshot/play_shutter_sound_on_export");
     const auto ignoredPinExportKey =
         QStringLiteral("pin_to_screen/ignore_image_processing_on_export");
     const auto mouseRateKey = QStringLiteral("screen_recording/mouse_effects_frame_rate");
     const auto microphoneKey = QStringLiteral("screen_recording/microphone_device_id");
+    const auto reductionKey = QStringLiteral("screen_recording/microphone_noise_reduction");
+    require(ConfigurationSchema::defaultValue(reductionKey) == QStringLiteral("low") &&
+                !ConfigurationSchema::normalize(reductionKey, QStringLiteral("max")).valid &&
+                !ConfigurationSchema::normalize(reductionKey, 1).valid &&
+                !unique.contains(reductionKey),
+            "microphone noise reduction is local and defaults to Low in both editions");
+    for (const auto& level : {QStringLiteral("disabled"), QStringLiteral("low"),
+                              QStringLiteral("medium"), QStringLiteral("high")}) {
+        const auto normalized = ConfigurationSchema::normalize(reductionKey, level);
+        require(normalized.valid && normalized.value == level,
+                "each microphone noise reduction level has a stable value");
+    }
     const auto deviceId = QStringLiteral(" USB 01 ");
     require(ConfigurationSchema::defaultValue(microphoneKey) == QStringLiteral("") &&
                 ConfigurationSchema::normalize(microphoneKey, deviceId).value == deviceId &&
@@ -518,7 +621,7 @@ void cloudSyncConfiguration() {
             "microphone IDs default to empty and preserve opaque device identifiers");
     const auto exportPresetKey = QStringLiteral("screen_recording/export_encoding_preset");
     require(
-        keys.size() == 369 &&
+        keys.size() == 370 &&
             unique.contains(QStringLiteral("screenshot_ui/toolbar_tooltip_delay")) &&
             unique.contains(QStringLiteral("global_shortcuts/screenshot_repeat_last_capture")) &&
             unique.contains(QStringLiteral("screen_recording/audio_quality")) &&
@@ -528,7 +631,17 @@ void cloudSyncConfiguration() {
             unique.contains(QStringLiteral("global_mouse/radial_menu")) &&
             unique.size() == keys.size() &&
             std::count_if(keys.cbegin(), keys.cend(), cloudSettingPlatformSpecific) == 199,
-        "cloud allowlist requires all 369 unique schema keys and 199 platform records");
+        "cloud allowlist requires all 370 unique schema keys and 199 platform records");
+    const auto cursorType = QStringLiteral("drawing/crosshair_cursor_type");
+    require(
+        ConfigurationSchema::defaultValue(cursorType) == QStringLiteral("stroke_preview") &&
+            ConfigurationSchema::normalize(cursorType, QStringLiteral("plain")).valid &&
+            ConfigurationSchema::normalize(cursorType, QStringLiteral("brush_tip_preview")).valid &&
+            !ConfigurationSchema::normalize(cursorType, false).valid &&
+            !ConfigurationSchema::normalize(cursorType, QStringLiteral("unknown")).valid &&
+            unique.contains(cursorType) && !cloudSettingPlatformSpecific(cursorType) &&
+            cloudSettingSupported(cursorType) == !snow_shot::app::edition::isMini,
+        "crosshair type defaults to stroke preview in both editions and syncs only in Full");
     for (const auto& key :
          {QStringLiteral("pin_to_screen/text_selection_on_recognition_results"),
           QStringLiteral("pin_to_screen/rectangular_text_selection_when_displayed"),
@@ -615,6 +728,12 @@ void cloudSyncConfiguration() {
     if constexpr (snow_shot::app::edition::isMini) {
         require(!cloudSettingSupported(themeKey), "Mini has no settings sync");
     } else {
+        const auto filter = QStringLiteral("global_shortcuts/fullscreen_window_filter");
+        const auto none = QStringLiteral("none");
+        require(cloudSettingValue(filter, none) == none &&
+                    cloudSettingLocalValue(filter, none, QStringLiteral("game_windows")) == none &&
+                    cloudSettingLocalValue(filter, QStringLiteral("unknown"), none).isUndefined(),
+                "the None filter can sync while unknown filters leave the local choice intact");
         require(cloudSettingValue(gridGuideKey, QStringLiteral("#12345678")) ==
                     QStringLiteral("#12345678"),
                 "cloud sync must preserve the selection grid RGBA");
@@ -674,6 +793,14 @@ void cloudSyncConfiguration() {
     ConfigurationStore store(path, true, true);
     QList<ConfigurationWriteOrigin> origins;
     QList<QMap<QString, QJsonValue>> operations;
+    QList<QStringList> applied;
+    QList<QStringList> reapplied;
+    const auto runtime =
+        QObject::connect(&store, &ConfigurationStore::valuesApplied, &store,
+                         [&](const QStringList& changes, const QStringList& retries) {
+                             applied.append(changes);
+                             reapplied.append(retries);
+                         });
     QObject::connect(&store, &ConfigurationStore::valuesCommitted, &store,
                      [&origins, &operations](auto origin, const auto&, const auto& values) {
                          origins.append(origin);
@@ -683,12 +810,15 @@ void cloudSyncConfiguration() {
     const auto revision = store.revision();
     require(store.setValue(themeKey, unchanged, ConfigurationWriteOrigin::Reset) &&
                 origins == QList{ConfigurationWriteOrigin::Reset} &&
-                operations.front().value(themeKey) == unchanged && store.revision() == revision,
+                operations.front().value(themeKey) == unchanged && store.revision() == revision &&
+                applied.isEmpty(),
             "same-value resets still record the explicit reset operation");
 
     const QJsonObject syncState{{QStringLiteral("pending"), true}};
     require(store.setCloudSyncState(syncState, {{themeKey, QStringLiteral("dark")}}) &&
-                origins.back() == ConfigurationWriteOrigin::Remote && store.flushNow().success,
+                origins.back() == ConfigurationWriteOrigin::Remote && store.flushNow().success &&
+                applied.size() == 1 && applied.first() == QStringList{themeKey} &&
+                reapplied.first().isEmpty(),
             "remote settings and their sync state share a durable transaction");
     const ConfigurationStore reloaded(path, true, false);
     require(reloaded.cloudSyncState() == syncState &&
@@ -705,6 +835,14 @@ void cloudSyncConfiguration() {
                 operations.front().size() == 1 && operations.front().contains(fontKey) &&
                 operations.back().contains(themeKey) && store.cloudSyncState() == syncState,
             "import reports a supplied preference separately from omitted replacement defaults");
+    require(applied.size() == 2 && !applied.last().contains(fontKey) &&
+                applied.last().contains(themeKey) && reapplied.last().isEmpty(),
+            "runtime observers receive only effective changes from an import");
+    require(store.setValues({{fontKey, 16}, {themeKey, store.value(themeKey)}}) &&
+                applied.size() == 3 && applied.last() == QStringList{fontKey} &&
+                reapplied.last() == QStringList{themeKey},
+            "a mixed explicit edit distinguishes changed values from same-value retries");
+    QObject::disconnect(runtime);
 
     const QString syncColorKey = QStringLiteral("drawing/sync_tool_colors");
     const QString shapeKey = QStringLiteral("drawing/shape_style");
@@ -935,6 +1073,11 @@ int main(int argc, char** argv) {
     }
 #endif
     publicMetadataMatchesOriginal(before);
+    const auto preciseCrop = QStringLiteral("screenshot/precise_scrolling_crop");
+    require(ConfigurationSchema::defaultValue(preciseCrop) == true &&
+                ConfigurationSchema::normalize(preciseCrop, false).valid &&
+                !ConfigurationSchema::normalize(preciseCrop, QStringLiteral("true")).valid,
+            "precise scrolling crop is a default-on boolean in both editions");
     quickTextSelectionMigratesLegacyModes();
     const auto mergeText = QStringLiteral("screen_recording/merge_consecutive_text");
     require(ConfigurationSchema::defaultValue(mergeText) == false &&
@@ -944,12 +1087,14 @@ int main(int argc, char** argv) {
     toolbarLayoutsNormalizeOnce();
     toolbarTooltipDelayIsValidatedAndPersisted();
     historyViewModesAreValidatedAndPersisted();
+    alwaysOnTopPreferencesSurviveReload();
     customLayoutSettingsAreValidated();
     selectionOffsetsAreSignedIntegers();
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     translationTextSizeIsValidatedAndPersisted();
 #endif
     nativeDefaultsRemainIntact(movies, pictures);
+    shortcutDefaultsRespectBindingRules();
     entryReferencesAndCopiesRemainIndependent();
     desktopToolLayouts();
     cloudSyncConfiguration();

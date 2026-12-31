@@ -7387,15 +7387,25 @@ void pinDuringScreenshotCopy(bool scrolling) {
     ScreenshotSelectionParams selection;
     selection.selection = QRect(10, 12, 80, 50);
     Access::prepareSelection(controller, screenshot, selection);
-    if (scrolling)
+    QPointer<ScreenshotOverlayWindow> overlay;
+    if (scrolling) {
         Access::prepareScrollingSnapshot(controller, scrollingSnapshot(screenshot));
-    else
-        Access::presentSelection(controller);
+    } else {
+        overlay = Access::presentSelection(controller);
+        Access::interaction(controller).enterOverlayVisible(true);
+        require(overlay && Access::interaction(controller).selecting(),
+                "start with an unconfirmed screenshot preview");
+    }
     {
         const auto block = blockExportWorker(controller);
-        Access::commands(controller).copySelectionToClipboard();
+        if (scrolling) {
+            Access::commands(controller).copySelectionToClipboard();
+        } else {
+            PhysicalKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(overlay, &press);
+        }
         require(controller.captureAvailable() && Access::exportActive(controller),
-                "copy must release the overlay before publishing");
+                "one Copy command must release the overlay and start publishing");
         controller.pinClipboardContentToScreen();
         controller.pinClipboardContentToScreen();
         require(visiblePins().isEmpty(), "wait for the pending screenshot before presenting");
@@ -7837,6 +7847,52 @@ void captureExportCancelsQueuedAutoFilter() {
     waitUntil([&] { return !Access::exportActive(controller); }, "Quick Save completes");
     require(QFileInfo::exists(directory.filePath(QStringLiteral("auto-filter-cancel.png"))),
             "detector cancellation preserves the frozen output");
+}
+
+void cancelSaveAsFilePreservesAnnotationTool() {
+    using Access = ScreenshotControllerTestAccess;
+    using Tool = ScreenshotToolPalette::Tool;
+    const snow_shot::storage::ScreenshotSettings settings;
+    const auto previousDialog = settings.saveAsFileDialog();
+    const auto restore = qScopeGuard([&] { settings.setSaveAsFileDialog(previousDialog); });
+    for (const bool system : {false, true}) {
+        require(settings.setSaveAsFileDialog(system ? QStringLiteral("system")
+                                                    : QStringLiteral("snow_shot")),
+                "choose the Save as file dialog");
+        ScreenshotController controller;
+        ScreenshotSelectionParams selection;
+        selection.selection = QRect(10, 12, 80, 50);
+        Access::prepareSelection(controller, fixture(), selection);
+        auto* overlay = Access::presentSelection(controller);
+        auto* palette = Access::toolbar(controller)->palette();
+        require(overlay && overlay->canvas() && palette->activateToolShortcut(Tool::Arrow) &&
+                    overlay->canvas()->canvasTool() == SnowCanvasTool::Arrow,
+                "activate Arrow on the screenshot canvas");
+
+        bool systemOpened = false;
+        Access::setManualSaveDialog(controller, [&](const QString&, QString*) {
+            systemOpened = true;
+            return QString{};
+        });
+        auto* save = palette->findChild<adqt::widgets::AdButton*>(
+            QStringLiteral("screenshotSaveAsFileButton"));
+        require(save && save->isEnabled(), "Save as file is available while annotating");
+        save->click();
+        if (system) {
+            require(systemOpened, "cancel the system Save as file dialog");
+        } else {
+            auto* modal = controller.findChild<adqt::widgets::AdModal*>(
+                QStringLiteral("screenshotSaveAsFileModal"));
+            require(modal && modal->isOpen(), "open the in-app Save as file dialog");
+            modal->reject();
+        }
+        waitUntil([&] { return !controller.property("saveDialogOpen").toBool(); },
+                  "return to the screenshot after canceling Save as file");
+        require(palette->activeTool() == Tool::Arrow &&
+                    Access::interaction(controller).activeTool() == ScreenshotActiveTool::Arrow &&
+                    overlay->canvas()->canvasTool() == SnowCanvasTool::Arrow,
+                "canceling Save as file must preserve Arrow on the toolbar and canvas");
+    }
 }
 
 void captureCancellationReleasesNativeDialogs() {
@@ -9138,6 +9194,7 @@ int runScreenshotControllerClipboardTests(int argc, char** argv) {
     }
     if (application.arguments().contains(QStringLiteral("--export-tasks"))) {
         captureExportCancelsQueuedAutoFilter();
+        cancelSaveAsFilePreservesAnnotationTool();
         captureCancellationReleasesNativeDialogs();
         exportTaskClipboardOrder();
         exportTaskPinsKeepEditableAnnotations();

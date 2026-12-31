@@ -178,11 +178,19 @@ struct McpApplicationService::Impl {
             if (!section.isEmpty() && field.sectionId != section && field.pageId != section)
                 continue;
             const auto state = session.state(field.id);
+            // Settings discovery can report the local selection without exposing install paths.
+            const auto* custom =
+                std::get_if<settings::SettingsCustomDefinition>(&field.definition->payload);
+            const auto publicValue =
+                custom && custom->renderer == settings::SettingsCustomRenderer::SpecificApps
+                    ? QJsonValue(QJsonObject{
+                          {QStringLiteral("app_count"), state.acceptedValue.toStringList().size()}})
+                    : settingsJson(state.acceptedValue);
             QJsonObject item{{QStringLiteral("id"), field.id},
                              {QStringLiteral("page_id"), field.pageId},
                              {QStringLiteral("section_id"), field.sectionId},
                              {QStringLiteral("kind"), static_cast<int>(field.kind)},
-                             {QStringLiteral("value"), settingsJson(state.acceptedValue)},
+                             {QStringLiteral("value"), publicValue},
                              {QStringLiteral("enabled"), state.enabled},
                              {QStringLiteral("pending"), state.busy},
                              {QStringLiteral("failed"),
@@ -794,9 +802,11 @@ void McpApplicationService::Impl::handle(const ScreenshotMcpRequest& request,
         }
         QMap<QString, quint64> pending;
         QStringList applied;
+        QStringList displaced;
         bool conflict = false;
         const bool accepted = configuration().mutateIfRevision(
-            *expected, [&] { return ports.settings->reset(section->reset); }, &conflict);
+            *expected, [&] { return ports.settings->reset(section->reset, &displaced); },
+            &conflict);
         if (!conflict) {
             for (const auto index : ports.settings->registry().fieldsForReset(section->reset)) {
                 const auto& field = ports.settings->registry().fields().at(index);
@@ -806,6 +816,7 @@ void McpApplicationService::Impl::handle(const ScreenshotMcpRequest& request,
                 else if (state.phase == settings::SettingsWritePhase::Clean)
                     applied.append(field.id);
             }
+            applied.append(displaced);
         }
         auto response = accepted ? reply(request, {{QStringLiteral("applied_fields"),
                                                     QJsonArray::fromStringList(applied)}})
@@ -1191,7 +1202,7 @@ void McpApplicationService::Impl::handle(const ScreenshotMcpRequest& request,
                     revision,
                     [&] {
                         const auto current = configuration().snapshot();
-                        read.preserveOmittedDirectories(current);
+                        read.preserveLocalPaths(current);
                         read.preserveOmittedCredentials(current);
                         return ports.settings->importConfigurationSnapshot(
                             read.values, read.schemaVersion, &runtimeCompletion,

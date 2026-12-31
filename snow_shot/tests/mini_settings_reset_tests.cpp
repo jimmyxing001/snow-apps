@@ -61,8 +61,6 @@ template <typename T>
 concept HasTranslationConfiguration =
     requires(const T& settings) { settings.textTranslationConfigurations(); };
 template <typename T>
-concept HasTranslationShortcut = requires(const T& settings) { settings.screenshotTranslation(); };
-template <typename T>
 concept HasAutomaticQrRecognition = requires(const T& settings) { settings.autoRecognizeQrCode(); };
 template <typename T>
 concept HasTableQrEntry = requires(const T& settings) { settings.tableQrTool(); };
@@ -76,7 +74,8 @@ static_assert(!HasApiModelConfiguration<settings::SettingsBackend>);
 static_assert(!HasApiModelConfiguration<settings::SettingsRuntimeSession>);
 static_assert(!HasTranslationConfiguration<settings::SettingsBackend>);
 static_assert(!HasTranslationConfiguration<settings::SettingsRuntimeSession>);
-static_assert(!HasTranslationShortcut<storage::ShortcutSettings>);
+static_assert(!presentation::globalActionSupportedInBuild(
+    presentation::GlobalShortcutAction::ScreenshotTranslation));
 static_assert(!HasAutomaticQrRecognition<storage::ScreenshotSettings>);
 static_assert(!HasTableQrEntry<storage::ScreenshotToolbarSettings>);
 
@@ -180,21 +179,26 @@ void shortcutAndMouseResets(settings::BuiltInSettingsBackend& backend) {
                 settings::SettingsGlobalMouseAction::ScreenshotCopy,
                 {{QStringLiteral("shift")}, QStringLiteral("left_drag")}),
             "customize retained global mouse action before resetting");
-    require(backend.applyGlobalMouseCombination(
-                settings::SettingsGlobalMouseAction::RadialMenu,
-                {{QStringLiteral("shift")}, QStringLiteral("right_drag")}),
-            "customize radial gesture");
-    require(backend.resetSection(settings::SettingsSectionReset::GlobalMouse),
-            "Mini global mouse reset must omit unavailable translation atomically");
+    const settings::SettingsGlobalMouseCombination menu{{QStringLiteral("shift")},
+                                                        QStringLiteral("right_drag")};
+    require(
+        backend.applyGlobalMouseCombination(settings::SettingsGlobalMouseAction::RadialMenu, menu),
+        "customize radial gesture");
+    require(backend.resetSection(settings::SettingsSectionReset::GlobalMouseScreenshot) &&
+                backend.globalMouseCombination(settings::SettingsGlobalMouseAction::RadialMenu) ==
+                    menu,
+            "Mini Screenshot reset must omit translation and preserve the wheel menu");
     requireDefault(QStringLiteral("global_mouse/screenshot_copy"));
-    requireDefault(QStringLiteral("global_mouse/radial_menu"));
     requireDefault(QStringLiteral("global_mouse/screenshot_ocr"));
+    require(backend.resetSection(settings::SettingsSectionReset::GlobalMouseOther),
+            "Mini must reset the wheel menu independently");
+    requireDefault(QStringLiteral("global_mouse/radial_menu"));
 
-    require(backend.applyLocalShortcuts(settings::SettingsLocalShortcutScope::Screenshot,
-                                        QStringLiteral("text_recognition"),
-                                        {QStringLiteral("Ctrl+Alt+F8")}),
+    require(backend.applyLocalShortcuts(
+                snow_shot::shortcuts::LocalShortcutCategory::ImageRecognition,
+                QStringLiteral("text_recognition"), {QStringLiteral("Ctrl+Alt+F8")}),
             "customize retained manual OCR shortcut before resetting");
-    require(backend.resetSection(settings::SettingsSectionReset::ScreenshotOtherShortcuts),
+    require(backend.resetSection(settings::SettingsSectionReset::ImageRecognitionShortcuts),
             "Mini local shortcut reset must omit unavailable table, QR and translation entries");
     requireDefault(QStringLiteral("screenshot_shortcuts/text_recognition"));
     requireDefault(QStringLiteral("screenshot_shortcuts/undo"));
@@ -213,25 +217,24 @@ void annotationResetRejectsHistoryCollisions(settings::BuiltInSettingsBackend& b
     auto& configuration = storage::ApplicationStorage::instance().configuration();
     const auto original = configuration.snapshot();
     const auto drawingDefaults = storage::DrawingShortcutSettings().allShortcuts();
-    constexpr auto drawing = settings::SettingsLocalShortcutScope::Drawing;
-    constexpr auto screenshot = settings::SettingsLocalShortcutScope::Screenshot;
-    const auto redoDefault = backend.localShortcuts(screenshot, QStringLiteral("redo"));
+    constexpr auto drawing = snow_shot::shortcuts::LocalShortcutCategory::Annotation;
+    constexpr auto general = snow_shot::shortcuts::LocalShortcutCategory::General;
+    const auto redoDefault = backend.localShortcuts(drawing, QStringLiteral("redo"));
     require(backend.applyLocalShortcuts(drawing, QStringLiteral("line"),
                                         {QStringLiteral("Ctrl+Alt+F11")}) &&
-                backend.applyLocalShortcuts(screenshot, QStringLiteral("redo"), {}) &&
-                backend.applyLocalShortcuts(screenshot, QStringLiteral("text_recognition"),
-                                            redoDefault),
-            "configure a Mini annotation reset collision with manual OCR");
+                backend.applyLocalShortcuts(drawing, QStringLiteral("redo"), {}) &&
+                backend.applyLocalShortcuts(general, QStringLiteral("pin_to_screen"), redoDefault),
+            "configure a Mini annotation reset collision with Pin to screen");
     const auto before = configuration.snapshot();
     const auto revision = configuration.revision();
-    require(!backend.resetSection(settings::SettingsSectionReset::DrawingShortcuts) &&
+    require(!backend.resetSection(settings::SettingsSectionReset::AnnotationShortcuts) &&
                 configuration.snapshot() == before && configuration.revision() == revision,
             "Mini Annotation reset must reject history collisions without changing any scope");
-    require(backend.applyLocalShortcuts(screenshot, QStringLiteral("text_recognition"), {}) &&
-                backend.resetSection(settings::SettingsSectionReset::DrawingShortcuts) &&
+    require(backend.applyLocalShortcuts(general, QStringLiteral("pin_to_screen"), {}) &&
+                backend.resetSection(settings::SettingsSectionReset::AnnotationShortcuts) &&
                 storage::DrawingShortcutSettings().allShortcuts() == drawingDefaults &&
-                backend.localShortcuts(screenshot, QStringLiteral("redo")) == redoDefault &&
-                backend.localShortcuts(screenshot, QStringLiteral("text_recognition")).isEmpty(),
+                backend.localShortcuts(drawing, QStringLiteral("redo")) == redoDefault &&
+                backend.localShortcuts(general, QStringLiteral("pin_to_screen")).isEmpty(),
             "Mini Annotation reset must restore only its available drawing and history defaults");
     require(configuration.applySnapshot(original), "restore Mini annotation reset fixture");
 }
@@ -269,6 +272,12 @@ void screenshotSoundPersistsAndResets(settings::BuiltInSettingsBackend& backend,
 
 void screenshotBehaviorReset(settings::BuiltInSettingsBackend& backend) {
     auto& configuration = storage::ApplicationStorage::instance().configuration();
+    constexpr auto cursorType = settings::SettingsSelectBinding::DrawingCursorMode;
+    const auto preview = QStringLiteral("stroke_preview");
+    const auto tip = QStringLiteral("brush_tip_preview");
+    require(backend.selectEnabled(cursorType) && backend.selectValue(cursorType) == preview &&
+                backend.applySelectValue(cursorType, tip),
+            "Mini can change the default stroke preview to a brush tip");
     require(configuration.setValue(QStringLiteral("screenshot_selection/smart_selection"),
                                    QStringLiteral("disabled")),
             "customize smart selection mode");
@@ -290,6 +299,10 @@ void screenshotBehaviorReset(settings::BuiltInSettingsBackend& backend) {
     require(!storage::ConfigurationSchema::contains(
                 QStringLiteral("screenshot/auto_recognize_qr_code")),
             "Mini screenshot reset must not restore automatic QR recognition");
+    require(backend.selectValue(cursorType) == tip &&
+                backend.resetSection(settings::SettingsSectionReset::AnnotationTools) &&
+                backend.selectValue(cursorType) == preview,
+            "only the annotation tools reset should restore the Mini cursor preview");
 }
 
 void recognitionOptInResets(settings::BuiltInSettingsBackend& backend) {

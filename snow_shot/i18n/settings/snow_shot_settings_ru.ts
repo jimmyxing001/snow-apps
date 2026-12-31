@@ -1116,6 +1116,25 @@
         </message>
     </context>
     <context>
+        <name>MicrophoneNoiseReduction</name>
+        <message>
+            <source>Disabled</source>
+            <translation>Отключено</translation>
+        </message>
+        <message>
+            <source>High</source>
+            <translation>Сильное</translation>
+        </message>
+        <message>
+            <source>Low</source>
+            <translation>Слабое</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Среднее</translation>
+        </message>
+    </context>
+    <context>
         <name>MouseOperationRow</name>
         <message>
             <source>Keyboard modifiers</source>
@@ -2157,8 +2176,8 @@
             <translation>Автоматическое отключение</translation>
         </message>
         <message>
-            <source>Automatic disabling in fullscreen windows</source>
-            <translation>Автоматическое отключение в полноэкранных окнах</translation>
+            <source>Automatic disabling based on the focused window</source>
+            <translation>Автоотключение в зависимости от активного окна</translation>
         </message>
         <message>
             <source>Automatic text recognition</source>
@@ -2169,8 +2188,8 @@
             <translation>Автоматически подстраивать цвет значка под фон строки меню. Форма берётся из прозрачности изображения, исходные цвета игнорируются</translation>
         </message>
         <message>
-            <source>Automatically disable when a focused fullscreen window exists</source>
-            <translation>Автоматически отключать при наличии активного полноэкранного окна</translation>
+            <source>Automatically disable based on the focused window</source>
+            <translation>Автоматически отключать в зависимости от активного окна</translation>
         </message>
         <message>
             <source>Automatically downscale exported screenshots based on the display scale factor. Enabling this option will blur the image, so use it with caution</source>
@@ -2187,10 +2206,6 @@
         <message>
             <source>Autostart</source>
             <translation>Автозапуск</translation>
-        </message>
-        <message>
-            <source>Available in all three windows. Enter also copies in the screenshot window</source>
-            <translation>Доступно во всех трёх окнах. В окне скриншота для копирования также можно нажать Enter</translation>
         </message>
         <message>
             <source>Available in screenshots and Image editing</source>
@@ -2305,6 +2320,10 @@
             <translation>Мозаика кистью</translation>
         </message>
         <message>
+            <source>Brush tip style preview</source>
+            <translation>Предпросмотр кончика кисти</translation>
+        </message>
+        <message>
             <source>Button size</source>
             <translation>Размер кнопок</translation>
         </message>
@@ -2393,6 +2412,10 @@
             <translation>Справа по центру</translation>
         </message>
         <message>
+            <source>Change the shortcut for %1 or %2 before removing %3</source>
+            <translation>Прежде чем удалить %3, измените сочетание клавиш для «%1» или «%2»</translation>
+        </message>
+        <message>
             <source>Check automatically</source>
             <translation>Проверять автоматически</translation>
         </message>
@@ -2431,6 +2454,10 @@
         <message>
             <source>Choose how the area behind recognized text is filled</source>
             <translation>Выберите способ заполнения области за распознанным текстом</translation>
+        </message>
+        <message>
+            <source>Choose how the cursor previews the active tool's stroke</source>
+            <translation>Выберите, как курсор показывает линию активного инструмента</translation>
         </message>
         <message>
             <source>Choose how the dragged selection border follows the mouse while resizing</source>
@@ -2601,16 +2628,16 @@
             <translation>Выберите типы файлов, для которых Проводник показывает действия Snow Shot</translation>
         </message>
         <message>
-            <source>Choose which fullscreen windows trigger automatic disabling</source>
-            <translation>Выберите, какие полноэкранные окна вызывают автоматическое отключение</translation>
-        </message>
-        <message>
             <source>Choose which inputs to disable</source>
             <translation>Выберите функции ввода, которые нужно отключать</translation>
         </message>
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>Выберите задачи, выполняемые после успешного экспорта изображения</translation>
+        </message>
+        <message>
+            <source>Choose which types of fullscreen windows trigger automatic disabling</source>
+            <translation>Выберите, какие типы полноэкранных окон вызывают автоотключение</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -2879,6 +2906,14 @@
         <message>
             <source>Crash reports</source>
             <translation>Отчёты о сбоях</translation>
+        </message>
+        <message>
+            <source>Crop the image based on the actual distance the mouse moves for finer control over the crop position</source>
+            <translation>Обрезать изображение по фактическому перемещению указателя мыши, чтобы точнее выбрать границу обрезки</translation>
+        </message>
+        <message>
+            <source>Crosshair cursor type</source>
+            <translation>Тип курсора-перекрестия</translation>
         </message>
         <message>
             <source>Current monitor</source>
@@ -3305,10 +3340,6 @@
             <translation>Экспортировать результат распознавания как изображение</translation>
         </message>
         <message>
-            <source>Export recording content</source>
-            <translation>Экспортировать запись</translation>
-        </message>
-        <message>
             <source>Export settings</source>
             <translation>Экспорт настроек</translation>
         </message>
@@ -3377,6 +3408,10 @@
             <translation>Активное окно</translation>
         </message>
         <message>
+            <source>Focused window settings</source>
+            <translation>Настройки активного окна</translation>
+        </message>
+        <message>
             <source>Follow guide visibility</source>
             <translation>Показывать вместе с направляющими</translation>
         </message>
@@ -3409,12 +3444,12 @@
             <translation>Полноэкранный холст (включить/отключить пропуск кликов)</translation>
         </message>
         <message>
-            <source>Fullscreen input settings</source>
-            <translation>Настройки полноэкранного ввода</translation>
-        </message>
-        <message>
             <source>Fullscreen suppression</source>
             <translation>Подавление в полноэкранном режиме</translation>
+        </message>
+        <message>
+            <source>Fullscreen window filter type</source>
+            <translation>Тип фильтра полноэкранных окон</translation>
         </message>
         <message>
             <source>Function settings</source>
@@ -3447,6 +3482,10 @@
         <message>
             <source>General</source>
             <translation>Общие</translation>
+        </message>
+        <message>
+            <source>General action shortcut</source>
+            <translation>Сочетание клавиш для общего действия</translation>
         </message>
         <message>
             <source>General actions</source>
@@ -3619,6 +3658,10 @@
         <message>
             <source>Image recognition</source>
             <translation>Распознавание изображений</translation>
+        </message>
+        <message>
+            <source>Image recognition shortcut</source>
+            <translation>Сочетание клавиш для распознавания изображений</translation>
         </message>
         <message>
             <source>Image rendering</source>
@@ -3977,6 +4020,10 @@
             <translation>Микрофон для записи</translation>
         </message>
         <message>
+            <source>Microphone noise reduction</source>
+            <translation>Шумоподавление микрофона</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>Действие средней кнопкой мыши</translation>
         </message>
@@ -4249,8 +4296,12 @@
             <translation>Приостановить или возобновить настроенные глобальные жесты мышью</translation>
         </message>
         <message>
-            <source>Pause the selected inputs while a matching focused window occupies an entire monitor</source>
-            <translation>Приостанавливать выбранные функции ввода, если активное окно соответствует фильтру и занимает весь экран</translation>
+            <source>Pause the selected inputs when a window of any selected app gains focus</source>
+            <translation>Приостанавливать выбранные функции ввода, когда окно любого из выбранных приложений получает фокус</translation>
+        </message>
+        <message>
+            <source>Pause the selected inputs when the focused window matches either rule below</source>
+            <translation>Приостанавливать выбранные функции ввода, если активное окно соответствует хотя бы одному из следующих правил</translation>
         </message>
         <message>
             <source>Performance</source>
@@ -4397,6 +4448,10 @@
             <translation>Горячие клавиши закреплённых окон</translation>
         </message>
         <message>
+            <source>Plain</source>
+            <translation>Обычный</translation>
+        </message>
+        <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>Повторно воспроизводить сохранённые записи GIF, APNG и WebP</translation>
         </message>
@@ -4419,6 +4474,10 @@
         <message>
             <source>Power saving</source>
             <translation>Энергосбережение</translation>
+        </message>
+        <message>
+            <source>Precise cropping for scrolling screenshots</source>
+            <translation>Точная обрезка скриншотов с прокруткой</translation>
         </message>
         <message>
             <source>Preload the selected model for faster recognition. Requires a resident process and uses additional memory</source>
@@ -4603,6 +4662,10 @@
         <message>
             <source>Redo</source>
             <translation>Повторить</translation>
+        </message>
+        <message>
+            <source>Reduce background noise and keyboard clicks in microphone recordings</source>
+            <translation>Уменьшить фоновый шум и стук клавиш при записи с микрофона</translation>
         </message>
         <message>
             <source>Remember last used tool</source>
@@ -5197,6 +5260,14 @@
             <translation>Задать уровни масштаба в процентах для колеса мыши</translation>
         </message>
         <message>
+            <source>Set up to two shortcuts for this annotation action</source>
+            <translation>Задайте до двух сочетаний клавиш для этого действия разметки</translation>
+        </message>
+        <message>
+            <source>Set up to two shortcuts for this image recognition action</source>
+            <translation>Задайте до двух сочетаний клавиш для этого действия распознавания изображений</translation>
+        </message>
+        <message>
             <source>Set up to two shortcuts for this pinned window action</source>
             <translation>Назначьте до двух сочетаний клавиш для этого действия с закреплённым окном</translation>
         </message>
@@ -5207,10 +5278,6 @@
         <message>
             <source>Set up to two shortcuts for this screenshot action</source>
             <translation>Назначьте до двух сочетаний клавиш для этого действия со скриншотом</translation>
-        </message>
-        <message>
-            <source>Set up to two shortcuts for this screenshot annotation tool</source>
-            <translation>Назначьте до двух сочетаний клавиш для этого инструмента разметки скриншота</translation>
         </message>
         <message>
             <source>Settings</source>
@@ -5245,10 +5312,6 @@
             <translation>Общие настройки экспорта изображений для окон скриншотов и закреплённых окон</translation>
         </message>
         <message>
-            <source>Shared shortcut</source>
-            <translation>Общая горячая клавиша</translation>
-        </message>
-        <message>
             <source>Sharp</source>
             <translation>Резкое</translation>
         </message>
@@ -5259,10 +5322,6 @@
         <message>
             <source>Shortcut hint opacity</source>
             <translation>Непрозрачность подсказок горячих клавиш</translation>
-        </message>
-        <message>
-            <source>Shortcut keys for annotation tools</source>
-            <translation>Горячие клавиши инструментов разметок</translation>
         </message>
         <message>
             <source>Shortcut keys for image recognition tools</source>
@@ -5281,8 +5340,12 @@
             <translation>Горячие клавиши для инструментов скриншота и выделения</translation>
         </message>
         <message>
-            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
-            <translation>Общие горячие клавиши для скриншотов, закреплённых изображений и редактора изображений</translation>
+            <source>Shortcuts for actions available in multiple windows</source>
+            <translation>Сочетания клавиш для действий, доступных в нескольких окнах</translation>
+        </message>
+        <message>
+            <source>Shortcuts for drawing tools, Undo and Redo</source>
+            <translation>Сочетания клавиш для инструментов рисования и команд «Отменить» и «Повторить»</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -5493,6 +5556,10 @@
             <translation>Исходный язык</translation>
         </message>
         <message>
+            <source>Specific apps</source>
+            <translation>Отдельные приложения</translation>
+        </message>
+        <message>
             <source>Speech bubble</source>
             <translation>Выноска</translation>
         </message>
@@ -5577,6 +5644,10 @@
             <translation>Склеить выбранные изображения</translation>
         </message>
         <message>
+            <source>Stop recording</source>
+            <translation>Остановить запись</translation>
+        </message>
+        <message>
             <source>Storage and privacy</source>
             <translation>Хранение и конфиденциальность</translation>
         </message>
@@ -5599,6 +5670,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>Пресеты цвета обводки</translation>
+        </message>
+        <message>
+            <source>Stroke style preview</source>
+            <translation>Предпросмотр стиля линии</translation>
         </message>
         <message>
             <source>Subtract screenshot region</source>
@@ -5721,12 +5796,8 @@
             <translation>Переключить режим «поверх всех окон» для окна под курсором</translation>
         </message>
         <message>
-            <source>Toggle automatic disabling in fullscreen windows</source>
-            <translation>Переключить автоотключение в полноэкранном режиме</translation>
-        </message>
-        <message>
-            <source>Toggle automatic disabling of the selected inputs in fullscreen windows. This shortcut stays active while automatic disabling is enabled</source>
-            <translation>Переключать автоматическое отключение выбранных функций ввода в полноэкранных окнах. Это сочетание клавиш действует и при включённом автоотключении</translation>
+            <source>Toggle automatic disabling based on the focused window</source>
+            <translation>Переключить автоотключение в зависимости от активного окна</translation>
         </message>
         <message>
             <source>Toggle cursor visibility</source>
@@ -5883,6 +5954,10 @@
         <message>
             <source>Turn every global shortcut off or back on; this shortcut stays active while global shortcuts are disabled</source>
             <translation>Отключать или снова включать все глобальные горячие клавиши; эта комбинация остаётся активной, пока глобальные горячие клавиши отключены</translation>
+        </message>
+        <message>
+            <source>Turn the fullscreen and specific app rules on or off. This shortcut stays active while automatic disabling is enabled</source>
+            <translation>Включить или выключить правила для полноэкранных окон и отдельных приложений. Это сочетание клавиш действует и при включённом автоотключении</translation>
         </message>
         <message>
             <source>UIA</source>
@@ -6067,10 +6142,6 @@
         <message>
             <source>Window element API</source>
             <translation>API элементов окна</translation>
-        </message>
-        <message>
-            <source>Window filter type</source>
-            <translation>Тип фильтра окон</translation>
         </message>
         <message>
             <source>Window grouping</source>
@@ -6281,13 +6352,17 @@
             <translation>%1 (%2 с)</translation>
         </message>
         <message>
+            <source>%1 shortcut</source>
+            <translation>Горячая клавиша для «%1»</translation>
+        </message>
+        <message>
             <source>%1: %2</source>
             <translation>%1: %2</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <source>&lt;p&gt;Global shortcuts work in any app. To use shortcuts only in Snow Shot, configure %1.&lt;/p&gt;</source>
             <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
-            <translation>&lt;p&gt;Глобальные горячие клавиши позволяют выполнять настроенные действия в любое время из любого приложения. Если действие нужно выполнять только в окне создания снимка экрана, настройте его в разделе «%1».&lt;/p&gt;</translation>
+            <translation>&lt;p&gt;Глобальные горячие клавиши работают в любом приложении. Для работы только в Snow Shot настройте «%1».&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>
@@ -6296,6 +6371,10 @@
         <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Could not save shortcuts. Check the assignments and try again</source>
+            <translation>Не удалось сохранить сочетания клавиш. Проверьте назначения и повторите попытку</translation>
         </message>
         <message>
             <source>Delay: %1 seconds</source>
@@ -6334,6 +6413,10 @@ Change the shortcut and try again</source>
             <translation>Зарегистрировано частично</translation>
         </message>
         <message>
+            <source>Reassign</source>
+            <translation>Переназначить</translation>
+        </message>
+        <message>
             <source>Registered</source>
             <translation>Зарегистрировано</translation>
         </message>
@@ -6348,10 +6431,6 @@ Change the shortcut and try again</source>
         <message>
             <source>Set access key for "%1"</source>
             <translation>Назначить клавишу доступа для «%1»</translation>
-        </message>
-        <message>
-            <source>Set shortcut for "%1"</source>
-            <translation>Назначить сочетание клавиш для «%1»</translation>
         </message>
         <message>
             <source>Some shortcuts are unavailable
@@ -6376,6 +6455,68 @@ Unavailable: %2</source>
         <message>
             <source>This shortcut is temporarily disabled and released for use by other applications. It will be restored when global shortcuts are enabled and the focused window allows them</source>
             <translation>Это сочетание временно отключено и освобождено для других приложений. Оно будет восстановлено, когда глобальные горячие клавиши включены и активное окно это допускает</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettings</name>
+        <message>
+            <source>Add app</source>
+            <translation>Добавить приложение</translation>
+        </message>
+        <message>
+            <source>Applications (*.exe)</source>
+            <translation>Приложения (*.exe)</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettingsWidget</name>
+        <message>
+            <source>Add app</source>
+            <translation>Добавить приложение</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Could not save the app list. Try again</source>
+            <translation>Не удалось сохранить список приложений. Повторите попытку</translation>
+        </message>
+        <message>
+            <source>Manage apps (%1)</source>
+            <translation>Управление приложениями (%1)</translation>
+        </message>
+        <message>
+            <source>No apps added</source>
+            <translation>Приложения ещё не добавлены</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Убрать</translation>
+        </message>
+        <message>
+            <source>Remove %1</source>
+            <translation>Убрать %1</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Сохранить</translation>
+        </message>
+        <message>
+            <source>Select a local application bundle (.app)</source>
+            <translation>Выберите локальный пакет приложения (.app)</translation>
+        </message>
+        <message>
+            <source>Select a local executable file (.exe)</source>
+            <translation>Выберите локальный исполняемый файл (.exe)</translation>
+        </message>
+        <message>
+            <source>The app list changed. Reopen the dialog to review it</source>
+            <translation>Список приложений изменился. Снова откройте это окно, чтобы проверить список</translation>
+        </message>
+        <message>
+            <source>This app is already in the list</source>
+            <translation>Это приложение уже есть в списке</translation>
         </message>
     </context>
     <context>

@@ -1116,6 +1116,25 @@
         </message>
     </context>
     <context>
+        <name>MicrophoneNoiseReduction</name>
+        <message>
+            <source>Disabled</source>
+            <translation>停用</translation>
+        </message>
+        <message>
+            <source>High</source>
+            <translation>高</translation>
+        </message>
+        <message>
+            <source>Low</source>
+            <translation>低</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>中</translation>
+        </message>
+    </context>
+    <context>
         <name>MouseOperationRow</name>
         <message>
             <source>Keyboard modifiers</source>
@@ -2157,8 +2176,8 @@
             <translation>自動停用</translation>
         </message>
         <message>
-            <source>Automatic disabling in fullscreen windows</source>
-            <translation>全螢幕視窗自動停用</translation>
+            <source>Automatic disabling based on the focused window</source>
+            <translation>根據焦點視窗自動停用</translation>
         </message>
         <message>
             <source>Automatic text recognition</source>
@@ -2169,8 +2188,8 @@
             <translation>根據選單列背景自動調整圖示顏色。使用影像的透明度決定形狀，忽略其原始顏色</translation>
         </message>
         <message>
-            <source>Automatically disable when a focused fullscreen window exists</source>
-            <translation>焦點視窗全螢幕時自動停用</translation>
+            <source>Automatically disable based on the focused window</source>
+            <translation>根據焦點視窗自動停用</translation>
         </message>
         <message>
             <source>Automatically downscale exported screenshots based on the display scale factor. Enabling this option will blur the image, so use it with caution</source>
@@ -2187,10 +2206,6 @@
         <message>
             <source>Autostart</source>
             <translation>開機自動啟動</translation>
-        </message>
-        <message>
-            <source>Available in all three windows. Enter also copies in the screenshot window</source>
-            <translation>適用於三個視窗。截圖視窗也可按 Enter 複製</translation>
         </message>
         <message>
             <source>Available in screenshots and Image editing</source>
@@ -2305,6 +2320,10 @@
             <translation>畫筆馬賽克</translation>
         </message>
         <message>
+            <source>Brush tip style preview</source>
+            <translation>筆尖樣式預覽</translation>
+        </message>
+        <message>
             <source>Button size</source>
             <translation>按鈕大小</translation>
         </message>
@@ -2393,6 +2412,10 @@
             <translation>右側置中</translation>
         </message>
         <message>
+            <source>Change the shortcut for %1 or %2 before removing %3</source>
+            <translation>移除 %3 前，請先變更「%1」或「%2」的快速鍵</translation>
+        </message>
+        <message>
             <source>Check automatically</source>
             <translation>自動檢查</translation>
         </message>
@@ -2431,6 +2454,10 @@
         <message>
             <source>Choose how the area behind recognized text is filled</source>
             <translation>選擇辨識文字後方區域的填滿方式</translation>
+        </message>
+        <message>
+            <source>Choose how the cursor previews the active tool's stroke</source>
+            <translation>選擇游標如何預覽目前工具的描邊</translation>
         </message>
         <message>
             <source>Choose how the dragged selection border follows the mouse while resizing</source>
@@ -2601,16 +2628,16 @@
             <translation>選擇哪些檔案類型要顯示 Snow Shot 動作</translation>
         </message>
         <message>
-            <source>Choose which fullscreen windows trigger automatic disabling</source>
-            <translation>選擇哪些全螢幕視窗會觸發自動停用</translation>
-        </message>
-        <message>
             <source>Choose which inputs to disable</source>
             <translation>選擇要停用的輸入功能</translation>
         </message>
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>選擇影像匯出成功後執行的工作</translation>
+        </message>
+        <message>
+            <source>Choose which types of fullscreen windows trigger automatic disabling</source>
+            <translation>選擇哪些類型的全螢幕視窗會觸發自動停用</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -2879,6 +2906,14 @@
         <message>
             <source>Crash reports</source>
             <translation>當機報告</translation>
+        </message>
+        <message>
+            <source>Crop the image based on the actual distance the mouse moves for finer control over the crop position</source>
+            <translation>根據滑鼠實際移動的距離裁剪圖片，更精細地控制裁剪位置</translation>
+        </message>
+        <message>
+            <source>Crosshair cursor type</source>
+            <translation>十字游標類型</translation>
         </message>
         <message>
             <source>Current monitor</source>
@@ -3305,10 +3340,6 @@
             <translation>將辨識結果匯出為影像</translation>
         </message>
         <message>
-            <source>Export recording content</source>
-            <translation>匯出錄製內容</translation>
-        </message>
-        <message>
             <source>Export settings</source>
             <translation>匯出設定</translation>
         </message>
@@ -3377,6 +3408,10 @@
             <translation>焦點視窗</translation>
         </message>
         <message>
+            <source>Focused window settings</source>
+            <translation>焦點視窗設定</translation>
+        </message>
+        <message>
             <source>Follow guide visibility</source>
             <translation>跟隨輔助線顯示狀態</translation>
         </message>
@@ -3409,12 +3444,12 @@
             <translation>全螢幕畫布（開啟/關閉滑鼠穿透）</translation>
         </message>
         <message>
-            <source>Fullscreen input settings</source>
-            <translation>全螢幕輸入設定</translation>
-        </message>
-        <message>
             <source>Fullscreen suppression</source>
             <translation>全螢幕抑制</translation>
+        </message>
+        <message>
+            <source>Fullscreen window filter type</source>
+            <translation>全螢幕視窗篩選類型</translation>
         </message>
         <message>
             <source>Function settings</source>
@@ -3447,6 +3482,10 @@
         <message>
             <source>General</source>
             <translation>一般</translation>
+        </message>
+        <message>
+            <source>General action shortcut</source>
+            <translation>通用操作快速鍵</translation>
         </message>
         <message>
             <source>General actions</source>
@@ -3619,6 +3658,10 @@
         <message>
             <source>Image recognition</source>
             <translation>影像辨識</translation>
+        </message>
+        <message>
+            <source>Image recognition shortcut</source>
+            <translation>影像辨識快速鍵</translation>
         </message>
         <message>
             <source>Image rendering</source>
@@ -3977,6 +4020,10 @@
             <translation>麥克風裝置</translation>
         </message>
         <message>
+            <source>Microphone noise reduction</source>
+            <translation>麥克風降噪</translation>
+        </message>
+        <message>
             <source>Middle mouse button action</source>
             <translation>滑鼠中鍵動作</translation>
         </message>
@@ -4249,8 +4296,12 @@
             <translation>暫停或恢復全域滑鼠</translation>
         </message>
         <message>
-            <source>Pause the selected inputs while a matching focused window occupies an entire monitor</source>
-            <translation>當前景視窗符合篩選條件且佔滿整個顯示器時，暫停所選的輸入功能</translation>
+            <source>Pause the selected inputs when a window of any selected app gains focus</source>
+            <translation>所選任一應用程式的視窗取得焦點時，暫停所選的輸入功能</translation>
+        </message>
+        <message>
+            <source>Pause the selected inputs when the focused window matches either rule below</source>
+            <translation>焦點視窗符合下列任一規則時，暫停所選的輸入功能</translation>
         </message>
         <message>
             <source>Performance</source>
@@ -4397,6 +4448,10 @@
             <translation>固定到螢幕視窗快速鍵</translation>
         </message>
         <message>
+            <source>Plain</source>
+            <translation>一般</translation>
+        </message>
+        <message>
             <source>Play saved GIF, APNG, and WebP recordings repeatedly</source>
             <translation>循環播放儲存的 GIF、APNG 和 WebP 錄製檔案</translation>
         </message>
@@ -4419,6 +4474,10 @@
         <message>
             <source>Power saving</source>
             <translation>省電</translation>
+        </message>
+        <message>
+            <source>Precise cropping for scrolling screenshots</source>
+            <translation>捲動截圖精確裁剪</translation>
         </message>
         <message>
             <source>Preload the selected model for faster recognition. Requires a resident process and uses additional memory</source>
@@ -4603,6 +4662,10 @@
         <message>
             <source>Redo</source>
             <translation>重做</translation>
+        </message>
+        <message>
+            <source>Reduce background noise and keyboard clicks in microphone recordings</source>
+            <translation>減少麥克風錄音中的背景雜音和鍵盤敲擊聲</translation>
         </message>
         <message>
             <source>Remember last used tool</source>
@@ -5197,6 +5260,14 @@
             <translation>設定滑鼠滾輪使用的縮放百分比級距</translation>
         </message>
         <message>
+            <source>Set up to two shortcuts for this annotation action</source>
+            <translation>為此標註操作設定最多兩個快速鍵</translation>
+        </message>
+        <message>
+            <source>Set up to two shortcuts for this image recognition action</source>
+            <translation>為此影像辨識操作設定最多兩個快速鍵</translation>
+        </message>
+        <message>
             <source>Set up to two shortcuts for this pinned window action</source>
             <translation>為此固定到螢幕視窗操作設定最多兩個快速鍵</translation>
         </message>
@@ -5207,10 +5278,6 @@
         <message>
             <source>Set up to two shortcuts for this screenshot action</source>
             <translation>為此截圖操作設定最多兩個快速鍵</translation>
-        </message>
-        <message>
-            <source>Set up to two shortcuts for this screenshot annotation tool</source>
-            <translation>為此截圖標註工具設定最多兩個快速鍵</translation>
         </message>
         <message>
             <source>Settings</source>
@@ -5245,10 +5312,6 @@
             <translation>截圖視窗和固定到螢幕視窗共用的影像匯出設定</translation>
         </message>
         <message>
-            <source>Shared shortcut</source>
-            <translation>共用快速鍵</translation>
-        </message>
-        <message>
             <source>Sharp</source>
             <translation>銳利</translation>
         </message>
@@ -5259,10 +5322,6 @@
         <message>
             <source>Shortcut hint opacity</source>
             <translation>快速鍵提示不透明度</translation>
-        </message>
-        <message>
-            <source>Shortcut keys for annotation tools</source>
-            <translation>標註工具快速鍵</translation>
         </message>
         <message>
             <source>Shortcut keys for image recognition tools</source>
@@ -5281,8 +5340,12 @@
             <translation>截圖工具和選取區的快速鍵</translation>
         </message>
         <message>
-            <source>Shortcuts shared by Screenshots, Pin to screen and Image editing</source>
-            <translation>截圖、固定到螢幕和影像編輯共用的快速鍵</translation>
+            <source>Shortcuts for actions available in multiple windows</source>
+            <translation>可在多個視窗中使用的操作快速鍵</translation>
+        </message>
+        <message>
+            <source>Shortcuts for drawing tools, Undo and Redo</source>
+            <translation>繪圖工具、復原和重做的快速鍵</translation>
         </message>
         <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
@@ -5493,6 +5556,10 @@
             <translation>來源語言</translation>
         </message>
         <message>
+            <source>Specific apps</source>
+            <translation>特定應用程式</translation>
+        </message>
+        <message>
             <source>Speech bubble</source>
             <translation>對話氣泡</translation>
         </message>
@@ -5577,6 +5644,10 @@
             <translation>拼接選取的影像</translation>
         </message>
         <message>
+            <source>Stop recording</source>
+            <translation>停止錄製</translation>
+        </message>
+        <message>
             <source>Storage and privacy</source>
             <translation>儲存與隱私</translation>
         </message>
@@ -5599,6 +5670,10 @@
         <message>
             <source>Stroke color presets</source>
             <translation>描邊顏色預設</translation>
+        </message>
+        <message>
+            <source>Stroke style preview</source>
+            <translation>描邊樣式預覽</translation>
         </message>
         <message>
             <source>Subtract screenshot region</source>
@@ -5721,12 +5796,8 @@
             <translation>切換滑鼠指標所在視窗的置頂狀態</translation>
         </message>
         <message>
-            <source>Toggle automatic disabling in fullscreen windows</source>
-            <translation>切換全螢幕自動停用</translation>
-        </message>
-        <message>
-            <source>Toggle automatic disabling of the selected inputs in fullscreen windows. This shortcut stays active while automatic disabling is enabled</source>
-            <translation>切換全螢幕時自動停用所選輸入功能。啟用自動停用後，此快速鍵仍然有效</translation>
+            <source>Toggle automatic disabling based on the focused window</source>
+            <translation>切換根據焦點視窗自動停用的開關</translation>
         </message>
         <message>
             <source>Toggle cursor visibility</source>
@@ -5883,6 +5954,10 @@
         <message>
             <source>Turn every global shortcut off or back on; this shortcut stays active while global shortcuts are disabled</source>
             <translation>關閉或重新開啟所有全域快速鍵；即使全域快速鍵已停用，此快速鍵仍然有效</translation>
+        </message>
+        <message>
+            <source>Turn the fullscreen and specific app rules on or off. This shortcut stays active while automatic disabling is enabled</source>
+            <translation>啟用或停用全螢幕視窗和特定應用程式規則。開啟自動停用時，此快速鍵仍可使用</translation>
         </message>
         <message>
             <source>UIA</source>
@@ -6067,10 +6142,6 @@
         <message>
             <source>Window element API</source>
             <translation>視窗元素 API</translation>
-        </message>
-        <message>
-            <source>Window filter type</source>
-            <translation>視窗篩選類型</translation>
         </message>
         <message>
             <source>Window grouping</source>
@@ -6281,13 +6352,17 @@
             <translation>%1（%2 秒）</translation>
         </message>
         <message>
+            <source>%1 shortcut</source>
+            <translation>%1快速鍵</translation>
+        </message>
+        <message>
             <source>%1: %2</source>
             <translation>%1：%2</translation>
         </message>
         <message>
-            <source>&lt;p&gt;Global shortcuts let you trigger configured actions at any time, from any application. If you only want to trigger an action within the screenshot window, configure it under %1 instead.&lt;/p&gt;</source>
+            <source>&lt;p&gt;Global shortcuts work in any app. To use shortcuts only in Snow Shot, configure %1.&lt;/p&gt;</source>
             <extracomment>%1 is a link to the Application shortcuts settings page.</extracomment>
-            <translation>&lt;p&gt;使用全域快速鍵可隨時在任何應用程式中執行已設定的操作。若只想在截圖視窗內執行操作，請至「%1」設定。&lt;/p&gt;</translation>
+            <translation>&lt;p&gt;全域快速鍵可在任何應用程式中使用。&lt;br/&gt;僅在 Snow Shot 內使用請設定「%1」&lt;/p&gt;</translation>
         </message>
         <message>
             <source>Already used by another application or action</source>
@@ -6296,6 +6371,10 @@
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
+        </message>
+        <message>
+            <source>Could not save shortcuts. Check the assignments and try again</source>
+            <translation>無法儲存快速鍵。請檢查快速鍵指派後再試一次</translation>
         </message>
         <message>
             <source>Delay: %1 seconds</source>
@@ -6334,6 +6413,10 @@ Change the shortcut and try again</source>
             <translation>部分已註冊</translation>
         </message>
         <message>
+            <source>Reassign</source>
+            <translation>重新指派</translation>
+        </message>
+        <message>
             <source>Registered</source>
             <translation>已註冊</translation>
         </message>
@@ -6348,10 +6431,6 @@ Change the shortcut and try again</source>
         <message>
             <source>Set access key for "%1"</source>
             <translation>為「%1」設定存取鍵</translation>
-        </message>
-        <message>
-            <source>Set shortcut for "%1"</source>
-            <translation>為「%1」設定快速鍵</translation>
         </message>
         <message>
             <source>Some shortcuts are unavailable
@@ -6376,6 +6455,68 @@ Unavailable: %2</source>
         <message>
             <source>This shortcut is temporarily disabled and released for use by other applications. It will be restored when global shortcuts are enabled and the focused window allows them</source>
             <translation>此快速鍵已暫時停用並取消註冊，其他應用程式可以使用此按鍵組合。啟用全域快速鍵且目前焦點視窗允許使用時，將恢復此快速鍵</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettings</name>
+        <message>
+            <source>Add app</source>
+            <translation>新增應用程式</translation>
+        </message>
+        <message>
+            <source>Applications (*.exe)</source>
+            <translation>應用程式 (*.exe)</translation>
+        </message>
+    </context>
+    <context>
+        <name>SpecificAppsSettingsWidget</name>
+        <message>
+            <source>Add app</source>
+            <translation>新增應用程式</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Could not save the app list. Try again</source>
+            <translation>無法儲存應用程式清單，請再試一次</translation>
+        </message>
+        <message>
+            <source>Manage apps (%1)</source>
+            <translation>管理應用程式 (%1)</translation>
+        </message>
+        <message>
+            <source>No apps added</source>
+            <translation>尚未新增應用程式</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>Remove %1</source>
+            <translation>移除 %1</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>儲存</translation>
+        </message>
+        <message>
+            <source>Select a local application bundle (.app)</source>
+            <translation>請選擇本機的應用程式套件 (.app)</translation>
+        </message>
+        <message>
+            <source>Select a local executable file (.exe)</source>
+            <translation>請選擇本機的執行檔 (.exe)</translation>
+        </message>
+        <message>
+            <source>The app list changed. Reopen the dialog to review it</source>
+            <translation>應用程式清單已變更，請重新開啟對話方塊查看</translation>
+        </message>
+        <message>
+            <source>This app is already in the list</source>
+            <translation>此應用程式已在清單中</translation>
         </message>
     </context>
     <context>

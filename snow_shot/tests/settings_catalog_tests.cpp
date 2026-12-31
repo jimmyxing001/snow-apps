@@ -7,6 +7,7 @@
 #include "snow_shot/presentation/components/icons/snowshoticons.h"
 #include "snow_shot/presentation/globalactiontraits.h"
 #include "snow_shot/storage/configurationschema.h"
+#include "snow_shot/storage/settingsadapters.h"
 #include "snow_shot/storage/radialmenusettings.h"
 
 #include "antd_icons.h"
@@ -770,6 +771,17 @@ void builtInCatalogIsCompleteAndValid() {
                 quickModificationSection->title.translated() == QStringLiteral("Interaction") &&
                 quickModificationSection->items.at(3).id == quickModification->id,
             "quick selection modification stays in screenshot interaction");
+    const auto& crop = quickModificationSection->items.at(4);
+    require(crop.id == QStringLiteral("screenshot.precise-scrolling-crop") &&
+                crop.title.translated() ==
+                    QStringLiteral("Precise cropping for scrolling screenshots") &&
+                crop.description.translated() ==
+                    QStringLiteral("Crop the image based on the actual distance the mouse moves "
+                                   "for finer control over the crop position") &&
+                crop.configurationKey == QStringLiteral("screenshot/precise_scrolling_crop") &&
+                std::get<settings::SettingsSwitchDefinition>(crop.payload).binding ==
+                    settings::SettingsSwitchBinding::ScreenshotPreciseScrollingCrop,
+            "the precise scrolling crop switch must directly follow quick selection modification");
     screenshotInteractionCatalog();
     const auto* selectionResizeMode =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("screenshot-settings"),
@@ -891,11 +903,11 @@ void builtInCatalogIsCompleteAndValid() {
     require(itemIds.remove(QStringLiteral("system.memory-optimization-policy")),
             "supported platforms must contain the memory optimization policy");
 #endif
-    require(itemIds.contains(QStringLiteral("screenshot-shortcut.print")) &&
+    require(itemIds.contains(QStringLiteral("general-shortcut.print")) &&
                 !itemIds.contains(QStringLiteral("pin-to-screen-shortcut.print")),
             "printing must expose a single shared shortcut setting");
     require(itemIds.contains(QStringLiteral("screenshot-output.cloud-upload")) &&
-                itemIds.contains(QStringLiteral("screenshot-shortcut.upload_to_cloud")) &&
+                itemIds.contains(QStringLiteral("general-shortcut.upload_to_cloud")) &&
                 !itemIds.contains(QStringLiteral("pin-to-screen-shortcut.upload_to_cloud")),
             "cloud upload must expose its configuration and a single shared shortcut");
     require(itemIds.contains(QStringLiteral("pin-to-screen.confirm-before-closing-window")) &&
@@ -1321,17 +1333,29 @@ void builtInCatalogIsCompleteAndValid() {
                      [&](const auto& item) { return item.id == videoQuality->id; });
     require(!itemIds.contains(QStringLiteral("screen-recording.mouse-effects-frame-rate")),
             "mouse effects frame rate belongs only in the effect settings dialog");
-    require(std::distance(videoQualityPosition, recordingItems.cend()) >= 4 &&
+    require(std::distance(videoQualityPosition, recordingItems.cend()) >= 5 &&
                 std::next(videoQualityPosition)->configurationKey ==
                     QStringLiteral("screen_recording/microphone_device_id") &&
                 std::next(videoQualityPosition, 2)->configurationKey ==
-                    QStringLiteral("screen_recording/audio_quality") &&
+                    QStringLiteral("screen_recording/microphone_noise_reduction") &&
                 std::next(videoQualityPosition, 3)->configurationKey ==
+                    QStringLiteral("screen_recording/audio_quality") &&
+                std::next(videoQualityPosition, 4)->configurationKey ==
                     QStringLiteral("screen_recording/separate_audio_tracks") &&
                 storage::ConfigurationSchema::defaultValue(
-                    std::next(videoQualityPosition, 2)->configurationKey)
+                    std::next(videoQualityPosition, 3)->configurationKey)
                         .toString() == QStringLiteral("high"),
-            "microphone, audio quality and separate tracks follow video quality in order");
+            "microphone device and noise reduction precede audio quality and separate tracks");
+    const auto& reduction =
+        std::get<settings::SettingsSelectDefinition>(std::next(videoQualityPosition, 2)->payload);
+    QStringList reductionValues;
+    for (const auto& option : reduction.options)
+        reductionValues.append(option.value.toString());
+    require(reduction.binding ==
+                    settings::SettingsSelectBinding::ScreenRecordingMicrophoneNoiseReduction &&
+                reductionValues == QStringList{QStringLiteral("disabled"), QStringLiteral("low"),
+                                               QStringLiteral("medium"), QStringLiteral("high")},
+            "microphone suppression levels appear in order of increasing strength");
     const auto& microphone =
         std::get<settings::SettingsSelectDefinition>(std::next(videoQualityPosition)->payload);
     require(microphone.source == settings::SettingsSelectSource::LocalDevices &&
@@ -1409,6 +1433,25 @@ void builtInCatalogIsCompleteAndValid() {
                 QStringLiteral("drawing.quick-selection-disabled-tools") &&
             drawingSettingsSection.items.at(3).id == deleteTextAfterCursor->id,
         "the default-on Delete text switch must immediately follow quick selection");
+    const auto* cursorType =
+        catalog.item({QStringLiteral("screenshots"), QStringLiteral("drawing-settings"),
+                      QStringLiteral("drawing.crosshair-cursor-type")});
+    require(cursorType != nullptr &&
+                cursorType->title.translated() == QStringLiteral("Crosshair cursor type") &&
+                cursorType->configurationKey == QStringLiteral("drawing/crosshair_cursor_type") &&
+                drawingSettingsSection.items.size() == 11 &&
+                drawingSettingsSection.items.at(4).id == cursorType->id,
+            "crosshair cursor type must immediately follow Delete text after the cursor");
+    const auto& cursorSelect = std::get<settings::SettingsSelectDefinition>(cursorType->payload);
+    const auto& types = cursorSelect.options;
+    require(cursorSelect.binding == settings::SettingsSelectBinding::DrawingCursorMode &&
+                types.size() == 3 && types[0].value == QStringLiteral("plain") &&
+                types[0].label.translated() == QStringLiteral("Plain") &&
+                types[1].value == QStringLiteral("stroke_preview") &&
+                types[1].label.translated() == QStringLiteral("Stroke style preview") &&
+                types[2].value == QStringLiteral("brush_tip_preview") &&
+                types[2].label.translated() == QStringLiteral("Brush tip style preview"),
+            "crosshair options must list plain, stroke and brush tip in order");
     require(
         firstToolbarGroupButton != nullptr &&
             firstToolbarGroupButton->configurationKey ==
@@ -1422,9 +1465,8 @@ void builtInCatalogIsCompleteAndValid() {
                 settings::SettingsSwitchBinding::DrawingAlwaysShowFirstToolbarGroupButton &&
             !storage::ConfigurationSchema::defaultValue(firstToolbarGroupButton->configurationKey)
                  .toBool() &&
-            drawingSettingsSection.items.size() == 10 &&
-            drawingSettingsSection.items.at(4).id == rememberLastUsedTool->id &&
-            drawingSettingsSection.items.at(5).id == firstToolbarGroupButton->id,
+            drawingSettingsSection.items.at(5).id == rememberLastUsedTool->id &&
+            drawingSettingsSection.items.at(6).id == firstToolbarGroupButton->id,
         "the default-off first toolbar group button switch must follow Remember last used tool");
     const auto* automaticSelection =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("drawing-settings"),
@@ -1458,7 +1500,7 @@ void builtInCatalogIsCompleteAndValid() {
         settings::SettingsMultiSelectBinding::DrawingAutomaticSelectionExcludedTools);
     require(
         exclusionField != nullptr && exclusionField->definition->id == exclusions.id &&
-            exclusionField->reset == settings::SettingsSectionReset::DrawingQuickSelection,
+            exclusionField->reset == settings::SettingsSectionReset::AnnotationTools,
         "automatic selection exclusions must have a registered resettable multi-select binding");
     const auto& paletteRegistry = settings::builtInSettingsRegistry();
     for (const auto binding : {settings::SettingsColorPaletteBinding::StrokeColors,
@@ -1468,14 +1510,15 @@ void builtInCatalogIsCompleteAndValid() {
         require(field != nullptr && field->pageId == QStringLiteral("screenshots") &&
                     field->sectionId == QStringLiteral("drawing-settings") &&
                     field->kind == settings::SettingsFieldKind::ColorPalette &&
-                    field->reset == settings::SettingsSectionReset::DrawingQuickSelection &&
+                    field->reset == settings::SettingsSectionReset::AnnotationTools &&
                     field->defaultValue.toArray().size() == 5 &&
                     std::get<settings::SettingsColorPaletteDefinition>(field->definition->payload)
                             .colorCount == 5,
                 "stroke, fill and highlight palettes expose five resettable color settings");
     }
-    const auto& highlightPresets = drawingSettingsSection.items.at(9);
-    require(drawingSettingsSection.items.at(8).id == QStringLiteral("drawing.fill-color-presets") &&
+    const auto& highlightPresets = drawingSettingsSection.items.constLast();
+    require(drawingSettingsSection.items.at(drawingSettingsSection.items.size() - 2).id ==
+                    QStringLiteral("drawing.fill-color-presets") &&
                 highlightPresets.id == QStringLiteral("drawing.highlight-color-presets") &&
                 highlightPresets.title.translated() == QStringLiteral("Highlight color presets") &&
                 highlightPresets.configurationKey ==
@@ -1769,14 +1812,36 @@ void builtInCatalogIsCompleteAndValid() {
                     QStringLiteral("Application shortcuts") &&
                 settingsGroup->pages.at(7).id == QStringLiteral("nav.shortcuts-mouse"),
             "Application shortcuts must expose the renamed title, route, and navigation");
+    using Category = snow_shot::shortcuts::LocalShortcutCategory;
+    QSet<Category> displayedCategories;
+    for (const auto& section : applicationShortcutsPage->sections) {
+        require(!section.items.isEmpty(), "each shortcut category has a settings row");
+        const auto category =
+            std::get<settings::SettingsLocalShortcutDefinition>(section.items.first().payload)
+                .category;
+        require(!displayedCategories.contains(category), "each shortcut category appears once");
+        displayedCategories.insert(category);
+        QSet<QString> displayedIds;
+        for (const auto& row : section.items) {
+            const auto& local = std::get<settings::SettingsLocalShortcutDefinition>(row.payload);
+            require(local.category == category && !displayedIds.contains(local.shortcutId) &&
+                        row.configurationKey ==
+                            snow_shot::shortcuts::localShortcutKey(category, local.shortcutId),
+                    "every shortcut row uses its section's category and canonical storage key");
+            displayedIds.insert(local.shortcutId);
+        }
+        const auto& ids = storage::localShortcutIds(category);
+        require(displayedIds == QSet<QString>(ids.cbegin(), ids.cend()),
+                "each shortcut section must exactly match its storage category");
+    }
     const auto* drawingShortcuts =
-        catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("drawing-shortcuts"));
+        catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("annotation-shortcuts"));
     const auto* shared =
-        catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("shared-shortcuts"));
+        catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("general-shortcuts"));
     const auto* screenshotShortcuts =
         catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("screenshot-shortcuts"));
-    const auto* otherShortcutSection =
-        catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("other-shortcuts"));
+    const auto* otherShortcutSection = catalog.section(
+        QStringLiteral("shortcuts-mouse"), QStringLiteral("image-recognition-shortcuts"));
     const auto* pinToScreenShortcuts = catalog.section(QStringLiteral("shortcuts-mouse"),
                                                        QStringLiteral("pin-to-screen-shortcuts"));
     const auto* recordingShortcuts = catalog.section(QStringLiteral("shortcuts-mouse"),
@@ -1797,11 +1862,13 @@ void builtInCatalogIsCompleteAndValid() {
                         QStringLiteral("screen-recording-shortcut.") + recordingActions.at(index) &&
                     item.configurationKey == QStringLiteral("screen_recording_shortcuts/") +
                                                  recordingActions.at(index) &&
-                    std::get<settings::SettingsLocalShortcutDefinition>(item.payload).scope ==
-                        settings::SettingsLocalShortcutScope::ScreenRecording,
+                    std::get<settings::SettingsLocalShortcutDefinition>(item.payload).category ==
+                        snow_shot::shortcuts::LocalShortcutCategory::ScreenRecording,
                 "recording shortcut fields must use stable IDs and a dedicated local scope");
     }
-    require(recordingShortcuts->items.at(4).title.translated() ==
+    require(recordingShortcuts->items.first().title.translated() ==
+                    QStringLiteral("Stop recording") &&
+                recordingShortcuts->items.at(4).title.translated() ==
                     QStringLiteral("Previous recording area") &&
                 recordingShortcuts->items.at(5).title.translated() ==
                     QStringLiteral("Next recording area"),
@@ -1866,11 +1933,14 @@ void builtInCatalogIsCompleteAndValid() {
             const auto& item = section->items.at(index++);
             const auto id = QString::fromLatin1(row.id);
             const auto& local = std::get<settings::SettingsLocalShortcutDefinition>(item.payload);
-            require(item.id == QStringLiteral("screenshot-shortcut.") + id &&
-                        item.configurationKey == QStringLiteral("screenshot_shortcuts/") + id &&
+            const auto category = section == shared ? Category::General : Category::Screenshot;
+            const auto prefix = section == shared ? QStringLiteral("general-shortcut.")
+                                                  : QStringLiteral("screenshot-shortcut.");
+            require(item.id == prefix + id &&
+                        item.configurationKey ==
+                            snow_shot::shortcuts::localShortcutKey(category, id) &&
                         item.title.translated() == QString::fromLatin1(row.title) &&
-                        local.scope == settings::SettingsLocalShortcutScope::Screenshot &&
-                        local.shortcutId == id && local.isShared() == (section == shared) &&
+                        local.category == category && local.shortcutId == id &&
                         !itemIds.contains(QStringLiteral("pin-to-screen-shortcut.") + id),
                     qPrintable(QStringLiteral("one stable shortcut row for %1").arg(id)));
         }
@@ -1879,10 +1949,11 @@ void builtInCatalogIsCompleteAndValid() {
     verifyRows(screenshotShortcuts, screenshotRows);
     require(
         shared->title.translated() == QStringLiteral("General actions") &&
-            shared->reset == settings::SettingsSectionReset::SharedShortcuts &&
-            shared->items.first().description.translated().contains(QStringLiteral("Enter")) &&
+            shared->reset == settings::SettingsSectionReset::GeneralShortcuts &&
+            shared->items.first().description.translated() ==
+                QStringLiteral("Available in screenshots, pinned images and Image editing") &&
             shared->items.at(2).description.translated().contains(QStringLiteral("pinned images")),
-        "The General actions section has its own reset and explains special keyboard behavior");
+        "The General actions section has its own reset and describes the supported windows");
     const QStringList playbackShortcutIds{
         QStringLiteral("toggle_playback"),         QStringLiteral("next_frame"),
         QStringLiteral("previous_frame"),          QStringLiteral("decrease_playback_speed"),
@@ -1901,32 +1972,34 @@ void builtInCatalogIsCompleteAndValid() {
             item.id == QStringLiteral("pin-to-screen-shortcut.") + playbackShortcutIds.at(index) &&
             item.configurationKey ==
                 QStringLiteral("pin_to_screen_shortcuts/") + playbackShortcutIds.at(index) &&
-            std::get<settings::SettingsLocalShortcutDefinition>(item.payload).scope ==
-                settings::SettingsLocalShortcutScope::PinToScreen;
+            std::get<settings::SettingsLocalShortcutDefinition>(item.payload).category ==
+                snow_shot::shortcuts::LocalShortcutCategory::PinToScreen;
     }
-    require(applicationShortcutsPage != nullptr &&
-                applicationShortcutsPage->sections.size() ==
+    require(
+        applicationShortcutsPage != nullptr &&
+            applicationShortcutsPage->sections.size() ==
 #ifdef Q_OS_WIN
-                    7 &&
+                7 &&
 #else
-                    6 &&
+                6 &&
 #endif
-                applicationShortcutsPage->sections.at(0).id ==
-                    QStringLiteral("screenshot-shortcuts") &&
-                applicationShortcutsPage->sections.at(1).id == QStringLiteral("shared-shortcuts") &&
-                applicationShortcutsPage->sections.at(2).id == QStringLiteral("other-shortcuts"),
-            "Screenshots, General actions and Image recognition must be the first three sections");
+            applicationShortcutsPage->sections.at(0).id == QStringLiteral("screenshot-shortcuts") &&
+            applicationShortcutsPage->sections.at(1).id == QStringLiteral("general-shortcuts") &&
+            applicationShortcutsPage->sections.at(2).id ==
+                QStringLiteral("image-recognition-shortcuts"),
+        "Screenshots, General actions and Image recognition must be the first three sections");
     require(
         everyShortcutSectionUsesTwoColumns && drawingShortcuts != nullptr &&
             drawingShortcuts->items.size() == 21 &&
             drawingShortcuts->itemLayout == settings::SettingsSectionItemLayout::TwoColumnGrid &&
-            drawingShortcuts->items.at(2).id == QStringLiteral("drawing-shortcut.speech_bubble") &&
+            drawingShortcuts->items.at(2).id ==
+                QStringLiteral("annotation-shortcut.speech_bubble") &&
             drawingShortcuts->items.at(2).title.translated() == QStringLiteral("Speech bubble") &&
             drawingShortcuts->items.at(2).configurationKey ==
                 QStringLiteral("drawing_shortcuts/speech_bubble") &&
             std::get<settings::SettingsLocalShortcutDefinition>(
                 drawingShortcuts->items.at(2).payload)
-                    .scope == settings::SettingsLocalShortcutScope::Drawing &&
+                    .category == snow_shot::shortcuts::LocalShortcutCategory::Annotation &&
             pinToScreenShortcuts != nullptr && pinToScreenShortcuts->items.size() == 41 &&
             pinToScreenShortcuts->items.at(29).configurationKey ==
                 QStringLiteral("pin_to_screen_shortcuts/batch_select_all") &&
@@ -2008,7 +2081,7 @@ void builtInCatalogIsCompleteAndValid() {
                     .iconFactory() == snow_shot::presentation::icons::custom::outlined::Mouse() &&
             std::get<settings::SettingsLocalShortcutDefinition>(
                 pinToScreenShortcuts->items.constFirst().payload)
-                    .scope == settings::SettingsLocalShortcutScope::PinToScreen &&
+                    .category == snow_shot::shortcuts::LocalShortcutCategory::PinToScreen &&
             otherShortcutSection != nullptr && otherShortcutSection->items.size() == 5 &&
             otherShortcutSection->items.at(2).configurationKey ==
                 QStringLiteral("screenshot_shortcuts/text_recognition") &&
@@ -2019,33 +2092,34 @@ void builtInCatalogIsCompleteAndValid() {
             otherShortcutSection->itemLayout ==
                 settings::SettingsSectionItemLayout::TwoColumnGrid &&
             otherShortcutSection->title.translated() == QStringLiteral("Image recognition") &&
-            drawingShortcuts->items.at(10).id == QStringLiteral("drawing-shortcut.magnifier") &&
+            drawingShortcuts->items.at(10).id == QStringLiteral("annotation-shortcut.magnifier") &&
             drawingShortcuts->items.at(10).title.translated() == QStringLiteral("Magnifier") &&
             drawingShortcuts->items.at(10).configurationKey ==
                 QStringLiteral("drawing_shortcuts/magnifier") &&
-            drawingShortcuts->items.at(16).id == QStringLiteral("drawing-shortcut.reset_canvas") &&
+            drawingShortcuts->items.at(16).id ==
+                QStringLiteral("annotation-shortcut.reset_canvas") &&
             drawingShortcuts->items.at(16).title.translated() == QStringLiteral("Reset canvas") &&
             drawingShortcuts->items.at(16).configurationKey ==
                 QStringLiteral("drawing_shortcuts/reset_canvas") &&
             drawingShortcuts->items.at(18).configurationKey ==
                 QStringLiteral("drawing_shortcuts/cycle_annotation_tool_options") &&
-            drawingShortcuts->items.at(19).id == QStringLiteral("screenshot-shortcut.undo") &&
-            drawingShortcuts->items.at(20).id == QStringLiteral("screenshot-shortcut.redo") &&
+            drawingShortcuts->items.at(19).id == QStringLiteral("annotation-shortcut.undo") &&
+            drawingShortcuts->items.at(20).id == QStringLiteral("annotation-shortcut.redo") &&
             drawingShortcuts->items.at(4).configurationKey ==
                 QStringLiteral("drawing_shortcuts/distance") &&
-            drawingShortcuts->items.at(5).id == QStringLiteral("drawing-shortcut.bracket") &&
+            drawingShortcuts->items.at(5).id == QStringLiteral("annotation-shortcut.bracket") &&
             drawingShortcuts->items.at(5).title.translated() ==
                 QStringLiteral("Symbol annotation") &&
             drawingShortcuts->items.at(5).configurationKey ==
                 QStringLiteral("drawing_shortcuts/bracket") &&
-            drawingShortcuts->items.at(6).id == QStringLiteral("drawing-shortcut.angle") &&
+            drawingShortcuts->items.at(6).id == QStringLiteral("annotation-shortcut.angle") &&
             drawingShortcuts->items.at(6).title.translated() ==
                 QStringLiteral("Angle annotation") &&
             drawingShortcuts->items.at(6).configurationKey ==
                 QStringLiteral("drawing_shortcuts/angle") &&
             std::get<settings::SettingsLocalShortcutDefinition>(
                 drawingShortcuts->items.at(6).payload)
-                    .scope == settings::SettingsLocalShortcutScope::Drawing &&
+                    .category == snow_shot::shortcuts::LocalShortcutCategory::Annotation &&
             std::get<settings::SettingsLocalShortcutDefinition>(
                 drawingShortcuts->items.at(6).payload)
                     .iconFactory() ==
@@ -2054,8 +2128,9 @@ void builtInCatalogIsCompleteAndValid() {
                 QStringLiteral("drawing_shortcuts/line") &&
             drawingShortcuts->items.at(11).configurationKey ==
                 QStringLiteral("drawing_shortcuts/spotlight") &&
-            drawingShortcuts->items.constFirst().id == QStringLiteral("drawing-shortcut.select") &&
-            drawingShortcuts->items.at(1).id == QStringLiteral("drawing-shortcut.shape"),
+            drawingShortcuts->items.constFirst().id ==
+                QStringLiteral("annotation-shortcut.select") &&
+            drawingShortcuts->items.at(1).id == QStringLiteral("annotation-shortcut.shape"),
         "Application shortcuts must use two columns and preserve local shortcut definitions");
 
     for (const QString& id :
@@ -2072,8 +2147,8 @@ void builtInCatalogIsCompleteAndValid() {
                          });
         require(item != pinToScreenShortcuts->items.cend() &&
                     item->id == QStringLiteral("pin-to-screen-shortcut.") + id &&
-                    std::get<settings::SettingsLocalShortcutDefinition>(item->payload).scope ==
-                        settings::SettingsLocalShortcutScope::PinToScreen,
+                    std::get<settings::SettingsLocalShortcutDefinition>(item->payload).category ==
+                        snow_shot::shortcuts::LocalShortcutCategory::PinToScreen,
                 "image processing shortcuts must expose configurable settings in the pinned scope");
     }
 
@@ -2460,6 +2535,7 @@ void builtInCatalogIsCompleteAndValid() {
 
 void globalMouseSettingsHaveStableContracts() {
     using Action = settings::SettingsGlobalMouseAction;
+    using Reset = settings::SettingsSectionReset;
     struct Expectation {
         const char* id;
         const char* title;
@@ -2495,16 +2571,17 @@ void globalMouseSettingsHaveStableContracts() {
     require(page != nullptr && page->route == QStringLiteral("/global-mouse") &&
                 page->sections.size() == 3 && section == &page->sections.constFirst() &&
                 page->sections.constLast().id == QStringLiteral("other") &&
+                page->sections.constLast().reset == Reset::GlobalMouseOther &&
                 page->sections.constLast().items.size() == 1,
             "Global mouse must be a stable top-level page with Other last");
     const auto* recording =
         catalog.section(QStringLiteral("global-mouse"), QStringLiteral("screen-recording"));
     require(recording != nullptr && recording->items.size() == 1 &&
                 recording->title.translated() == QStringLiteral("Screen recording") &&
-                recording->reset == settings::SettingsSectionReset::GlobalMouse &&
+                recording->reset == Reset::GlobalMouseScreenRecording &&
                 recording->itemLayout == settings::SettingsSectionItemLayout::VerticalList,
             "Screen recording must have its own category and one configurable function");
-    require(section->reset == settings::SettingsSectionReset::GlobalMouse &&
+    require(section->reset == Reset::GlobalMouseScreenshot &&
                 section->itemLayout == settings::SettingsSectionItemLayout::VerticalList &&
                 section->items.size() == 8 &&
                 section->items.constFirst().id == QStringLiteral("global-mouse.screenshot"),
@@ -2555,8 +2632,15 @@ void globalMouseSettingsHaveStableContracts() {
                 registry.fieldForGlobalMouseAction(expected.action) == descriptor,
             "Global mouse action metadata and typed registry bindings must remain stable");
     }
-    require(registry.fieldsForReset(settings::SettingsSectionReset::GlobalMouse).size() == 10,
-            "Global mouse reset metadata must cover every action");
+    for (const auto& group : page->sections) {
+        const auto& indexes = registry.fieldsForReset(group.reset);
+        require(indexes.size() == group.items.size(),
+                "each global mouse reset must cover exactly one section");
+        for (const int index : indexes)
+            require(registry.fields().at(index).sectionId == group.id &&
+                        registry.fields().at(index).pageId == page->id,
+                    "global mouse reset must exclude actions in other sections");
+    }
 }
 
 void globalShortcutActionsHaveStableContracts() {
@@ -2733,7 +2817,7 @@ void globalShortcutActionsHaveStableContracts() {
          settings::SettingsCommandKind::ExecuteQuickAction},
         {Action::ToggleGlobalMouse, "other", "quick.toggle-global-mouse",
          "global_shortcuts/toggle_global_mouse", settings::SettingsCommandKind::ExecuteQuickAction},
-        {Action::ToggleDisableOnFocusedFullscreenWindow, "other",
+        {Action::ToggleFocusedWindowRules, "other",
          "quick.toggle-disable-on-focused-fullscreen-window",
          "global_shortcuts/toggle_disable_on_focused_fullscreen_window",
          settings::SettingsCommandKind::ExecuteQuickAction},
@@ -3481,6 +3565,27 @@ void searchIndexIsGeneratedAndRanked() {
     require(!nextLaunchUpdates.isEmpty() &&
                 nextLaunchUpdates.constFirst().location.itemId == QStringLiteral("updates.mode"),
             "next-launch updates must be searchable by their option label");
+    const auto shortcutResult = [&](const QString& query, const QString& section,
+                                    const QString& item) {
+        const auto results = index.search(query);
+        return std::any_of(results.cbegin(), results.cend(), [&](const auto& result) {
+            return result.location ==
+                   settings::SettingsLocation{QStringLiteral("shortcuts-mouse"), section, item};
+        });
+    };
+    require(shortcutResult(QStringLiteral("General action shortcut"),
+                           QStringLiteral("general-shortcuts"),
+                           QStringLiteral("general-shortcut.print")) &&
+                shortcutResult(QStringLiteral("Image recognition shortcut"),
+                               QStringLiteral("image-recognition-shortcuts"),
+                               QStringLiteral("image-recognition-shortcut.text_recognition")) &&
+                shortcutResult(QStringLiteral("Annotation shortcut"),
+                               QStringLiteral("annotation-shortcuts"),
+                               QStringLiteral("annotation-shortcut.undo")) &&
+                shortcutResult(QStringLiteral("Stop recording"),
+                               QStringLiteral("screen-recording-shortcuts"),
+                               QStringLiteral("screen-recording-shortcut.export")),
+            "search resolves local action names and aliases to their current categories");
     const auto selectedText = index.search(QStringLiteral("Translate selected text"));
     require(!selectedText.isEmpty() &&
                 selectedText.constFirst().location ==
@@ -3944,9 +4049,11 @@ void registryCompilesOwnedIndexesAndProviderPlans() {
         case settings::SettingsFieldKind::LocalShortcut: {
             const auto& payload =
                 std::get<settings::SettingsLocalShortcutDefinition>(descriptor.definition->payload);
-            require(registry.fieldForLocalShortcut(payload.scope, payload.shortcutId) ==
-                        &descriptor,
-                    "local shortcut bindings must resolve through the registry index");
+            require(registry.fieldForLocalShortcut(payload.category, payload.shortcutId) ==
+                            &descriptor &&
+                        registry.fieldForConfigurationKey(descriptor.configurationKey) ==
+                            &descriptor,
+                    "local shortcut and configuration lookups must resolve to the same field");
             break;
         }
         case settings::SettingsFieldKind::MouseOperation:
@@ -3983,7 +4090,9 @@ void registryCompilesOwnedIndexesAndProviderPlans() {
     }
     for (const settings::SettingsSectionReset reset : {
              settings::SettingsSectionReset::ScreenshotShortcuts,
-             settings::SettingsSectionReset::GlobalMouse,
+             settings::SettingsSectionReset::GlobalMouseScreenshot,
+             settings::SettingsSectionReset::GlobalMouseScreenRecording,
+             settings::SettingsSectionReset::GlobalMouseOther,
              settings::SettingsSectionReset::GeneralSettings,
              settings::SettingsSectionReset::HistoryPolicy,
              settings::SettingsSectionReset::Tray,
@@ -4092,17 +4201,19 @@ void fullscreenWindowFilterHasStableContract() {
     const settings::SettingsSearchIndex search(registry);
     require(registry.validationErrors().isEmpty(),
             "fullscreen filter conforms to the settings registry");
-    const auto* fullscreen = registry.fieldForSwitch(
-        settings::SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen);
+    const auto* fullscreen =
+        registry.fieldForSwitch(settings::SettingsSwitchBinding::FocusedWindowRulesEnabled);
     const auto* filter =
         registry.fieldForSelect(settings::SettingsSelectBinding::FullscreenWindowFilter);
+    const auto* apps = registry.fieldForCustom(settings::SettingsCustomRenderer::SpecificApps);
     const auto* scope =
-        registry.fieldForMultiSelect(settings::SettingsMultiSelectBinding::FullscreenDisableScope);
+        registry.fieldForMultiSelect(settings::SettingsMultiSelectBinding::WindowDisableScope);
     const auto* automatic =
         catalog.section(QStringLiteral("global-hotkeys"), QStringLiteral("global-hotkeys"));
-    require(fullscreen && filter && scope && automatic && automatic->items.size() == 3 &&
+    require(fullscreen && filter && apps && scope && automatic && automatic->items.size() == 4 &&
                 automatic->items.at(0).id == fullscreen->id &&
-                automatic->items.at(1).id == filter->id && automatic->items.at(2).id == scope->id &&
+                automatic->items.at(1).id == filter->id && automatic->items.at(2).id == apps->id &&
+                automatic->items.at(3).id == scope->id &&
                 filter->reset == settings::SettingsSectionReset::GlobalShortcuts &&
                 filter->configurationKey ==
                     QStringLiteral("global_shortcuts/fullscreen_window_filter") &&
@@ -4111,12 +4222,18 @@ void fullscreenWindowFilterHasStableContract() {
             "scope");
     const auto& filterSelect =
         std::get<settings::SettingsSelectDefinition>(filter->definition->payload);
-    require(filterSelect.options.size() == 2 &&
+    require(filterSelect.options.size() == 3 &&
                 filterSelect.options.at(0).value == QStringLiteral("all_windows") &&
                 filterSelect.options.at(0).label.translated() == QStringLiteral("All windows") &&
                 filterSelect.options.at(1).value == QStringLiteral("game_windows") &&
-                filterSelect.options.at(1).label.translated() == QStringLiteral("Game windows"),
-            "the fullscreen filter exposes exactly the requested two options");
+                filterSelect.options.at(1).label.translated() == QStringLiteral("Game windows") &&
+                filterSelect.options.at(2).value == QStringLiteral("none") &&
+                filterSelect.options.at(2).label.translated() == QStringLiteral("None"),
+            "the fullscreen filter supports disabling just the fullscreen rule");
+    require(apps->reset == settings::SettingsSectionReset::GlobalShortcuts &&
+                apps->configurationKey == QStringLiteral("global_shortcuts/specific_apps") &&
+                apps->defaultValue == QJsonValue(QJsonArray{}),
+            "the specific apps list starts empty and resets with the other rules");
     const auto& scopeSelect =
         std::get<settings::SettingsMultiSelectDefinition>(scope->definition->payload);
     require(scope->reset == settings::SettingsSectionReset::GlobalShortcuts &&
@@ -4128,9 +4245,11 @@ void fullscreenWindowFilterHasStableContract() {
                 scopeSelect.options.at(1).value == QStringLiteral("global_mouse") &&
                 scopeSelect.options.at(1).label.translated() == QStringLiteral("Global mouse"),
             "disable scope offers both inputs and defaults to shortcuts only");
-    const auto filterHits = search.search(QStringLiteral("Window filter type"));
-    require(!filterHits.isEmpty() && filterHits.first().location.itemId == filter->id,
-            "search locates the fullscreen window filter");
+    for (const auto* field : {fullscreen, filter, apps}) {
+        const auto hits = search.search(field->definition->title.translated());
+        require(!hits.isEmpty() && hits.first().location.itemId == field->id,
+                "search locates each focused window rule by its title");
+    }
 }
 
 void featureNavigationAndSearchAreConsistent() {
@@ -4185,8 +4304,8 @@ void featureNavigationAndSearchAreConsistent() {
                     hits.first().location.sectionId == field->sectionId,
                 "search locates backup and restore in data storage");
     }
-    const auto* fullscreen = registry.fieldForSwitch(
-        settings::SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen);
+    const auto* fullscreen =
+        registry.fieldForSwitch(settings::SettingsSwitchBinding::FocusedWindowRulesEnabled);
     require(fullscreen != nullptr && fullscreen->pageId == QStringLiteral("global-hotkeys") &&
                 fullscreen->sectionId == QStringLiteral("global-hotkeys") &&
                 fullscreen->reset == settings::SettingsSectionReset::GlobalShortcuts &&
@@ -4195,8 +4314,8 @@ void featureNavigationAndSearchAreConsistent() {
                 catalog.section(QStringLiteral("shortcuts-mouse"),
                                 QStringLiteral("global-hotkeys")) == nullptr,
             "full-screen suppression moves to Global Hotkeys with its original setting and reset");
-    const auto fullscreenHits = search.search(
-        QStringLiteral("Automatically disable when a focused fullscreen window exists"));
+    const auto fullscreenHits =
+        search.search(QStringLiteral("Automatically disable based on the focused window"));
     require(!fullscreenHits.isEmpty() && fullscreenHits.first().location.itemId == fullscreen->id &&
                 fullscreenHits.first().location.pageId == QStringLiteral("global-hotkeys"),
             "search navigates to the relocated full-screen control");
@@ -4443,11 +4562,11 @@ int main(int argc, char** argv) {
             const auto* item = catalog.item({QStringLiteral("shortcuts-mouse"),
                                              QStringLiteral("pin-to-screen-shortcuts"),
                                              QStringLiteral("pin-to-screen-shortcut.") + id});
-            require(item &&
-                        item->configurationKey == QStringLiteral("pin_to_screen_shortcuts/") + id &&
-                        std::get<settings::SettingsLocalShortcutDefinition>(item->payload).scope ==
-                            settings::SettingsLocalShortcutScope::PinToScreen,
-                    "batch shortcut fields use the existing configurable pinned shortcut scope");
+            require(
+                item && item->configurationKey == QStringLiteral("pin_to_screen_shortcuts/") + id &&
+                    std::get<settings::SettingsLocalShortcutDefinition>(item->payload).category ==
+                        snow_shot::shortcuts::LocalShortcutCategory::PinToScreen,
+                "batch shortcut fields use the existing configurable pinned shortcut scope");
         }
         return 0;
     }

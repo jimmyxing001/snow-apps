@@ -75,6 +75,8 @@ struct SettingsResetResult {
 
     bool defaultAccepted = false;
     QHash<QString, SettingsFieldResetResult> fields{};
+    // Bindings changed as a side effect, outside the requested section.
+    QStringList displacedConfigurationKeys{};
 
     [[nodiscard]] SettingsFieldResetResult fieldResult(const QString& fieldId) const {
         return fields.value(fieldId, {defaultAccepted, {}});
@@ -182,6 +184,13 @@ class SettingsBackend : public QObject {
         return false;
     }
 
+    [[nodiscard]] virtual QStringList specificApps() const {
+        return {};
+    }
+    [[nodiscard]] virtual bool applySpecificApps(const QStringList&) {
+        return false;
+    }
+
     [[nodiscard]] virtual CloudUploadSettings cloudUploadSettings() const {
         return {};
     }
@@ -219,15 +228,17 @@ class SettingsBackend : public QObject {
     [[nodiscard]] virtual bool applyShortcuts(GlobalShortcutAction action,
                                               const shortcuts::ShortcutBindingList& shortcuts) = 0;
     [[nodiscard]] virtual shortcuts::ShortcutBindingList
-    localShortcuts(SettingsLocalShortcutScope scope, const QString& shortcutId) const = 0;
+    localShortcuts(shortcuts::LocalShortcutCategory scope, const QString& shortcutId) const = 0;
     [[nodiscard]] virtual GlobalShortcutValidationResult
-    validateLocalShortcut(SettingsLocalShortcutScope scope, const QString& shortcutId,
+    validateLocalShortcut(shortcuts::LocalShortcutCategory scope, const QString& shortcutId,
                           const shortcuts::ShortcutBinding& shortcut) const = 0;
     [[nodiscard]] virtual bool
-    applyLocalShortcuts(SettingsLocalShortcutScope scope, const QString& shortcutId,
+    applyLocalShortcuts(shortcuts::LocalShortcutCategory scope, const QString& shortcutId,
                         const shortcuts::ShortcutBindingList& shortcuts) = 0;
-    [[nodiscard]] virtual bool
-    applyContextMenuShortcutBatch(const QMap<QString, QJsonValue>&) {
+    // A transfer must commit all releases and the target in one transaction.
+    [[nodiscard]] virtual bool applyShortcutTransfer(const QString& targetKey,
+                                                     const ShortcutEdit& edit) = 0;
+    [[nodiscard]] virtual bool applyContextMenuShortcutBatch(const QMap<QString, QJsonValue>&) {
         return false;
     }
     [[nodiscard]] virtual quint64 suspendGlobalShortcuts() {
@@ -397,13 +408,16 @@ class BuiltInSettingsBackend final : public SettingsBackend {
     [[nodiscard]] bool applyShortcuts(GlobalShortcutAction action,
                                       const shortcuts::ShortcutBindingList& shortcuts) override;
     [[nodiscard]] shortcuts::ShortcutBindingList
-    localShortcuts(SettingsLocalShortcutScope scope, const QString& shortcutId) const override;
+    localShortcuts(shortcuts::LocalShortcutCategory scope,
+                   const QString& shortcutId) const override;
     [[nodiscard]] GlobalShortcutValidationResult
-    validateLocalShortcut(SettingsLocalShortcutScope scope, const QString& shortcutId,
+    validateLocalShortcut(shortcuts::LocalShortcutCategory scope, const QString& shortcutId,
                           const shortcuts::ShortcutBinding& shortcut) const override;
     [[nodiscard]] bool
-    applyLocalShortcuts(SettingsLocalShortcutScope scope, const QString& shortcutId,
+    applyLocalShortcuts(shortcuts::LocalShortcutCategory scope, const QString& shortcutId,
                         const shortcuts::ShortcutBindingList& shortcuts) override;
+    [[nodiscard]] bool applyShortcutTransfer(const QString& targetKey,
+                                             const ShortcutEdit& edit) override;
     [[nodiscard]] bool
     applyContextMenuShortcutBatch(const QMap<QString, QJsonValue>& changes) override;
     [[nodiscard]] quint64 suspendGlobalShortcuts() override;
@@ -416,6 +430,8 @@ class BuiltInSettingsBackend final : public SettingsBackend {
     [[nodiscard]] SettingsActionState actionState(SettingsActionBinding binding) const override;
     [[nodiscard]] bool triggerAction(SettingsActionBinding binding, const QString& filePath = {},
                                      bool includeToolbarStyles = false) override;
+    [[nodiscard]] QStringList specificApps() const override;
+    [[nodiscard]] bool applySpecificApps(const QStringList& paths) override;
     [[nodiscard]] CloudUploadSettings cloudUploadSettings() const override;
     bool applyCloudUploadSettings(const CloudUploadSettings& values) override;
 #if SNOW_SHOT_ENABLE_API_CONFIGURATION

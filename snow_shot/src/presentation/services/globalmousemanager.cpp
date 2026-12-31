@@ -1,4 +1,5 @@
 #include "snow_shot/presentation/globalmousemanager.h"
+#include "snow_shot/presentation/focusedinputcontroller.h"
 #include "snow_shot/storage/applicationstorage.h"
 
 #include <QCoreApplication>
@@ -7,6 +8,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPointer>
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -122,8 +124,13 @@ struct DragDeliveryEvent final : QEvent {
 } // namespace
 
 struct GlobalMouseManager::Impl {
-    Impl(GlobalMouseManager& owner, std::unique_ptr<GlobalMouseBackend> input)
-        : q(owner), backend(input ? std::move(input) : createGlobalMouseBackend()) {}
+    Impl(GlobalMouseManager& owner, std::unique_ptr<GlobalMouseBackend> input,
+         FocusedInputController* controller)
+        : q(owner), backend(input ? std::move(input) : createGlobalMouseBackend()),
+          focus(controller) {
+        if (focus)
+            configuration.focusBlocked = focus->mouseBlocked();
+    }
 
     void reload() {
         configuration.bindings.clear();
@@ -133,7 +140,11 @@ struct GlobalMouseManager::Impl {
             const auto binding = globalMouseBinding(
                 action, {value.value(QStringLiteral("activation_key")).toVariant().toStringList(),
                          value.value(QStringLiteral("mouse_button")).toString()});
-            if (binding) {
+            // A loaded or imported profile can already contain duplicate gestures.
+            if (binding && std::ranges::none_of(configuration.bindings, [&](const auto& active) {
+                    return active.button == binding->button &&
+                           active.modifiers == binding->modifiers;
+                })) {
                 configuration.bindings.push_back(*binding);
             }
         }
@@ -141,7 +152,7 @@ struct GlobalMouseManager::Impl {
     }
 
     void configureBackend() {
-        if (globalMouseEnabled && !fullscreenSuppressionActive) {
+        if (globalMouseEnabled && (!focus || !focus->mouseSuppressed())) {
             backend->configure(configuration);
         } else {
             // Preview buttons still use the availability of their own action.
@@ -191,6 +202,24 @@ struct GlobalMouseManager::Impl {
                 emit q.dragUpdatePending(event.id, event.position);
                 return;
             }
+            if (event.kind == Kind::Begin && !event.fromSettingsButton && focus) {
+                // Native delivery can precede a focus hint. Do not admit a queued
+                // gesture until the current window has been checked on the GUI thread.
+                lock.unlock();
+                const QPointer<GlobalMouseManager> lifetime(&q);
+                const bool allowed = focus->allowsMouseActivation();
+                if (!lifetime)
+                    return;
+                if (!allowed)
+                    backend->cancel(event.id);
+                lock.relock();
+                if (wake.epoch != generation || !started)
+                    return;
+                if (!allowed) {
+                    pending.discard(event);
+                    continue;
+                }
+            }
             if (event.kind == Kind::Begin) {
                 activeId = pendingCaptureId = event.id;
                 pendingCaptureEvent = event;
@@ -216,6 +245,7 @@ struct GlobalMouseManager::Impl {
 
     GlobalMouseManager& q;
     std::unique_ptr<GlobalMouseBackend> backend;
+    FocusedInputController* const focus;
     GlobalMouseConfiguration configuration;
     GlobalMousePermissionState permission;
     QMetaObject::Connection configurationConnection;
@@ -231,12 +261,11 @@ struct GlobalMouseManager::Impl {
     bool delivering = false;
     bool started = false;
     bool globalMouseEnabled = true;
-    bool fullscreenSuppressionActive = false;
 };
 
-GlobalMouseManager::GlobalMouseManager(QObject* parent) : GlobalMouseManager(nullptr, parent) {}
-GlobalMouseManager::GlobalMouseManager(std::unique_ptr<GlobalMouseBackend> backend, QObject* parent)
-    : QObject(parent), m_impl(std::make_unique<Impl>(*this, std::move(backend))) {}
+GlobalMouseManager::GlobalMouseManager(std::unique_ptr<GlobalMouseBackend> backend,
+                                       FocusedInputController* focus, QObject* parent)
+    : QObject(parent), m_impl(std::make_unique<Impl>(*this, std::move(backend), focus)) {}
 GlobalMouseManager::~GlobalMouseManager() {
     disconnect(this, nullptr, nullptr, nullptr);
     shutdown();
@@ -257,20 +286,14 @@ void GlobalMouseManager::initialize() {
     }
     impl.started = true;
     const quint64 epoch = impl.generation;
-    impl.reload();
-    impl.configurationConnection = connect(
-        &storage::ApplicationStorage::instance().configuration(),
-        &storage::ConfigurationStore::valuesCommitted, this,
-        [this](storage::ConfigurationWriteOrigin, const auto& previous, const auto& values) {
-            const QString prefix = QStringLiteral("global_mouse/");
-            for (auto it = values.lowerBound(prefix);
-                 it != values.cend() && it.key().startsWith(prefix); ++it) {
-                if (previous.value(it.key()) != it.value()) {
-                    m_impl->reload();
-                    break;
-                }
-            }
+    impl.configurationConnection =
+        observeGlobalInputs(impl.focus, this, [this](const GlobalInputUpdate& update) {
+            if (update.mouseBindingsChanged)
+                m_impl->reload();
+            else if (update.mouseSuppressionChanged)
+                m_impl->configureBackend();
         });
+    impl.reload();
     impl.backend->setPermissionRefreshHandler([this, epoch] {
         QMetaObject::invokeMethod(
             this,
@@ -414,13 +437,6 @@ void GlobalMouseManager::setGlobalMouseEnabled(bool enabled) {
     m_impl->globalMouseEnabled = enabled;
     m_impl->configureBackend();
     emit globalMouseEnabledChanged(enabled);
-}
-
-void GlobalMouseManager::setFocusedFullscreenSuppressionActive(bool active) {
-    if (m_impl->fullscreenSuppressionActive == active)
-        return;
-    m_impl->fullscreenSuppressionActive = active;
-    m_impl->configureBackend();
 }
 
 void GlobalMouseManager::setCaptureAvailable(bool available) {

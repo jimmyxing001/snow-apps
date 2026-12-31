@@ -7,7 +7,7 @@
 #include "snow_shot/app/supportedpinfiles.h"
 #include "angle_wheel_host_test_support.h"
 #include "spreadsheet_open_test_support.h"
-#include "canvas_text_editing_preferences_test_support.h"
+#include "canvas_preferences_test_support.h"
 #include "../src/app/mcp/mcppinnedstate_p.h"
 #include "../src/app/mcp/mcppinnedworkflowowners_p.h"
 #include "cloud_upload_test_support.h"
@@ -49,6 +49,7 @@ qintptr macPinnedWindowNumber(QWidget& pin);
 #include "snow_shot/presentation/screenshottoolbarlayoutmodel.h"
 #include "close_release_native_test_support.h"
 #include "snow_shot/presentation/screenshotpinnedwindow.h"
+#include "snow_shot/presentation/windowalwaysontop.h"
 #ifdef Q_OS_MACOS
 class ScreenshotPinnedDragExport;
 int macPinnedContentDragTests(
@@ -3864,6 +3865,8 @@ void pinnedEditingRecognitionShortcutsUsePaletteCommands(bool hiddenTools = fals
     SnowCanvasWidget canvas{canvasRuntime};
     snow_shot::presentation::WindowShortcutManager manager;
     manager.addScopeWindow(&canvas);
+    manager.setLocalShortcutContext(
+        &canvas, [] { return snow_shot::shortcuts::LocalShortcutContext::PinnedEditing; });
     ScreenshotPinnedEditController controller(window, canvas, manager);
     canvas.show();
     ScreenshotPinnedWindowTestAccess::applyControllerEditMode(controller, true);
@@ -7712,6 +7715,11 @@ void pinnedImageProcessingShortcuts() {
     require(canvas->canvasTool() == SnowCanvasTool::Shape &&
                 window.persistenceSnapshot().imageTransform == beforeDrawing.imageTransform,
             "active drawing shortcuts must take precedence over image transforms");
+    sendShortcut(*canvas, Qt::Key_H);
+    require((canvas->canvasTool() == SnowCanvasTool::RectangleHighlight ||
+             canvas->canvasTool() == SnowCanvasTool::PenHighlight) &&
+                !Access::hideToTop(window).active(),
+            "H selects the highlighter instead of hiding the pin while editing");
     const QString editId = QStringLiteral("image_editing");
     int editRequests = 0;
     int outputEditRequests = 0;
@@ -14349,11 +14357,11 @@ void pinnedAlwaysOnTopOffscreen() {
                                                  {},
                                                  {}};
             require(toggleWindowUnderCursorAlwaysOnTop(
-                        access, &ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface) ==
+                        access, &snow_shot::presentation::toggleLocalWindowAlwaysOnTop) ==
                         WindowAlwaysOnTopResult::ChangeRequested,
                     "pin surfaces must use their owner without reading or writing native state");
 #else
-            require(ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface(surface->winId()) == true,
+            require(snow_shot::presentation::toggleLocalWindowAlwaysOnTop(surface->winId()) == true,
                     "pin surfaces must use their owner's stateful toggle");
 #endif
         };
@@ -14393,7 +14401,7 @@ void pinnedAlwaysOnTopOffscreen() {
                                                      {},
                                                      {}};
                 return toggleWindowUnderCursorAlwaysOnTop(
-                    access, &ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface);
+                    access, &snow_shot::presentation::toggleLocalWindowAlwaysOnTop);
             };
             {
                 Binding original;
@@ -14415,7 +14423,7 @@ void pinnedAlwaysOnTopOffscreen() {
                 requireStacking(true);
             }
             require(!Binding::ownerForSurface(nativeSurface) &&
-                        !ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface(nativeSurface),
+                        !snow_shot::presentation::toggleLocalWindowAlwaysOnTop(nativeSurface),
                     "scoped retirement releases raw surfaces to unrelated-window routing");
             {
                 Binding expired;
@@ -14437,7 +14445,7 @@ void pinnedAlwaysOnTopOffscreen() {
                 Binding retired;
                 retired.bind(nativeSurface, &closing);
                 require(Access::closing(closing) &&
-                            ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface(nativeSurface) ==
+                            snow_shot::presentation::toggleLocalWindowAlwaysOnTop(nativeSurface) ==
                                 false,
                         "a closing native surface owner rejects further stateful commands");
             }
@@ -14446,8 +14454,8 @@ void pinnedAlwaysOnTopOffscreen() {
         }
 #endif
         QWidget unrelated;
-        require(!ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface(unrelated.winId()) &&
-                    !ScreenshotPinnedWindow::toggleAlwaysOnTopForSurface(0),
+        require(!snow_shot::presentation::toggleLocalWindowAlwaysOnTop(unrelated.winId()) &&
+                    !snow_shot::presentation::toggleLocalWindowAlwaysOnTop(0),
                 "unrelated and unknown surfaces remain available to the native fallback");
         requireStacking(true);
         waitForUi(300);
@@ -16777,8 +16785,18 @@ void pinnedHistoryShortcutsFollowSettings() {
         require(canvas->canvasTool() == SnowCanvasTool::Arrow &&
                     pin.shortcuts(copy) == snow_shot::shortcuts::ShortcutBindingList{chord, other},
                 "reentering the editor restores drawing priority without rewriting settings");
-        require(drawing.setArrow(arrow) && pin.setShortcuts(copy, saved),
-                "restore pinned copy and arrow bindings");
+        const auto cycle = QStringLiteral("cycle_annotation_tool_options");
+        const auto originalCycle = drawing.shortcuts(cycle);
+        require(drawing.setArrow(arrow) && drawing.setShortcuts(cycle, {other}) &&
+                    controller->automationSetTool(SnowCanvasTool::Shape) &&
+                    Access::copyOriginalShortcuts(*window) ==
+                        snow_shot::shortcuts::ShortcutBindingList{chord},
+                "the Copy original menu hides only the alias owned by Shape options");
+        controller->activateResizeWindowTool();
+        require(Access::copyOriginalShortcuts(*window) == pin.shortcuts(copy),
+                "leaving Shape options restores the pinned menu hint while editing");
+        require(drawing.setShortcuts(cycle, originalCycle) && pin.setShortcuts(copy, saved),
+                "restore pinned copy and annotation bindings");
     }
 
     {
@@ -17342,6 +17360,35 @@ void pinnedEditToolbarControlsCanvasHistory(SnowCanvasRuntime&) {
     require(processUntilDeleted(guardedWindow, 2000),
             "pinned window was not deleted after the history test");
 }
+
+void verifyPinnedSelectAllBeforeClick(ScreenshotPinnedWindow& window,
+                                      const ScreenshotPinnedWindow::Config& config,
+                                      const QString& expected) {
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    require(window.present(config), "present a pin with selectable text");
+    translation_tests::waitUntil(
+        [&] {
+            auto* focus = QApplication::focusWidget();
+            return focus && focus->window() == &window &&
+                   ScreenshotPinnedWindowTestAccess::hiddenSelection(window);
+        },
+        "the new pin receives keyboard focus and installs its text layer");
+    const auto* session = ScreenshotPinnedWindowTestAccess::recognition(window);
+    require(window.persistenceSnapshot().quickTextSelection == true && session &&
+                !session->active(),
+            "the new pin inherits quick text selection without activating recognition");
+    auto* content = window.findChild<ScreenshotRecognitionWindow*>();
+    require(content && !content->textSelectionClipboardMimeData(),
+            "the new pin starts without a selection");
+    sendShortcut(*QApplication::focusWidget(), Qt::Key_A, Qt::ControlModifier);
+    releaseShortcut(*QApplication::focusWidget(), Qt::Key_A, Qt::ControlModifier);
+    const auto selection = content->textSelectionClipboardMimeData();
+    require(selection && selection->text() == expected,
+            "Ctrl+A selects all pinned text before the first click");
+    require(!window.persistenceSnapshot().recognitionVisible,
+            "selecting text leaves recognition results hidden");
+}
+
 void pinnedHiddenTextSelectionOffscreen() {
 #ifdef Q_OS_WIN
     require(QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/segoeui.ttf")) >= 0,
@@ -17406,6 +17453,10 @@ void pinnedHiddenTextSelectionOffscreen() {
     require(provider.requests == 0 && !session->active() &&
                 !first.persistenceSnapshot().recognitionVisible,
             "hidden selection must neither request OCR nor persist display activation");
+    {
+        ScreenshotPinnedWindow initial;
+        verifyPinnedSelectAllBeforeClick(initial, config, QStringLiteral("Saved OCR"));
+    }
     auto* content = first.findChild<ScreenshotRecognitionWindow*>(
         QStringLiteral("screenshotPinnedRecognitionContent"));
     require(content && content->isVisible(), "hidden selection needs an input-bearing overlay");
@@ -17533,8 +17584,13 @@ void pinnedHiddenTextSelectionOffscreen() {
     session->prefetchText();
     require(delayed.requests == 1 && delayed.pending,
             "existing automatic recognition can run independently");
+    QLineEdit input(&first);
+    input.show();
+    input.setFocus();
+    require(input.hasFocus(), "the input owns focus while background OCR is pending");
     auto complete = std::move(delayed.pending);
     complete(*config.recognitionResults.text);
+    require(input.hasFocus(), "background OCR leaves the focused input alone");
     require(ScreenshotPinnedWindowTestAccess::hiddenSelection(first) && delayed.requests == 1 &&
                 !session->active(),
             "completed background OCR installs hidden selection without extra requests");
@@ -17745,9 +17801,7 @@ void pinnedHiddenFormattedTextSelectionOffscreen() {
                     "quick selection enables formatted text without activating recognition");
             require(settings.setQuickTextSelection(true), "enable quick selection for new pins");
             ScreenshotPinnedWindow initial;
-            auto* initialSession = Access::hiddenSelectionOffscreen(initial, config);
-            require(Access::hiddenSelection(initial) && !initialSession->active(),
-                    "a new formatted pin inherits quick text selection");
+            verifyPinnedSelectAllBeforeClick(initial, config, decoded->plainText);
             auto* layer =
                 window.findChild<QGraphicsView*>(QStringLiteral("screenshotClipboardText"));
             require(layer && layer->isVisible(), "formatted hidden selection uses its document");
@@ -31649,7 +31703,7 @@ int main(int argc, char* argv[]) {
             ScreenshotExportCoordinator::shared().shutdown();
             return 0;
         }
-        if (app.arguments().contains(QStringLiteral("--image-editing-text-preferences-only"))) {
+        if (app.arguments().contains(QStringLiteral("--image-editing-canvas-preferences-only"))) {
             runImageEditingTests();
             ScreenshotExportCoordinator::shared().shutdown();
             return 0;
@@ -32163,8 +32217,8 @@ int main(int argc, char* argv[]) {
             });
             return 0;
         }
-        if (app.arguments().contains(QStringLiteral("--delete-text-after-cursor-only"))) {
-            canvas_text_editing_preferences_test::exercise([](auto verify) {
+        if (app.arguments().contains(QStringLiteral("--canvas-preferences-only"))) {
+            canvas_preferences_test::exercise([](auto verify) {
                 ScreenshotPinnedWindow pin;
                 auto* canvas = pin.findChild<SnowCanvasWidget*>();
                 require(canvas != nullptr, "pinned window creates an annotation canvas");
