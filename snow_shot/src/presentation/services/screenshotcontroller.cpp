@@ -645,12 +645,11 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
             m_presentationServices->requestSelectionEffectPresentation();
     }
     bool canEditSelectionBackground() const {
-        return m_interaction.canEditSelectionProperties() && m_selection.hasPixelSelection() &&
-               !m_interaction.dragging() && !m_selection.constructionActive() &&
-               !m_selection.regionOperationActive();
+        return m_interaction.canEditSelectionProperties() && !m_interaction.dragging() &&
+               m_selection.backgroundEditorAvailable();
     }
     void setSelectionBackgroundPreviewVisible(bool visible) override {
-        if (!m_interaction.canEditSelectionProperties() ||
+        if ((visible && !canEditSelectionBackground()) ||
             m_interaction.selectionBackgroundPreviewVisible() == visible)
             return;
         m_interaction.setSelectionBackgroundPreviewVisible(visible);
@@ -711,6 +710,7 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
     void jumpToTranslationPage() override;
     void resetTextEditing() override;
     void openTextTranslationSettings() override;
+    void convertTextCase(snow_shot::OcrCaseConversion conversion) override;
     void applyTextFormatting(const QString& value) override;
     void applyTextPunctuation(const QString& value) override;
     void applyTextRecognitionModel(const QString& value, bool translate) override;
@@ -3433,6 +3433,11 @@ void ScreenshotController::Impl::openTextTranslationSettings() {
         m_ocrController->openTranslationSettings();
     }
 #endif
+}
+
+void ScreenshotController::Impl::convertTextCase(snow_shot::OcrCaseConversion conversion) {
+    if (m_ocrController)
+        m_ocrController->convertTextCase(conversion);
 }
 
 void ScreenshotController::Impl::applyTextFormatting(const QString& value) {
