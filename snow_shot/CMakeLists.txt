@@ -1455,6 +1455,8 @@ if(APPLE)
     target_sources(snow_shot_global_mouse PRIVATE
         src/platform/macos/globalmousebackend.mm
         src/platform/macos/globalmouseinput.cpp
+        src/platform/macos/globalmousetaps.cpp
+        src/platform/macos/globalmousetaps_p.h
         src/platform/macos/globalmousebackend_p.h)
     find_library(SNOW_SHOT_APPKIT_FRAMEWORK NAMES AppKit REQUIRED)
     find_library(SNOW_SHOT_APPLICATION_SERVICES_FRAMEWORK NAMES ApplicationServices REQUIRED)
@@ -4954,7 +4956,8 @@ if(SNOW_SHOT_BUILD_TESTS)
         add_executable(snow-shot-macos-display-wake-tests
             tests/macos_display_wake_tests.mm src/platform/macos/displaywakeobserver.mm)
         target_include_directories(snow-shot-macos-display-wake-tests PRIVATE src/platform/macos)
-        target_link_libraries(snow-shot-macos-display-wake-tests PRIVATE Qt6::Core "-framework AppKit")
+        target_link_libraries(snow-shot-macos-display-wake-tests PRIVATE
+            snow_shot_diagnostics Qt6::Core "-framework AppKit")
         add_test(NAME snow-shot-macos-display-wake-tests COMMAND snow-shot-macos-display-wake-tests)
         set_tests_properties(snow-shot-macos-display-wake-tests PROPERTIES LABELS "unit;macos")
     endif()
@@ -12199,6 +12202,11 @@ if(WIN32 AND SNOW_SHOT_BUILD_BENCHMARKS)
 endif()
 
 if(APPLE AND SNOW_APPS_BUILD_BENCHMARKS)
+    add_executable(snow-shot-macos-global-mouse-benchmark EXCLUDE_FROM_ALL
+        tests/macos_global_mouse_benchmark.mm)
+    target_link_libraries(snow-shot-macos-global-mouse-benchmark PRIVATE
+        snow_shot_global_mouse Qt6::Widgets)
+
     # Only the workflow's reveal milestones are needed to interpret the display probes.
     set_property(SOURCE
         src/app/main.cpp
